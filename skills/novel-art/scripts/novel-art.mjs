@@ -46,7 +46,7 @@ export function seedFromOutline(outline) {
       lighting: [],
       image: { prompt: '', negativePrompt: '', sheet: '', tags: [] },
       // 从 outline 搬来的事实，不用再想
-      ...(s.reusePlan ? { seedNote: `outline 的复用方案：${s.reusePlan}——考虑做成某个主场景的变体（variantOf + changes）` } : {}),
+      ...(s.reusePlan ? { seedNote: `outline 재사용 계획: ${s.reusePlan} — 어떤 주 장면의 변형(variantOf + changes)으로 만드는 것을 검토하세요` } : {}),
       usage: { episodes, beats: carried },
     };
   });
@@ -79,37 +79,125 @@ export function seedFromOutline(outline) {
 }
 
 /* ------------------------------------------------------------------ */
-/* 质量门                                                               */
+/* 품질 게이트 / 质量门                                                  */
 /* ------------------------------------------------------------------ */
 /*
- * 与另外两个 skill 同一主张：checklist 是代码，不是给模型读的文字。
- * AI 短剧环境资产的硬规则都在这——空景、锚点、光照状态、
- * 提示词语言、风格与反向词匹配、变体引用完整。
+ * 다른 두 스킬과 같은 원칙: 체크리스트는 모델이 읽는 문장이 아니라 코드다.
+ * AI 숏드라마 환경 자산의 하드 규칙이 모두 여기 있다 — 무인(빈 장면), 앵커,
+ * 조명 상태, 프롬프트 언어, 스타일과 네거티브의 정합, 변형 참조의 완전성.
  */
 
 const thText = (s) => typeof s === 'string' && s.trim();
-/** 中日韩表意文字与假名、谚文——出图提示词里出现就说明串语言了。 */
+/** 한중일 표의문자·가나·한글 — 이미지 프롬프트에 나오면 언어가 섞였다는 뜻. */
 const CJK = /[㐀-鿿぀-ヿ가-힯]/;
-/** 环境参考图必须空景：反向提示词里必须把「人」禁掉。 */
+/** 환경 참조 이미지는 빈 장면이어야 한다: 네거티브 프롬프트에서 「사람」을 반드시 금지. */
 const PEOPLE_BAN = /people|human|figure|character|crowd/i;
 
 export const ANCHOR_RANGE = [3, 5];
 
 /*
- * 道具尺度参照：AI 经常把手持道具画成家具尺寸——实拍不存在的坑。
- * scale 是中文枚举，出图提示词里必须出现对应的英文短语，validate 会对着查。
+ * 소품 크기 기준: AI는 손에 드는 소품을 가구 크기로 그리곤 한다 — 실사 촬영에는 없는 함정.
+ * scale은 열거값(원본 중국어 값 유지)이고, 이미지 프롬프트에 대응 영어 구절이 반드시
+ * 들어가야 한다. validate가 대조해서 검사한다.
  */
 export const PROP_SCALES = {
   手持级: 'handheld scale',
   桌面级: 'tabletop scale',
   家具级: 'furniture scale',
 };
-/** 道具参考图不许有手——拿着道具的手是最常见的污染。 */
+/*
+ * 한국어 별칭: 한국어로 art.json을 쓰는 경우를 위해 받아 준다(추가일 뿐, 원래 값은 그대로).
+ * 휴대급 = 手持级, 탁상급 = 桌面级, 가구급 = 家具级.
+ */
+export const PROP_SCALE_ALIASES = {
+  휴대급: '手持级',
+  탁상급: '桌面级',
+  가구급: '家具级',
+};
+const scalePhrase = (scale) => PROP_SCALES[PROP_SCALE_ALIASES[scale] ?? scale];
+/** 소품 참조 이미지에 손 금지 — 소품을 든 손이 가장 흔한 오염. */
 const HANDS_BAN = /hand|finger/i;
 
-export function gateReport(doc, castNames = null) {
+/*
+ * 게이트 문구(라벨·상세). ko가 기준(CLI·validate 출력), zh/en은 보고서 화면에서 쓴다.
+ * 게이트 개수·id·판정 로직은 언어와 무관하다 — 문구만 바뀐다.
+ */
+const GATE_TEXT = {
+  ko: {
+    unnamed: '(이름 없음)',
+    sep: '; ',
+    anchorsN: (l, n) => `${l} (${n}개)`,
+    nameHit: (l, n) => `${l}에 「${n}」 포함`,
+    noChanges: (l) => `${l}: changes 누락`,
+    scaleEnum: (l, keys) => `${l} (scale은 ${keys} 중 하나여야 함)`,
+    scaleMissing: (l, en) => `${l} (프롬프트에 「${en}」 누락)`,
+    skipCast: 'cast.json 미제공 — 이 게이트는 건너뜀(통과로 간주)',
+    labels: {
+      'anchors': (a, b) => `일관성 앵커 ${a}–${b}개`,
+      'lighting': '조명 상태 최소 1개, 프롬프트로 작성',
+      'no-people': '참조 이미지 무인: 네거티브 프롬프트에서 사람 금지(장면·소품 모두)',
+      'english': '이미지 프롬프트 전부 영어',
+      'no-names': '프롬프트에 캐릭터 이름 없음',
+      'variants': '변형 참조 완전(variantOf 존재 + changes 포함)',
+      'prop-states': '소품 상태 최소 1개, 프롬프트로 작성',
+      'prop-scale': '소품 크기 기준을 프롬프트에 명시',
+      'prop-hands': '소품 참조 이미지 손 없음: 네거티브 프롬프트에서 손 금지',
+      'prop-white': '소품 설정화 순백 배경(누끼 가능)',
+    },
+  },
+  zh: {
+    unnamed: '(无名)',
+    sep: '；',
+    anchorsN: (l, n) => `${l}（${n} 个）`,
+    nameHit: (l, n) => `${l} 出现「${n}」`,
+    noChanges: (l) => `${l} 缺 changes`,
+    scaleEnum: (l, keys) => `${l}（scale 必须是 ${keys}）`,
+    scaleMissing: (l, en) => `${l}（提示词缺「${en}」）`,
+    skipCast: '未提供 cast.json，本门跳过（视为通过）',
+    labels: {
+      'anchors': (a, b) => `一致性锚点 ${a}–${b} 个`,
+      'lighting': '光照状态至少 1 个且落成提示词',
+      'no-people': '参考图无人：反向提示词禁人（场景与道具都查）',
+      'english': '出图提示词全部英文',
+      'no-names': '提示词不含角色名',
+      'variants': '变体引用完整（variantOf 存在且带 changes）',
+      'prop-states': '道具状态至少 1 个且落成提示词',
+      'prop-scale': '道具尺度参照写进提示词',
+      'prop-hands': '道具参考图无手：反向提示词禁手',
+      'prop-white': '道具设定图纯白背景可抠',
+    },
+  },
+  en: {
+    unnamed: '(unnamed)',
+    sep: '; ',
+    anchorsN: (l, n) => `${l} (${n})`,
+    nameHit: (l, n) => `${l} contains "${n}"`,
+    noChanges: (l) => `${l} is missing changes`,
+    scaleEnum: (l, keys) => `${l} (scale must be one of ${keys})`,
+    scaleMissing: (l, en) => `${l} (prompt is missing "${en}")`,
+    skipCast: 'cast.json not provided — gate skipped (treated as passing)',
+    labels: {
+      'anchors': (a, b) => `Consistency anchors, ${a}–${b} per asset`,
+      'lighting': 'At least one lighting state, written out as a prompt',
+      'no-people': 'No people in plates: negatives ban people (scenes and props)',
+      'english': 'All image prompts in English',
+      'no-names': 'Prompts carry no character names',
+      'variants': 'Variant references complete (variantOf exists and carries changes)',
+      'prop-states': 'At least one prop state, written out as a prompt',
+      'prop-scale': 'Prop scale reference written into the prompt',
+      'prop-hands': 'No hands in prop plates: negatives ban hands',
+      'prop-white': 'Prop sheets on pure white background, cut-out ready',
+    },
+  },
+};
+
+export function gateReport(doc, castNames = null, lang = 'ko') {
+  const G = GATE_TEXT[lang] ?? GATE_TEXT.ko;
   const gates = [];
-  const add = (id, label, ok, detail = '') => gates.push({ id, label, ok, detail });
+  const add = (id, ok, detail = '') => {
+    const l = G.labels[id];
+    gates.push({ id, label: typeof l === 'function' ? l(...ANCHOR_RANGE) : l, ok, detail });
+  };
   const scenes = Array.isArray(doc?.scenes) ? doc.scenes : [];
   const props = Array.isArray(doc?.props) ? doc.props : [];
   const bad = {
@@ -118,22 +206,22 @@ export function gateReport(doc, castNames = null) {
   };
   const ids = new Set(scenes.map((s) => s?.id));
 
-  // 场景与道具共用的门：锚点 / 空景 / 英文 / 角色名
+  // 장면·소품 공용 게이트: 앵커 / 무인 / 영어 / 캐릭터 이름
   for (const s of [...scenes, ...props]) {
-    const label = s?.name ?? s?.id ?? '(无名)';
+    const label = s?.name ?? s?.id ?? G.unnamed;
 
-    // 锚点 3–5：少了认不出场景，多了 QC 核对不过来
+    // 앵커 3–5: 적으면 장면을 못 알아보고, 많으면 QC가 대조를 못 한다
     const anchorN = Array.isArray(s?.anchors) ? s.anchors.length : 0;
-    if (anchorN < ANCHOR_RANGE[0] || anchorN > ANCHOR_RANGE[1]) bad.anchors.push(`${label}（${anchorN} 个）`);
+    if (anchorN < ANCHOR_RANGE[0] || anchorN > ANCHOR_RANGE[1]) bad.anchors.push(G.anchorsN(label, anchorN));
 
-    // 光照状态 ≥1（仅场景）：AI 换时段是重新生成，不是重新打灯
+    // 조명 상태 ≥1(장면만): AI에서 시간대 변경은 재생성이지 조명을 다시 치는 게 아니다
     if (scenes.includes(s) && (!Array.isArray(s?.lighting) || s.lighting.length === 0)) bad.lighting.push(label);
 
-    // 空景：反向提示词必须禁人
+    // 무인: 네거티브 프롬프트에서 사람을 금지해야 한다
     const neg = s?.image?.negativePrompt ?? '';
     if (!PEOPLE_BAN.test(neg)) bad.people.push(label);
 
-    // 机器字段永远英文（场景的光照 + 道具的状态一起扫）
+    // 기계용 필드는 항상 영어(장면 조명 + 소품 상태를 함께 검사)
     const machine = [
       s?.image?.prompt, s?.image?.negativePrompt, s?.image?.sheet,
       ...(s?.lighting ?? []).map((l) => l?.prompt),
@@ -142,7 +230,7 @@ export function gateReport(doc, castNames = null) {
     ];
     if (machine.some((v) => typeof v === 'string' && CJK.test(v))) bad.english.push(label);
 
-    // 提示词不许出现角色名（给了 cast 才查）
+    // 프롬프트에 캐릭터 이름 금지(cast를 줬을 때만 검사)
     if (castNames?.length) {
       const texts = [
         s?.image?.prompt, s?.image?.sheet,
@@ -151,57 +239,53 @@ export function gateReport(doc, castNames = null) {
       ];
       for (const n of castNames) {
         if (texts.some((v) => typeof v === 'string' && v.includes(n))) {
-          bad.names.push(`${label} 出现「${n}」`);
+          bad.names.push(G.nameHit(label, n));
           break;
         }
       }
     }
 
-    // 变体引用完整
+    // 변형 참조 완전성
     if (s?.variantOf !== undefined) {
       if (!ids.has(s.variantOf) || s.variantOf === s.id) bad.variant.push(`${label} → ${s.variantOf}`);
-      else if (!thText(s?.changes)) bad.variant.push(`${label} 缺 changes`);
+      else if (!thText(s?.changes)) bad.variant.push(G.noChanges(label));
     }
 
   }
 
-  // 道具专属的门
+  // 소품 전용 게이트
   for (const pr of props) {
-    const label = pr?.name ?? pr?.id ?? '(无名)';
+    const label = pr?.name ?? pr?.id ?? G.unnamed;
 
-    // 状态 ≥1：合上/打开、藏着/摊开——每个状态都是一张要单独生成的参考
+    // 상태 ≥1: 닫힘/열림, 숨김/펼침 — 상태마다 따로 생성할 참조 이미지
     if (!Array.isArray(pr?.states) || pr.states.length === 0) bad.states.push(label);
 
-    // 尺度参照：scale 枚举 + 提示词里必须出现对应英文短语
-    const scaleEn = PROP_SCALES[pr?.scale];
+    // 크기 기준: scale 열거값 + 프롬프트에 대응 영어 구절이 반드시 있어야 함
+    const scaleEn = scalePhrase(pr?.scale);
     if (!scaleEn) {
-      bad.scale.push(`${label}（scale 必须是 ${Object.keys(PROP_SCALES).join('/')}）`);
+      bad.scale.push(G.scaleEnum(label, [...Object.keys(PROP_SCALES), ...Object.keys(PROP_SCALE_ALIASES)].join('/')));
     } else if (![pr?.image?.prompt, pr?.image?.sheet].every((v) => typeof v === 'string' && v.includes(scaleEn))) {
-      bad.scale.push(`${label}（提示词缺「${scaleEn}」）`);
+      bad.scale.push(G.scaleMissing(label, scaleEn));
     }
 
-    // 无手：拿着道具的手是最常见的污染，反向提示词必须禁
+    // 손 없음: 소품을 든 손이 가장 흔한 오염, 네거티브에서 반드시 금지
     if (!HANDS_BAN.test(pr?.image?.negativePrompt ?? '')) bad.hands.push(label);
 
-    // 白底：道具参考图要被贴进各种镜头，必须纯白背景可抠
+    // 흰 배경: 소품 참조 이미지는 여러 숏에 합성되므로 순백 배경으로 누끼가 가능해야 함
     if (!/white background/i.test(pr?.image?.sheet ?? '')) bad.whitebg.push(label);
   }
 
-  add('anchors', `一致性锚点 ${ANCHOR_RANGE[0]}–${ANCHOR_RANGE[1]} 个`, scenes.length + props.length > 0 && bad.anchors.length === 0, bad.anchors.join('；'));
-  add('lighting', '光照状态至少 1 个且落成提示词', scenes.length > 0 && bad.lighting.length === 0, bad.lighting.join('；'));
-  add('no-people', '参考图无人：反向提示词禁人（场景与道具都查）', scenes.length + props.length > 0 && bad.people.length === 0, bad.people.join('；'));
-  add('english', '出图提示词全部英文', scenes.length + props.length > 0 && bad.english.length === 0, bad.english.join('；'));
-  add(
-    'no-names',
-    '提示词不含角色名',
-    bad.names.length === 0,
-    castNames?.length ? bad.names.join('；') : '未提供 cast.json，本门跳过（视为通过）',
-  );
-  add('variants', '变体引用完整（variantOf 存在且带 changes）', bad.variant.length === 0, bad.variant.join('；'));
-  add('prop-states', '道具状态至少 1 个且落成提示词', props.length === 0 || bad.states.length === 0, bad.states.join('；'));
-  add('prop-scale', '道具尺度参照写进提示词', props.length === 0 || bad.scale.length === 0, bad.scale.join('；'));
-  add('prop-hands', '道具参考图无手：反向提示词禁手', props.length === 0 || bad.hands.length === 0, bad.hands.join('；'));
-  add('prop-white', '道具设定图纯白背景可抠', props.length === 0 || bad.whitebg.length === 0, bad.whitebg.join('；'));
+  const j = (arr) => arr.join(G.sep);
+  add('anchors', scenes.length + props.length > 0 && bad.anchors.length === 0, j(bad.anchors));
+  add('lighting', scenes.length > 0 && bad.lighting.length === 0, j(bad.lighting));
+  add('no-people', scenes.length + props.length > 0 && bad.people.length === 0, j(bad.people));
+  add('english', scenes.length + props.length > 0 && bad.english.length === 0, j(bad.english));
+  add('no-names', bad.names.length === 0, castNames?.length ? j(bad.names) : G.skipCast);
+  add('variants', bad.variant.length === 0, j(bad.variant));
+  add('prop-states', props.length === 0 || bad.states.length === 0, j(bad.states));
+  add('prop-scale', props.length === 0 || bad.scale.length === 0, j(bad.scale));
+  add('prop-hands', props.length === 0 || bad.hands.length === 0, j(bad.hands));
+  add('prop-white', props.length === 0 || bad.whitebg.length === 0, j(bad.whitebg));
 
   return gates;
 }
@@ -209,99 +293,101 @@ export function gateReport(doc, castNames = null) {
 /* ------------------------------------------------------------------ */
 /* validate                                                            */
 /* ------------------------------------------------------------------ */
+/* 구조 검사 메시지는 한국어(CLI 기본 언어). */
 
 export function validateArt(doc, castNames = null) {
   const problems = [];
   const p = (msg) => problems.push(msg);
-  if (!doc || typeof doc !== 'object') return ['art.json 不是对象'];
+  if (!doc || typeof doc !== 'object') return ['art.json이 객체가 아닙니다'];
 
-  if (!thText(doc.source)) p('缺少 source（剧名/书名）');
+  if (!thText(doc.source)) p('source(작품명/책 제목)가 없습니다');
 
   const scenes = doc.scenes;
   if (!Array.isArray(scenes) || scenes.length === 0) {
-    p('scenes 为空');
+    p('scenes가 비어 있습니다');
     return problems;
   }
 
-  // 道具（可选块）：给了就逐件查结构
+  // 소품(선택 블록): 있으면 하나씩 구조 검사
   for (const pr of doc.props ?? []) {
-    const label = pr?.name ?? pr?.id ?? '(无名)';
-    if (!/^P\d{2,}$/.test(pr?.id ?? '')) p(`[${label}] 道具 id 必须是 P01 这种格式`);
-    if (!thText(pr?.name)) p(`[${pr?.id}] 道具缺 name`);
-    if (!thText(pr?.summary)) p(`[${label}] 缺 summary（戏剧功能：这件道具承载什么剧情）`);
+    const label = pr?.name ?? pr?.id ?? '(이름 없음)';
+    if (!/^P\d{2,}$/.test(pr?.id ?? '')) p(`[${label}] 소품 id는 P01 형식이어야 합니다`);
+    if (!thText(pr?.name)) p(`[${pr?.id}] 소품에 name이 없습니다`);
+    if (!thText(pr?.summary)) p(`[${label}] summary가 없습니다(극적 기능: 이 소품이 어떤 이야기를 싣는가)`);
     for (const a of pr?.anchors ?? []) {
-      if (!thText(a?.name) || !thText(a?.desc)) p(`[${label}] 锚点缺 name 或 desc`);
+      if (!thText(a?.name) || !thText(a?.desc)) p(`[${label}] 앵커에 name 또는 desc가 없습니다`);
     }
     for (const st of pr?.states ?? []) {
-      if (!thText(st?.state)) p(`[${label}] 状态缺 state（合上/打开……）`);
-      if (!thText(st?.prompt)) p(`[${label}] 状态「${st?.state ?? '?'}」缺 prompt（英文）`);
+      if (!thText(st?.state)) p(`[${label}] 상태에 state가 없습니다(닫힘/열림……)`);
+      if (!thText(st?.prompt)) p(`[${label}] 상태 「${st?.state ?? '?'}」에 prompt(영어)가 없습니다`);
     }
     const img = pr?.image;
     if (!img || typeof img !== 'object') {
-      p(`[${label}] 缺 image`);
+      p(`[${label}] image가 없습니다`);
     } else {
       for (const f of ['prompt', 'negativePrompt', 'sheet']) {
-        if (!thText(img[f])) p(`[${label}] image.${f} 缺失或为空`);
+        if (!thText(img[f])) p(`[${label}] image.${f}가 없거나 비어 있습니다`);
       }
-      if (!Array.isArray(img.tags)) p(`[${label}] image.tags 必须是数组`);
+      if (!Array.isArray(img.tags)) p(`[${label}] image.tags는 배열이어야 합니다`);
     }
     for (const sid of pr?.relatedScenes ?? []) {
-      if (!scenes.some((sc) => sc?.id === sid)) p(`[${label}] relatedScenes 里的 ${sid} 不存在`);
+      if (!scenes.some((sc) => sc?.id === sid)) p(`[${label}] relatedScenes의 ${sid}가 존재하지 않습니다`);
     }
     if (pr?.usage !== undefined) {
-      if (!Array.isArray(pr.usage?.episodes)) p(`[${label}] usage.episodes 必须是数组`);
-      if (!Array.isArray(pr.usage?.beats)) p(`[${label}] usage.beats 必须是数组`);
+      if (!Array.isArray(pr.usage?.episodes)) p(`[${label}] usage.episodes는 배열이어야 합니다`);
+      if (!Array.isArray(pr.usage?.beats)) p(`[${label}] usage.beats는 배열이어야 합니다`);
     }
   }
   {
     const seenP = new Set();
     for (const pr of doc.props ?? []) {
-      if (seenP.has(pr?.id)) p(`道具 id ${pr.id} 重复`);
+      if (seenP.has(pr?.id)) p(`소품 id ${pr.id} 중복`);
       seenP.add(pr?.id);
     }
   }
 
   const seen = new Set();
   for (const s of scenes) {
-    const label = s?.name ?? s?.id ?? '(无名)';
-    if (!/^S\d{2,}$/.test(s?.id ?? '')) p(`[${label}] 场景 id 必须是 S01 这种格式`);
-    if (seen.has(s?.id)) p(`场景 id ${s.id} 重复`);
+    const label = s?.name ?? s?.id ?? '(이름 없음)';
+    if (!/^S\d{2,}$/.test(s?.id ?? '')) p(`[${label}] 장면 id는 S01 형식이어야 합니다`);
+    if (seen.has(s?.id)) p(`장면 id ${s.id} 중복`);
     seen.add(s?.id);
-    if (!thText(s?.name)) p(`[${s?.id}] 缺 name`);
-    if (typeof s?.primary !== 'boolean') p(`[${label}] 缺 primary（是不是主场景）`);
-    if (!thText(s?.summary)) p(`[${label}] 缺 summary（设计意图：这个空间讲什么故事）`);
+    if (!thText(s?.name)) p(`[${s?.id}] name이 없습니다`);
+    if (typeof s?.primary !== 'boolean') p(`[${label}] primary(주 장면 여부)가 없습니다`);
+    if (!thText(s?.summary)) p(`[${label}] summary가 없습니다(설계 의도: 이 공간이 어떤 이야기를 하는가)`);
 
     for (const a of s?.anchors ?? []) {
-      if (!thText(a?.name) || !thText(a?.desc)) p(`[${label}] 锚点缺 name 或 desc`);
+      if (!thText(a?.name) || !thText(a?.desc)) p(`[${label}] 앵커에 name 또는 desc가 없습니다`);
     }
     for (const l of s?.lighting ?? []) {
-      if (!thText(l?.state)) p(`[${label}] 光照状态缺 state（晨雾/夜戏/黄昏……）`);
-      if (!thText(l?.prompt)) p(`[${label}] 光照「${l?.state ?? '?'}」缺 prompt（英文）`);
+      if (!thText(l?.state)) p(`[${label}] 조명 상태에 state가 없습니다(새벽 안개/밤 장면/황혼……)`);
+      if (!thText(l?.prompt)) p(`[${label}] 조명 「${l?.state ?? '?'}」에 prompt(영어)가 없습니다`);
     }
 
     const img = s?.image;
     if (!img || typeof img !== 'object') {
-      p(`[${label}] 缺 image`);
+      p(`[${label}] image가 없습니다`);
     } else {
       for (const f of ['prompt', 'negativePrompt', 'sheet']) {
-        if (!thText(img[f])) p(`[${label}] image.${f} 缺失或为空`);
+        if (!thText(img[f])) p(`[${label}] image.${f}가 없거나 비어 있습니다`);
       }
-      if (!Array.isArray(img.tags)) p(`[${label}] image.tags 必须是数组`);
+      if (!Array.isArray(img.tags)) p(`[${label}] image.tags는 배열이어야 합니다`);
     }
 
     if (s?.usage !== undefined) {
-      if (!Array.isArray(s.usage?.episodes)) p(`[${label}] usage.episodes 必须是数组`);
-      if (!Array.isArray(s.usage?.beats)) p(`[${label}] usage.beats 必须是数组`);
+      if (!Array.isArray(s.usage?.episodes)) p(`[${label}] usage.episodes는 배열이어야 합니다`);
+      if (!Array.isArray(s.usage?.beats)) p(`[${label}] usage.beats는 배열이어야 합니다`);
     }
   }
 
-  // 质量门失败并入违规列表
-  for (const g of gateReport(doc, castNames)) {
-    if (!g.ok) p(`质量门未过：${g.label}${g.detail ? `（${g.detail}）` : ''}`);
+  // 품질 게이트 실패를 위반 목록에 합친다
+  for (const g of gateReport(doc, castNames, 'ko')) {
+    if (!g.ok) p(`품질 게이트 미통과: ${g.label}${g.detail ? ` (${g.detail})` : ''}`);
   }
 
   return problems;
 }
+
 
 /** 从 cast.json 提取名字 + 别名，给「提示词不含角色名」那道门用。 */
 export function castNamesOf(cast) {
@@ -315,48 +401,76 @@ export function castNamesOf(cast) {
 }
 
 /* ------------------------------------------------------------------ */
-/* render — 界面文案                                                    */
+/* render — 화면 문구                                                    */
 /* ------------------------------------------------------------------ */
 /*
- * 内置 zh / en 两套，全部收在这张表里；zh 是基准，en 术语与 README.en.md 对齐。
- * 只有报告界面走这张表——质量门文案、CLI 输出、art.json 里的数据都不在此列。
+ * ko / zh / en 세 벌을 모두 이 표에 둔다. ko가 기본, zh는 원본 기준,
+ * en 용어는 README.en.md와 맞춘다. 품질 게이트 문구는 GATE_TEXT에 있고,
+ * art.json 안의 데이터는 번역하지 않는다.
+ * 알 수 없는 언어 코드는 ko로 떨어진다.
  */
 
-/* 门标签与「跳过」提示的英文映射：质量门面板是报告的一部分，出英文报告时
- * 这里做展示层翻译——gateReport 的逻辑与中文诊断文案一行不动（CLI 仍是中文）。
- * 动态阈值由门自己算，映射里只写固定语义；未命中的 id 回落到原标签。 */
-const GATE_LABELS_EN = {
-  'anchors': 'Consistency anchors, {0}–{1} per asset',
-  'lighting': 'At least one lighting state, written out as a prompt',
-  'no-people': 'No people in plates: negatives ban people (scenes and props)',
-  'english': 'All image prompts in English',
-  'no-names': 'Prompts carry no character names',
-  'variants': 'Variant references complete (variantOf exists and carries changes)',
-  'prop-states': 'At least one prop state, written out as a prompt',
-  'prop-scale': 'Prop scale reference written into the prompt',
-  'prop-hands': 'No hands in prop plates: negatives ban hands',
-  'prop-white': 'Prop sheets on pure white background, cut-out ready',
-};
-const GATE_SKIPS_EN = {
-    '未提供 outline.json，本门跳过（视为通过）': 'outline.json not provided — gate skipped (treated as passing)',
-    '未提供 art.json，本门跳过（视为通过）': 'art.json not provided — gate skipped (treated as passing)',
-    '未提供 script.json，本门跳过（视为通过）': 'script.json not provided — gate skipped (treated as passing)',
-    '未提供 outline/cast，本门跳过（视为通过）': 'outline/cast not provided — gate skipped (treated as passing)',
-    '未提供 cast.json，本门跳过（视为通过）': 'cast.json not provided — gate skipped (treated as passing)',
-};
-/** 报告里的门文案：英文界面取映射，未命中或中文界面回落原文。 */
-const gateText = (g, lang) => {
-  if (lang !== 'en') return { label: g.label, detail: g.detail };
-  const en = GATE_LABELS_EN[g.id];
-  // 阈值仍由门自己算：把中文标签里出现的数字按序填进 {0} {1}
-  const nums = String(g.label).match(/\d+(?:\.\d+)?/g) ?? [];
-  const label = en ? en.replace(/\{(\d)\}/g, (m, i) => nums[Number(i)] ?? m) : g.label;
-  return { label, detail: GATE_SKIPS_EN[g.detail] ?? g.detail };
-};
+const SERIF_BASE = '"Songti SC","STSong","Source Han Serif SC","Noto Serif CJK SC",Georgia,serif';
+const SANS_BASE = '"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,-apple-system,sans-serif';
 
 const I18N = {
+  ko: {
+    langCode: 'ko',
+    serif: `"AppleMyungjo","Noto Serif KR",${SERIF_BASE}`,
+    sans: `"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",${SANS_BASE}`,
+    kicker: '미술 설정집',
+    docTitle: (s) => `${s} · 미술 설정집`,
+    exportJson: 'JSON 내보내기',
+    gates: '품질 게이트',
+    gatesPass: '모두 통과',
+    gatesFail: (n) => `${n}개 미통과`,
+    gatePill: (okN, total) => `품질 게이트 ${okN} / ${total}`,
+    kpi: {
+      scenes: '장면', scenesSub: (p2, v) => `주 장면 ${p2}${v ? ` · 변형 ${v}` : ''}`,
+      propsK: '서사 소품', propsSub: (st) => `상태 변형 ${st}개`,
+      anchors: '일관성 앵커', anchorsSub: '생성 숏 대조표(장면 + 소품)',
+      lighting: '조명 상태', lightingSub: '시간대 변경 = 재생성',
+    },
+    secList: '장면 목록',
+    secCards: '장면 설정 카드',
+    secPropList: '소품 목록',
+    secPropCards: '소품 설정 카드',
+    secGates: '품질 게이트',
+    propListCols: ['ID', '소품', '크기', '상태', '관련 장면', '등장 회차', '앵커'],
+    statesTitle: '상태 변형',
+    scaleLabel: '크기',
+    relatedScenesLabel: '관련 장면',
+    carriedByLabel: '관련 인물',
+    propSheetCaption: '메인 뷰 + 하단·우측 디테일 띠 · 순백 배경',
+    listCols: ['ID', '장면', '유형', '등장 회차', '앵커', '조명', '변형'],
+    primaryScene: '주 장면', onceScene: '일회성', variantScene: '변형',
+    anchorsTitle: '일관성 앵커',
+    anchorsHint: '생성할 때마다 반드시 나와야 하는 특징 — 관객은 이걸로 장소를 알아보고, QC도 이걸로 대조합니다',
+    lightingTitle: '조명과 시간대',
+    usageTitle: '등장 회차',
+    beatsTitle: '사이다 포인트',
+    variantTitle: '변형 원본',
+    variantChanges: '변경',
+    promptsTitle: '이미지 프롬프트 팩',
+    promptMaster: '메인 뷰 EN',
+    promptNegative: '네거티브 프롬프트',
+    promptSheet: '설정화 EN',
+    copy: '복사', copied: '복사됨', copyFailed: '복사 실패', copyJson: '전체 JSON 복사',
+    noImage: '아직 이미지 없음',
+    noImageHint: '아래 프롬프트로 생성하세요',
+    zoomImage: '크게 보기',
+    closeImage: '닫기',
+    sheetCaption: '메인 뷰 + 하단·우측 디테일 띠',
+    none: '—',
+    listSep: ', ',
+    pairSep: ' · ',
+    colon: ': ',
+    colophon: '설정과 프롬프트는 모델이 개요/원문을 바탕으로 생성했고, 품질 게이트는 스크립트가 결정적으로 검사했습니다. 참조 이미지에는 사람을 넣지 않습니다 — 인물은 별도의 자산 층입니다. 소품 참조 이미지는 여기에 더해 손 없음, 순백 배경입니다.',
+  },
   zh: {
     langCode: 'zh',
+    serif: SERIF_BASE,
+    sans: SANS_BASE,
     kicker: '美术设定集',
     docTitle: (s) => `${s} · 美术设定集`,
     exportJson: '导出 JSON',
@@ -408,6 +522,8 @@ const I18N = {
   },
   en: {
     langCode: 'en',
+    serif: SERIF_BASE,
+    sans: SANS_BASE,
     kicker: 'Art Bible',
     docTitle: (s) => `${s} · Art Bible`,
     exportJson: 'Export JSON',
@@ -459,10 +575,9 @@ const I18N = {
   },
 };
 
-const tOf = (lang) => {
-  if (lang && !I18N[lang]) throw new Error('报告界面语言目前内置 zh / en');
-  return I18N[lang ?? 'zh'];
-};
+export const LANGS = Object.keys(I18N);
+/** 우선순위: 인자(--lang) > art.json 최상위 lang > ko. 모르는 코드는 ko로. */
+const tOf = (lang) => I18N[lang] ?? I18N.ko;
 
 /* ------------------------------------------------------------------ */
 /* render — markdown                                                   */
@@ -551,9 +666,9 @@ function embedDoc(doc) {
 }
 
 export function renderHtml(doc, lang = null) {
-  const code = lang ?? doc?.lang ?? 'zh';
-  const t = tOf(code);
-  const gates = gateReport(doc);
+  const t = tOf(lang ?? doc?.lang);
+  const code = t.langCode;
+  const gates = gateReport(doc, null, code);
   const failed = gates.filter((g) => !g.ok);
   const scenes = doc.scenes;
   const props = doc.props ?? [];
@@ -669,7 +784,7 @@ export function renderHtml(doc, lang = null) {
   const gateList = `<ul class="gate">
   ${gates
     .map(
-      (g) => `<li class="${g.ok ? 'ok' : 'bad'}"><span class="m">${g.ok ? '✓' : '✗'}</span><span>${esc(gateText(g, t.langCode).label)}${
+      (g) => `<li class="${g.ok ? 'ok' : 'bad'}"><span class="m">${g.ok ? '✓' : '✗'}</span><span>${esc(g.label)}${
         !g.ok && g.detail ? `<small>${esc(g.detail)}</small>` : g.id === 'no-names' && g.detail ? `<small>${esc(g.detail)}</small>` : ''
       }</span></li>`,
     )
@@ -685,8 +800,8 @@ export function renderHtml(doc, lang = null) {
 :root{
   --paper:#eceded; --panel:#f5f6f5; --side:#e4e6e3; --ink:#191d21; --ink-2:#5b636a; --ink-3:#8c9298;
   --rule:#d2d5d0; --rule-2:#c2c6bf; --seal:#8a3324; --seal-2:#c56a4e; --seal-soft:#8a332412; --ok:#3d6b4f;
-  --serif:"Songti SC","STSong","Source Han Serif SC","Noto Serif CJK SC",Georgia,serif;
-  --sans:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,-apple-system,sans-serif;
+  --serif:${t.serif};
+  --sans:${t.sans};
   --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
 }
 *{box-sizing:border-box}
@@ -842,7 +957,7 @@ td:first-child{font-family:var(--mono);font-size:12px;color:var(--ink-2);white-s
   <div class="kpi"><div class="l">${esc(t.kpi.anchors)}</div><div class="v">${anchorN}</div><div class="d">${esc(t.kpi.anchorsSub)}</div></div>
   <div class="kpi"><div class="l">${esc(t.kpi.lighting)}</div><div class="v">${lightN}</div><div class="d">${esc(t.kpi.lightingSub)}</div></div>
 </div>
-${failed.length ? `<div class="galert"><b>✗ ${esc(t.gatesFail(failed.length))}</b>${failed.map((g) => `<span>${esc(gateText(g, t.langCode).label)}${g.detail ? ` — ${esc(gateText(g, t.langCode).detail)}` : ''}</span>`).join('')}</div>` : ''}
+${failed.length ? `<div class="galert"><b>✗ ${esc(t.gatesFail(failed.length))}</b>${failed.map((g) => `<span>${esc(g.label)}${g.detail ? ` — ${esc(g.detail)}` : ''}</span>`).join('')}</div>` : ''}
 
 <section class="top-sec" id="sec-list">
   <div class="sec-h"><span class="no">01</span><h2>${esc(t.secList)}</h2></div>
@@ -932,18 +1047,18 @@ document.querySelector('.expo').addEventListener('click', (e) => {
 /* CLI                                                                 */
 /* ------------------------------------------------------------------ */
 
-const USAGE = `novel-art.mjs — novel-art skill 的确定性工具（场景 + 道具）
+const USAGE = `novel-art.mjs — novel-art 스킬의 결정적 도구(장면 + 소품)
 
-  seed <outline.json>                    从大纲预填 art.json 骨架（打印到 stdout，道具留空待提取）
-  validate <art.json> [--cast c.json]    校验；有违规逐条打印并 exit 1
-                                         给了 cast.json 才查「提示词不含角色名」
-  checkup <art.json> [--cast c.json]     只打印质量门 ✓/✗，有未过项 exit 1
-  render <art.json> [--html|--md]        渲染报告到 stdout（默认 --md）
-        [--lang zh|en]                   界面语言优先级：--lang > art.json 顶层 lang 字段 > 中文
-        [--images <dir>]                 设定图所在目录，任意路径（相对当前目录解析）；
-                                         默认 art.json 同级的 images/。找 <dir>/<slug>-sheet.png，
-                                         找到就嵌进报告；图片路径按「报告写在 art.json 旁边」计算
-  slug <name>                            场景名转安全文件名`;
+  seed <outline.json>                    개요에서 art.json 골격을 미리 채움(stdout 출력, 소품은 추출 대기로 비워 둠)
+  validate <art.json> [--cast c.json]    검증; 위반이 있으면 하나씩 출력하고 exit 1
+                                         cast.json을 줬을 때만 「프롬프트에 캐릭터 이름 없음」 검사
+  checkup <art.json> [--cast c.json]     품질 게이트 ✓/✗만 출력, 미통과가 있으면 exit 1
+  render <art.json> [--html|--md]        보고서를 stdout으로 렌더링(기본 --md)
+        [--lang ko|zh|en]                화면 언어 우선순위: --lang > art.json 최상위 lang 필드 > 한국어
+        [--images <dir>]                 설정화 이미지 폴더, 아무 경로나 가능(현재 폴더 기준으로 해석);
+                                         기본은 art.json 옆의 images/. <dir>/<slug>-sheet.png를 찾아
+                                         있으면 보고서에 넣음; 이미지 경로는 「보고서가 art.json 옆에 저장된다」는 기준으로 계산
+  slug <name>                            장면 이름을 안전한 파일 이름으로 변환`;
 
 function readJson(path) {
   return JSON.parse(readFileSync(resolve(path), 'utf8'));
@@ -964,43 +1079,46 @@ function main(argv) {
 
   if (cmd === 'seed') {
     const [path] = rest;
-    if (!path) throw new Error('用法：seed <outline.json>');
+    if (!path) throw new Error('사용법: seed <outline.json>');
     console.log(JSON.stringify(seedFromOutline(readJson(path)), null, 2));
     return;
   }
 
   if (cmd === 'validate' || cmd === 'checkup') {
     const [path] = rest;
-    if (!path) throw new Error(`用法：${cmd} <art.json> [--cast cast.json]`);
+    if (!path) throw new Error(`사용법: ${cmd} <art.json> [--cast cast.json]`);
     const doc = readJson(path);
     const castPath = flag(rest, '--cast');
     const names = castPath ? castNamesOf(readJson(castPath)) : null;
-    if (!castPath) console.error('⚠️ 没给 --cast，跳过「提示词不含角色名」检查');
+    if (!castPath) console.error('⚠️ --cast가 없어 「프롬프트에 캐릭터 이름 없음」 검사를 건너뜁니다');
 
     if (cmd === 'checkup') {
       const gates = gateReport(doc, names);
       for (const g of gates) console.log(`${g.ok ? '✓' : '✗'} ${g.label}${!g.ok && g.detail ? ` — ${g.detail}` : ''}`);
       const failedN = gates.filter((g) => !g.ok).length;
-      console.log(failedN ? `\n✗ ${failedN} 项未过` : '\n✓ 全部通过');
+      console.log(failedN ? `\n✗ ${failedN}개 미통과` : '\n✓ 모두 통과');
       if (failedN) process.exit(1);
       return;
     }
 
     const problems = validateArt(doc, names);
     if (problems.length) {
-      console.error(`✗ ${problems.length} 处违规：\n`);
+      console.error(`✗ 위반 ${problems.length}건:\n`);
       for (const x of problems) console.error('  ' + x);
       process.exit(1);
     }
-    console.log(`✓ ${doc.scenes.length} 个场景${(doc.props ?? []).length ? ` + ${doc.props.length} 件道具` : ''}全部通过校验`);
+    console.log(`✓ 장면 ${doc.scenes.length}개${(doc.props ?? []).length ? ` + 소품 ${doc.props.length}개` : ''} 모두 검증 통과`);
     return;
   }
 
   if (cmd === 'render') {
     const [path] = rest;
-    if (!path) throw new Error('用法：render <art.json> [--html|--md] [--lang zh|en] [--images <dir>]');
+    if (!path) throw new Error('사용법: render <art.json> [--html|--md] [--lang ko|zh|en] [--images <dir>]');
     const doc = readJson(path);
     const lang = flag(rest, '--lang');
+    for (const [src, v] of [['--lang', lang], ['art.json lang', doc?.lang]]) {
+      if (v && !LANGS.includes(v)) console.error(`⚠️ ${src}=${v}는 내장 언어(${LANGS.join(' / ')})가 아니어서 한국어로 렌더링합니다`);
+    }
     // 图是用户在下游出好的素材，放哪由用户定：--images 按普通命令行路径解析，
     // 不给才退回 art.json 同级的 images/。报告默认写在 art.json 旁边，
     // src 写成相对那里的路径，整个目录一起挪也不断。图不存在就渲染成占位。
@@ -1016,12 +1134,12 @@ function main(argv) {
   }
 
   if (cmd === 'slug') {
-    if (!rest[0]) throw new Error('用法：slug <name>');
+    if (!rest[0]) throw new Error('사용법: slug <name>');
     console.log(slug(rest[0]));
     return;
   }
 
-  throw new Error(`未知命令 ${cmd}\n\n${USAGE}`);
+  throw new Error(`알 수 없는 명령 ${cmd}\n\n${USAGE}`);
 }
 
 // 软链安装时 argv[1] 是链接路径，两边都取 realpath 才能比得上

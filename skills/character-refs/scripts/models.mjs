@@ -63,16 +63,16 @@ export const saveConfig = (cfg, path = CONFIG_PATH) => writeFileSync(path, JSON.
 /** 初次运行要问用户的三件事，缺一件就不出图。 */
 export function configMissing(cfg) {
   const m = [];
-  if (!cfg.anchorModel) m.push('主图（锚点）用哪个模型');
-  if (!cfg.deriveModel) m.push('派生图用哪个模型（默认与主图相同）');
-  if (cfg.confirmAnchor === null || cfg.confirmAnchor === undefined) m.push('出完锚点是否停下来等人确认');
+  if (!cfg.anchorModel) m.push('앵커(메인 이미지)에 쓸 모델');
+  if (!cfg.deriveModel) m.push('파생 이미지에 쓸 모델(기본값은 앵커와 같음)');
+  if (cfg.confirmAnchor === null || cfg.confirmAnchor === undefined) m.push('앵커를 뽑은 뒤 멈춰서 사람 확인을 기다릴지');
   return m;
 }
 
 export function modelKind(name) {
   if (name === 'qwen' || name === 'codex' || name === 'openai') return name;
   if (/^custom:[\w-]+$/.test(String(name))) return 'custom';
-  throw new Error(`不认识的模型 ${name}（可用：qwen / codex / openai / custom:<名字>）`);
+  throw new Error(`알 수 없는 모델 ${name}(사용 가능: qwen / codex / openai / custom:<이름>)`);
 }
 
 /* ------------------------------------------------------------------ */
@@ -94,7 +94,7 @@ export function qwenEndpoint(qcfg, env = process.env) {
   const file = qcfg.envFile ? parseEnv(readFileSync(resolve(qcfg.envFile.replace(/^~/, homedir())), 'utf8')) : {};
   const pick = (k) => env[k] || file[k] || '';
   const url = (qcfg.url || pick('COMFY_URL')).replace(/\/+$/, '');
-  if (!url) throw new Error('Qwen 没配地址：设 COMFY_URL 环境变量，或在配置里给 models.qwen.envFile / url');
+  if (!url) throw new Error('Qwen 주소가 설정되지 않았습니다. COMFY_URL 환경 변수를 설정하거나 설정 파일에 models.qwen.envFile / url을 주세요');
   const user = pick('COMFY_USER'), pass = pick('COMFY_PASS');
   return { url, auth: user ? 'Basic ' + Buffer.from(`${user}:${pass}`).toString('base64') : null };
 }
@@ -167,13 +167,13 @@ export async function qwenGenerate(job, cfg) {
       const st = h[pid].status ?? {};
       if (st.status_str === 'error') {
         const m = (st.messages ?? []).find((x) => x[0] === 'execution_error');
-        throw new Error(`ComfyUI 执行出错：${m?.[1]?.exception_message ?? '未知错误'}`);
+        throw new Error(`ComfyUI 실행 오류: ${m?.[1]?.exception_message ?? '알 수 없는 오류'}`);
       }
       const img = h[pid].outputs?.save?.images?.[0];
-      if (!img) throw new Error('ComfyUI 没有返回图片');
+      if (!img) throw new Error('ComfyUI가 이미지를 돌려주지 않았습니다');
       return http(ep, 'GET', `/view?${new URLSearchParams(img)}`, null, { raw: true, timeoutMs: 300_000 });
     }
-    if (Date.now() - t0 > 15 * 60_000) throw new Error('ComfyUI 等了 15 分钟还没出图');
+    if (Date.now() - t0 > 15 * 60_000) throw new Error('ComfyUI를 15분 기다렸지만 이미지가 나오지 않았습니다');
     await new Promise((ok) => setTimeout(ok, 3000));
   }
 }
@@ -200,7 +200,7 @@ export function findCodex(explicit = null) {
     const n = +v[1] * 1e6 + +v[2] * 1e3 + +v[3];
     if (n > bestN) { bestN = n; best = c; }  // 机器上可能装了多个，旧版会直接报 requires a newer version
   }
-  if (!best) throw new Error('找不到 codex——装一下 npm i -g @openai/codex，或在配置里写 models.codex.bin');
+  if (!best) throw new Error('codex를 찾을 수 없습니다. npm i -g @openai/codex로 설치하거나 설정에 models.codex.bin을 적으세요');
   return best;
 }
 
@@ -224,9 +224,9 @@ export function codexGenerate(job, cfg) {
     const out = join(dir, 'out.png');
     if (existsSync(out)) return readFileSync(out);
     const log = `${r.stdout ?? ''}\n${r.stderr ?? ''}`;
-    if (/usage limit|usage_limit_reached/i.test(log)) throw new Error('codex 出图额度用完了（ChatGPT 订阅额度），过几小时再试或换模型');
-    if (/401|Unauthorized/.test(log)) throw new Error('codex 登录失效，运行 codex logout && codex login 重新登录');
-    throw new Error(`codex 没有产出图片（退出码 ${r.status}）`);
+    if (/usage limit|usage_limit_reached/i.test(log)) throw new Error('codex 이미지 생성 한도(ChatGPT 구독 한도)를 다 썼습니다. 몇 시간 뒤 다시 하거나 모델을 바꾸세요');
+    if (/401|Unauthorized/.test(log)) throw new Error('codex 로그인이 만료되었습니다. codex logout && codex login으로 다시 로그인하세요');
+    throw new Error(`codex가 이미지를 만들지 않았습니다(종료 코드 ${r.status})`);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -242,7 +242,7 @@ export function codexGenerate(job, cfg) {
 export function openaiEndpoint(ocfg, env = process.env) {
   const file = ocfg.envFile ? parseEnv(readFileSync(resolve(ocfg.envFile.replace(/^~/, homedir())), 'utf8')) : {};
   const key = env.OPENAI_API_KEY || file.OPENAI_API_KEY || '';
-  if (!key) throw new Error('GPT Image 没有 API key：设 OPENAI_API_KEY 环境变量，或在配置里给 models.openai.envFile');
+  if (!key) throw new Error('GPT Image API key가 없습니다. OPENAI_API_KEY 환경 변수를 설정하거나 설정 파일에 models.openai.envFile을 주세요');
   const base = (env.OPENAI_BASE_URL || file.OPENAI_BASE_URL || ocfg.baseUrl).replace(/\/+$/, '');
   return { base, key };
 }
@@ -269,9 +269,9 @@ export async function openaiGenerate(job, cfg) {
     signal: AbortSignal.timeout(10 * 60_000),
   });
   const body = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(`GPT Image 接口返回 ${r.status}：${body?.error?.message ?? '未知错误'}`);
+  if (!r.ok) throw new Error(`GPT Image API가 ${r.status}을(를) 반환했습니다: ${body?.error?.message ?? '알 수 없는 오류'}`);
   const b64 = body?.data?.[0]?.b64_json;
-  if (!b64) throw new Error('GPT Image 接口没有返回图片（data[0].b64_json）');
+  if (!b64) throw new Error('GPT Image API가 이미지를 돌려주지 않았습니다(data[0].b64_json)');
   return Buffer.from(b64, 'base64');
 }
 
@@ -285,7 +285,7 @@ const CMD_META = /([()\][%!^"`<>&|;, *?])/g;
 export function quoteShellArg(value, platform = process.platform) {
   const s = String(value);
   if (platform !== 'win32') return `'${s.replace(/'/g, `'\\''`)}'`;
-  if (s.includes('\0')) throw new Error('Windows shell 参数不能包含 NUL 字符');
+  if (s.includes('\0')) throw new Error('Windows shell 인수에는 NUL 문자를 넣을 수 없습니다');
 
   // cmd.exe 先解析元字符，再把双引号参数交给 Windows 程序；反斜杠与引号要按两层规则转义。
   // CR/LF 不能安全放进 /c 命令行；需要保留换行的提示词应使用 {prompt_file}。
@@ -312,7 +312,7 @@ export function fillTemplate(cmd, vars, platform = process.platform) {
 
 export function customGenerate(job, cfg, name) {
   const spec = cfg.models.custom[name];
-  if (!spec?.cmd) throw new Error(`配置里没有自定义模型 ${name}（models.custom.${name}.cmd）`);
+  if (!spec?.cmd) throw new Error(`설정에 사용자 모델 ${name}이(가) 없습니다(models.custom.${name}.cmd)`);
   const dir = mkdtempSync(join(tmpdir(), 'character-refs-'));
   try {
     const [width, height] = QWEN_SIZES[job.ratio];
@@ -322,7 +322,7 @@ export function customGenerate(job, cfg, name) {
     writeFileSync(vars.prompt_file, job.text);
     writeFileSync(vars.negative_file, job.negative);
     const r = runShell(fillTemplate(spec.cmd, vars), { encoding: 'utf8', timeout: 20 * 60_000 });
-    if (!existsSync(vars.out)) throw new Error(`自定义模型 ${name} 没有写出 {out}（退出码 ${r.status}）：${(r.stderr ?? '').trim().slice(0, 300)}`);
+    if (!existsSync(vars.out)) throw new Error(`사용자 모델 ${name}이(가) {out}을 쓰지 않았습니다(종료 코드 ${r.status}): ${(r.stderr ?? '').trim().slice(0, 300)}`);
     return readFileSync(vars.out);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -340,6 +340,6 @@ export async function generate(model, job, cfg) {
 /** 展示用：密码与令牌打码。 */
 export function maskConfig(cfg) {
   const c = JSON.parse(JSON.stringify(cfg));
-  if (c.models?.qwen?.pass) c.models.qwen.pass = '（已隐藏）';
+  if (c.models?.qwen?.pass) c.models.qwen.pass = '(숨김)';
   return c;
 }

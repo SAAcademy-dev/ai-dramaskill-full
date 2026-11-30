@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// 自测：覆盖 novel-characters.mjs 里所有确定性逻辑。
-// 不调用任何模型，不花额度，跑一次 < 1 秒。
+// 자체 테스트: novel-characters.mjs 의 결정적 로직 전체를 다룬다.
+// 모델을 호출하지 않고 크레딧도 쓰지 않는다. 한 번 도는 데 1초 미만.
 //   node scripts/selftest.mjs
 
 import assert from 'node:assert/strict';
@@ -42,7 +42,7 @@ function ok(condition, label) {
   passed += 1;
 }
 function eq(actual, expected, label) {
-  assert.equal(actual, expected, `${label} — 期望 ${expected}，实际 ${actual}`);
+  assert.equal(actual, expected, `${label} — 기대값 ${expected}, 실제값 ${actual}`);
   passed += 1;
 }
 function throws(fn, re, label) {
@@ -180,13 +180,13 @@ eq(viaAlias[0].name, '老周', '规范名不变');
 eq(viaAlias[0].notes.length, 2, '两边 notes 都在');
 
 // 找不到的人必须报错——静默跳过会让调用方以为合并成功了
-throws(() => applyMerges(twoLu, [{ keep: '不存在', absorb: ['陆'] }]), /找不到/, 'keep 找不到要报错');
-throws(() => applyMerges(twoLu, [{ keep: '陆行远', absorb: ['不存在'] }]), /找不到/, 'absorb 找不到要报错');
+throws(() => applyMerges(twoLu, [{ keep: '不存在', absorb: ['陆'] }]), /찾을 수 없/, 'keep 找不到要报错');
+throws(() => applyMerges(twoLu, [{ keep: '陆行远', absorb: ['不存在'] }]), /찾을 수 없/, 'absorb 找不到要报错');
 // 抛错前不许污染入参：部分合并成功、后面才发现找不到的人，入参也要原样
 const pristine = JSON.stringify(twoLu);
 throws(
   () => applyMerges(twoLu, [{ keep: '陆行远', absorb: ['陆'] }, { keep: '不存在', absorb: ['沈知微'] }]),
-  /找不到/,
+  /찾을 수 없/,
   '部分成功再失败也要报错',
 );
 eq(JSON.stringify(twoLu), pristine, '抛错后入参没有被改动');
@@ -311,27 +311,29 @@ const hits = (cast, keyword) => validateCast(cast, SOURCE).filter((p) => p.inclu
 // 这四类是模型真实犯过的错，每一类都必须抓住
 let bad = clone();
 bad[0].persona.evidence[0] = 'She was nineteen years old.';
-ok(hits(bad, '逐字片段') > 0, '抓住意译的引文');
+ok(hits(bad, '원문 그대로의 구절') > 0, '抓住意译的引文');
 
 bad = clone();
 bad[0].image.prompt = `${bad[0].name}, ${bad[0].image.prompt}`;
-ok(hits(bad, '人名') > 0, '抓住出图提示词里的人名');
+ok(hits(bad, '인물 이름') > 0, '抓住出图提示词里的人名');
 
 bad = clone();
 bad[0].image.promptLocal = `${bad[0].aliases[0]}的设定图`;
-ok(hits(bad, '人名') > 0, '抓住本地语言出图提示词里的别名');
+ok(hits(bad, '인물 이름') > 0, '抓住本地语言出图提示词里的别名');
 
 bad = clone();
 bad[0].image.sheet = `${bad[0].name}, a model sheet`;
-ok(hits(bad, '人名') > 0, '抓住设定图提示词里的人名');
+ok(hits(bad, '인물 이름') > 0, '抓住设定图提示词里的人名');
 
 bad = clone();
 bad[0].voice.timbre = 'warm husky alto';
-ok(hits(bad, '应为中文') > 0, '抓住该中文却写成英文的字段');
+ok(validateCast(bad, SOURCE, 'zh').some((p) => p.includes('중국어여야')), '抓住该中文却写成英文的字段');
+// 기본 언어(ko)에서도 영어로 쓴 사람용 필드는 걸린다
+ok(hits(bad, '한국어(또는 CJK)여야') > 0, 'ko 기본: 한국어여야 할 필드를 영어로 쓰면 걸린다');
 
 bad = clone();
 bad[0].image.sheet = '中文设定图描述';
-ok(hits(bad, '必须英文') > 0, '抓住该英文却含中文的字段');
+ok(hits(bad, '반드시 영어') > 0, '抓住该英文却含中文的字段');
 
 bad = clone();
 bad[0].importance = 'sidekick';
@@ -351,9 +353,19 @@ eq(validateCast(CAST, null).length, 0, '不给原文时跳过引文校验');
 /* ---------------- render ---------------- */
 
 const md = renderMarkdown(CAST, '渡口');
-ok(md.includes('# 渡口 — 角色表'), 'Markdown 有标题');
+ok(md.includes('# 渡口 — 등장인물표'), 'Markdown 有标题（기본 ko）');
 for (const c of CAST) ok(md.includes(`## ${c.name}`), `Markdown 包含 ${c.name}`);
-ok(md.includes('角色设定图提示词'), 'Markdown 含设定图提示词');
+ok(md.includes('캐릭터 설정화 프롬프트'), 'Markdown 含设定图提示词（ko）');
+ok(md.includes(`등장인물 ${CAST.length}명: ${CAST.map((c) => c.name).join(', ')}`), 'ko Markdown 인물 목록은 반각 쉼표·콜론');
+{
+  const withAka = CAST.find((c) => c.aliases.length);
+  ok(md.includes(`## ${withAka.name} (${withAka.aliases.join(', ')})`), 'ko Markdown 별명 괄호는 반각');
+}
+ok(md.includes('- **성별**: '), 'ko Markdown 항목은 반각 콜론');
+const mdZh = renderMarkdown(CAST, '渡口', '', 'zh');
+ok(mdZh.includes('# 渡口 — 角色表'), '--lang zh Markdown 标题仍是中文');
+ok(mdZh.includes('角色设定图提示词'), '--lang zh Markdown 含设定图提示词');
+ok(mdZh.includes('- **性别**：'), 'zh Markdown 仍用全角冒号');
 ok(renderMarkdown(CAST, 'Ferry', '', 'en').includes('# Ferry — Cast'), 'Markdown 跟随语言参数');
 
 const html = renderHtml(CAST, '渡口');
@@ -370,13 +382,13 @@ eq((html.match(/class="rost on"/g) || []).length, 1, '左栏默认选中第一�
   const wordy = clone();
   wordy[0].voice.prompt = 'A young female voice, nineteen years old. '.repeat(12);
   ok(
-    validateCast(wordy, SOURCE).some((x) => x.includes('超过 400')),
+    validateCast(wordy, SOURCE).some((x) => x.includes('400자를 초과')),
     '写成散文的音色提示词被拦',
   );
   const edge = clone();
   edge[0].voice.prompt = 'x'.repeat(400);
   ok(
-    !validateCast(edge, SOURCE).some((x) => x.includes('超过 400')),
+    !validateCast(edge, SOURCE).some((x) => x.includes('400자를 초과')),
     '正好 400 字符不拦——上限是含等于',
   );
 }
@@ -388,7 +400,7 @@ eq((html.match(/class="rost on"/g) || []).length, 1, '左栏默认选中第一�
     const bad = clone();
     bad[0].voice.prompt += ` menace hidden inside ${q}`;
     ok(
-      validateCast(bad, SOURCE).some((x) => x.includes('引号台词')),
+      validateCast(bad, SOURCE).some((x) => x.includes('따옴표로 묶인 대사')),
       `音色提示词里的引号台词被拦（${q.slice(0, 2)}）`,
     );
   }
@@ -403,13 +415,20 @@ eq((html.match(/class="rost on"/g) || []).length, 1, '左栏默认选中第一�
 // 音色只保留喂引擎的那一条：给人读的六项已经是结构化中文字段，
 // 再给一段中文散文，用户会复制错——这是这次修复的根因
 {
-  const html = renderHtml(CAST, { source: '渡口' });
+  const html = renderHtml(CAST, { source: '渡口' }, '', 'zh');
   ok(!html.includes('音色提示词（中文'), '报告里不再有中文音色提示词');
   ok(html.includes('音色提示词 · 喂 TTS 引擎用这条'), '音色提示词的标签写明用途');
   ok(html.includes('出图提示词 · 喂出图模型用这条'), '出图提示词的标签写明用途');
   const iEn = html.indexOf('出图提示词 · 喂出图模型用这条');
   const iLocal = html.indexOf('出图提示词（中文对照）');
   ok(iEn >= 0 && iLocal >= 0 && iEn < iLocal, '出图那一组机器字段排在中文对照前面');
+  // 기본 언어(ko) 에서도 같은 규칙
+  const koHtml = renderHtml(CAST, '渡口');
+  ok(!koHtml.includes('음색 프롬프트(한국어'), 'ko 보고서에도 로컬 음색 프롬프트는 없다');
+  ok(koHtml.includes('음색 프롬프트 · TTS 엔진에는 이것을'), 'ko 음색 프롬프트 라벨에 용도 표시');
+  const kEn = koHtml.indexOf('이미지 프롬프트 · 이미지 모델에는 이것을');
+  const kLocal = koHtml.indexOf('이미지 프롬프트(한국어 대조)');
+  ok(kEn >= 0 && kLocal >= 0 && kEn < kLocal, 'ko: 기계용 이미지 프롬프트가 한국어 대조보다 앞');
   ok(CAST.every((c) => !('promptLocal' in (c.voice ?? {}))), '样例的 voice 里没有 promptLocal');
 }
 
@@ -433,7 +452,7 @@ for (const c of CAST) {
 }
 ok(html.includes('<blockquote>'), '原文依据用 blockquote');
 // 四种写法都要认：半角/全角 × 推断/inferred
-for (const marker of ['（推断）', '(inferred)', '（inferred）', '(推断)']) {
+for (const marker of ['（推断）', '(inferred)', '（inferred）', '(推断)', '(추정)', '（추정）']) {
   const t = clone();
   t[0].persona.appearance = '身形单薄' + marker + '。';
   ok(renderHtml(t, 'x').includes('class="inf"'), `推断标记 ${marker} 被高亮`);
@@ -467,7 +486,8 @@ const DOC = JSON.parse(readFileSync(join(examples, '渡口-cast.json'), 'utf8'))
 ok(DOC.summary && DOC.summary.trim(), '样例带故事摘要');
 ok(renderHtml(CAST, '渡口', DOC.summary).includes('class="synopsis'), 'HTML 顶部渲染摘要');
 ok(!renderHtml(CAST, '渡口', '').includes('class="synopsis'), '没有摘要时不留空壳');
-ok(renderMarkdown(CAST, '渡口', DOC.summary).includes('## 故事摘要'), 'Markdown 也带摘要');
+ok(renderMarkdown(CAST, '渡口', DOC.summary).includes('## 줄거리 요약'), 'Markdown 也带摘要（ko）');
+ok(renderMarkdown(CAST, '渡口', DOC.summary, 'zh').includes('## 故事摘要'), 'zh Markdown 也带摘要');
 ok(renderHtml(CAST, '渡口', '<b>x</b>').includes('&lt;b&gt;'), '摘要里的 HTML 被转义');
 // 摘要默认三行 + 渐隐，点一下展开
 const synHtml = renderHtml(CAST, '渡口', DOC.summary);
@@ -608,7 +628,28 @@ ok(fr.includes('lang="fr"'), '未知语言码仍写进 html lang');
 ok(fr.includes('Synopsis') || !fr.includes('故事摘要'), '未知语言码用英文界面骨架');
 eq(strings('zh').synopsis, '故事摘要', 'strings(zh)');
 eq(strings('nope').synopsis, strings('en').synopsis, 'strings 未知码退回 en');
-for (const l of ['zh', 'en', 'ja']) ok(SUPPORTED_UI_LANGS.includes(l), `内置 ${l} 界面`);
+for (const l of ['ko', 'zh', 'en', 'ja']) ok(SUPPORTED_UI_LANGS.includes(l), `内置 ${l} 界面`);
+
+// 한국어 내장 + 기본값
+eq(strings().synopsis, '줄거리 요약', 'strings() 기본값은 ko');
+eq(strings('ko').importance.protagonist, '주인공', 'strings(ko) importance');
+ok(!needsUiTranslation('ko'), 'ko 는 내장이라 ui 번역 불필요');
+const ko = renderHtml(CAST, '渡口', DOC.summary);
+ok(ko.includes('<html lang="ko">'), '기본 렌더는 <html lang="ko">');
+ok(ko.includes('줄거리 요약') && !ko.includes('故事摘要') && !ko.includes('>Synopsis<'), 'ko 화면은 한국어');
+ok(ko.includes('등장인물 · 비중순'), 'ko 인물 목록 제목');
+ok(ko.includes('인물, 특징, 신분 검색'), 'ko 검색창 placeholder');
+ok(ko.includes('>관계도<') || ko.includes('<span>관계도</span>'), 'ko 관계도 라벨');
+ok(ko.includes('>복사<'), 'ko 복사 버튼');
+ok(ko.includes('>목소리<'), 'ko 목소리 카드 제목');
+ok(/--sans:"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic"/.test(ko), 'ko 본문 글꼴이 한글 글꼴부터');
+ok(/--serif:"AppleMyungjo","Noto Serif KR"/.test(ko), 'ko 명조 글꼴이 한글 글꼴부터');
+ok(/--sans:"PingFang SC"/.test(zh), 'zh 는 여전히 중국어 글꼴부터');
+ok(zh.includes('Noto Sans KR'), 'zh 글꼴 스택 뒤쪽에도 한글 글꼴이 있어 한글이 깨지지 않는다');
+eq(JSON.parse(ko.match(/id="cast-data">([\s\S]*?)<\/script>/)[1].replace(/\\u003c/g, '<')).lang, 'ko', 'ko 내보내기 lang');
+// --lang 명시 시 zh / en 은 그대로 동작
+ok(zh.includes('<html lang="zh">') && zh.includes('角色 · 按戏份排序') && !zh.includes('줄거리 요약'), '--lang zh 여전히 중국어 화면');
+ok(en.includes('<html lang="en">') && en.includes('Cast · by prominence') && !en.includes('줄거리 요약'), '--lang en 여전히 영어 화면');
 
 // 日语内置
 const ja = renderHtml(CAST, '渡し場', 'あらすじの本文', 'ja');
@@ -649,23 +690,53 @@ for (const c of enCast) {
   c.voice.referenceHint = 'like a night-shift radio host';
 }
 ok(
-  validateCast(enCast, SOURCE, 'en').filter((p) => p.includes('应为')).length === 0,
+  validateCast(enCast, SOURCE, 'en').filter((p) => p.includes('여야 합니다')).length === 0,
   'lang=en 时英文 voice 字段合法',
 );
 ok(
-  validateCast(enCast, SOURCE, 'zh').filter((p) => p.includes('应为中文')).length > 0,
+  validateCast(enCast, SOURCE, 'zh').filter((p) => p.includes('중국어여야')).length > 0,
   'lang=zh 时英文 voice 字段违规',
 );
 ok(
-  validateCast(CAST, SOURCE, 'en').filter((p) => p.includes('应为英文')).length > 0,
+  validateCast(CAST, SOURCE, 'en').filter((p) => p.includes('영어여야')).length > 0,
   'lang=en 时中文 voice 字段违规',
 );
+// ko: 영어 사람용 필드는 위반(기본값·명시 둘 다), 한국어 사람용 필드는 통과
+ok(
+  validateCast(enCast, SOURCE, 'ko').filter((p) => p.includes('한국어(또는 CJK)여야')).length > 0,
+  'lang=ko 일 때 영어 voice 필드는 위반',
+);
+ok(
+  validateCast(enCast, SOURCE).filter((p) => p.includes('한국어(또는 CJK)여야')).length > 0,
+  '기본 lang(ko) 에서도 영어 voice 필드는 위반',
+);
+const koCast = clone();
+for (const c of koCast) {
+  c.oneLiner = '나루터에서 사십 년 동안 배를 몬 늙은 뱃사공.';
+  c.voice.timbre = '쉰 듯 낮게 깔리는 남성 중저음';
+  c.voice.pitch = '낮음';
+  c.voice.pace = '느리고, 말끝을 길게 끈다';
+  c.voice.accent = '남부 강변 마을 억양';
+  c.voice.emotion = '지쳤지만 담담함';
+  c.voice.referenceHint = '같은 나루터에서 사십 년 동안 "배 떠나요"를 외친 사람';
+}
+eq(validateCast(koCast, SOURCE, 'ko').length, 0, 'lang=ko 일 때 한국어 voice 필드는 통과');
+eq(validateCast(koCast, SOURCE).length, 0, '기본 lang 에서 한국어 voice 필드는 통과');
+ok(
+  validateCast(koCast, SOURCE, 'en').filter((p) => p.includes('영어여야')).length > 0,
+  'lang=en 일 때 한국어 voice 필드는 위반',
+);
+{
+  const kana = clone();
+  kana[0].voice.timbre = 'しわがれた低い声';
+  ok(validateCast(kana, SOURCE, 'ko').some((p) => p.includes('일본어 가나')), 'lang=ko 일 때 가나가 섞이면 위반');
+}
 // 机器字段不受 lang 影响，永远必须英文
 const cjkMachine = clone();
 cjkMachine[0].image.prompt = '中文出图提示词';
-for (const l of ['zh', 'en', 'fr']) {
+for (const l of ['ko', 'zh', 'en', 'fr']) {
   ok(
-    validateCast(cjkMachine, SOURCE, l).filter((p) => p.includes('必须英文')).length > 0,
+    validateCast(cjkMachine, SOURCE, l).filter((p) => p.includes('반드시 영어')).length > 0,
     `lang=${l} 时 image.prompt 仍必须英文`,
   );
 }
@@ -703,7 +774,7 @@ eq(validateCast(CAST, SOURCE, 'zh').length, 0, '样例四个角色的提示词�
   const dup = clone();
   dup[1].image.prompt = dup[0].image.prompt;
   ok(
-    validateCast(dup, SOURCE, 'zh').some((x) => x.includes('出图提示词雷同')),
+    validateCast(dup, SOURCE, 'zh').some((x) => x.includes('이미지 프롬프트 중복도')),
     '两个角色的出图提示词完全相同会报错',
   );
 }
@@ -714,7 +785,7 @@ eq(validateCast(CAST, SOURCE, 'zh').length, 0, '样例四个角色的提示词�
     .replace(/nineteen-year-old/g, 'twenty-two-year-old')
     .replace(/navy-blue/g, 'dark green');
   ok(
-    validateCast(near, SOURCE, 'zh').some((x) => x.includes('出图提示词雷同')),
+    validateCast(near, SOURCE, 'zh').some((x) => x.includes('이미지 프롬프트 중복도')),
     '只改几个词的出图提示词照样被拦',
   );
 }
@@ -722,7 +793,7 @@ eq(validateCast(CAST, SOURCE, 'zh').length, 0, '样例四个角色的提示词�
   const dupVoice = clone();
   dupVoice[1].voice.prompt = dupVoice[0].voice.prompt;
   ok(
-    validateCast(dupVoice, SOURCE, 'zh').some((x) => x.includes('音色提示词雷同')),
+    validateCast(dupVoice, SOURCE, 'zh').some((x) => x.includes('음색 프롬프트 중복도')),
     '两个角色的音色提示词相同也会报错',
   );
 }
@@ -731,7 +802,7 @@ eq(validateCast(CAST, SOURCE, 'zh').length, 0, '样例四个角色的提示词�
   const dupSheet = clone();
   dupSheet[1].image.sheet = dupSheet[0].image.sheet;
   ok(
-    !validateCast(dupSheet, SOURCE, 'zh').some((x) => x.includes('雷同')),
+    !validateCast(dupSheet, SOURCE, 'zh').some((x) => x.includes('중복도')),
     'image.sheet 相同不报错——它的固定排版文本占比太高，设门必然误拦',
   );
 }
@@ -741,7 +812,7 @@ eq(validateCast(CAST, SOURCE, 'zh').length, 0, '样例四个角色的提示词�
   tiny[0].image.prompt = 'a man';
   tiny[1].image.prompt = 'a man';
   ok(
-    !validateCast(tiny, SOURCE, 'zh').some((x) => x.includes('出图提示词雷同')),
+    !validateCast(tiny, SOURCE, 'zh').some((x) => x.includes('이미지 프롬프트 중복도')),
     '词数太少的提示词不参与雷同判定',
   );
 }
@@ -840,4 +911,4 @@ ok(/class="copy-img" data-img="images\/x-sheet\.png"/.test(sheetHtml), '图上�
 ok(sheetHtml.includes('ClipboardItem'), '复制的是图片本身而不是路径');
 ok(/blob\.type !== 'image\/png'/.test(sheetHtml), '非 PNG 先转码——Safari 只认 image/png');
 
-console.log(`✓ ${passed} 项自测全部通过`);
+console.log(`✓ 자체 테스트 ${passed}개 모두 통과`);

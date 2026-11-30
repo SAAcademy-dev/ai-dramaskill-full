@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# 把本仓库的 skill 软链到 Claude Code 和/或 codex 的 skills 目录。
-# 软链而不是复制：git pull 之后立刻生效。
+# 이 저장소의 스킬을 Claude Code 및/또는 codex의 skills 폴더에 심볼릭 링크로 연결합니다.
+# 복사가 아니라 링크라서 git pull 하면 바로 반영됩니다.
 #
-#   ./scripts/install.sh              装全部，装到检测到的所有 agent
+#   ./scripts/install.sh              전부 설치, 감지된 모든 에이전트에
 #   ./scripts/install.sh novel-characters
-#   ./scripts/install.sh --claude     只装到 Claude Code
-#   ./scripts/install.sh --codex      只装到 codex
-#   ./scripts/install.sh --uninstall  取消软链
+#   ./scripts/install.sh --claude     Claude Code에만 설치
+#   ./scripts/install.sh --codex      codex에만 설치
+#   ./scripts/install.sh --uninstall  링크 제거
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -22,22 +22,22 @@ for arg in "$@"; do
     --codex)     targets+=("$HOME/.codex/skills") ;;
     --uninstall) uninstall=1 ;;
     -h|--help)   sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
-    -*)          echo "未知选项 $arg" >&2; exit 1 ;;
+    -*)          echo "알 수 없는 옵션 $arg" >&2; exit 1 ;;
     *)           wanted+=("$arg") ;;
   esac
 done
 
-# 没指定目标就自动检测：哪个 agent 装了就装到哪
+# 대상을 지정하지 않으면 설치된 에이전트를 자동 감지
 if [ ${#targets[@]} -eq 0 ]; then
   [ -d "$HOME/.claude" ] && targets+=("$HOME/.claude/skills")
   [ -d "$HOME/.codex" ] && targets+=("$HOME/.codex/skills")
 fi
 if [ ${#targets[@]} -eq 0 ]; then
-  echo "没找到 ~/.claude 或 ~/.codex，指定 --claude 或 --codex 试试" >&2
+  echo "~/.claude 나 ~/.codex 를 찾지 못했어요. --claude 또는 --codex 를 지정해 보세요" >&2
   exit 1
 fi
 
-# 没指定 skill 就装全部
+# 스킬을 지정하지 않으면 전부 설치
 if [ ${#wanted[@]} -eq 0 ]; then
   for d in "$SKILLS_DIR"/*/; do
     [ -f "$d/SKILL.md" ] && wanted+=("$(basename "$d")")
@@ -50,16 +50,16 @@ for target in "${targets[@]}"; do
     src="$SKILLS_DIR/$name"
     dst="$target/$name"
     if [ ! -f "$src/SKILL.md" ]; then
-      echo "✗ $name — 不是一个 skill（缺 SKILL.md）" >&2
+      echo "✗ $name — 스킬이 아닙니다 (SKILL.md 없음)" >&2
       exit 1
     fi
     if [ "$uninstall" -eq 1 ]; then
       if [ -L "$dst" ]; then rm "$dst"; echo "− $dst"; fi
       continue
     fi
-    # 只覆盖软链；真实目录是用户自己放的，不动
+    # 링크만 덮어씀. 사용자가 직접 둔 실제 폴더는 건드리지 않음
     if [ -e "$dst" ] && [ ! -L "$dst" ]; then
-      echo "✗ $dst 已存在且不是软链，跳过" >&2
+      echo "✗ $dst 이(가) 이미 있고 링크가 아니라서 건너뜁니다" >&2
       continue
     fi
     ln -sfn "$src" "$dst"

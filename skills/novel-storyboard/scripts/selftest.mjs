@@ -9,6 +9,13 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   CAMERA_MOVES,
+  CAMERA_MOVES_KO,
+  contentLangOf,
+  dialogueTag,
+  frameHasSize,
+  GATE_MSG,
+  SEEDANCE_NO_SUBTITLES_KO,
+  speechLangOf,
   DEFAULT_PARAMS,
   exportPack,
   H3_I2VA_LINE,
@@ -121,7 +128,8 @@ eq(gateReport(FIXTURE, CTX).length, 18, '十八道门');
 {
   const gates = gateReport(FIXTURE, {});
   ok(gates.every((g) => g.ok), '不带上游也通过（对账门跳过）');
-  ok(gates.find((g) => g.id === 'coverage').detail.includes('跳过'), '跳过要明说，不静默');
+  ok(gates.find((g) => g.id === 'coverage').detail.includes('건너뜀'), '跳过要明说，不静默（기본 메시지는 한국어）');
+  ok(gateReport(FIXTURE, { lang: 'zh' }).find((g) => g.id === 'coverage').detail.includes('跳过'), 'lang=zh 메시지는 원본 중국어 그대로');
 }
 
 /* ---------------- 质量门：逐门击穿 ---------------- */
@@ -132,12 +140,13 @@ eq(gateReport(FIXTURE, CTX).length, 18, '十八道门');
   doc.episodes[0].segments[0].cuts[3].beats = [5, 5]; // 第 4 拍失去认领
   const g = gate(doc, 'coverage');
   ok(!g.ok, '有节拍没人认领被拦');
-  ok(g.detail.includes('没人认领'), '点名到拍');
+  ok(g.detail.includes('맡은 컷이 없음'), '点名到拍');
+  ok(gate(doc, 'coverage', { ...CTX, lang: 'zh' }).detail.includes('第 1 场第 4 拍没人认领'), 'zh 메시지：没人认领');
 }
 {
   const doc = clone(FIXTURE);
   doc.episodes[0].segments[0].cuts[3].beats = [3, 5]; // 第 3 拍被两切认领
-  ok(gate(doc, 'coverage').detail.includes('重复认领'), '重复认领点得出切号');
+  ok(gate(doc, 'coverage').detail.includes('중복으로 맡음'), '重复认领点得出切号');
 }
 {
   const doc = clone(FIXTURE);
@@ -147,7 +156,7 @@ eq(gateReport(FIXTURE, CTX).length, 18, '十八道门');
 {
   const doc = clone(FIXTURE);
   doc.episodes[0].segments = doc.episodes[0].segments.filter((s) => s.sceneIndex !== 1);
-  ok(gate(doc, 'coverage').detail.includes('整场没有分镜'), '整场空白被拦');
+  ok(gate(doc, 'coverage').detail.includes('전체에 컷이 없음'), '整场空白被拦');
 }
 {
   const doc = clone(FIXTURE);
@@ -193,12 +202,12 @@ eq(gateReport(FIXTURE, CTX).length, 18, '十八道门');
 {
   const doc = clone(FIXTURE);
   for (const s of doc.episodes[0].segments) for (const c of s.cuts) c.seconds = Math.min(5, c.seconds + 2);
-  ok(gate(doc, 'ep-duration').detail.includes('超'), '写超总时长被拦');
+  ok(gate(doc, 'ep-duration').detail.includes('초과'), '写超总时长被拦');
 }
 {
   const doc = clone(FIXTURE);
   for (const s of doc.episodes[0].segments) for (const c of s.cuts) c.seconds = Math.max(2, c.seconds - 2);
-  ok(gate(doc, 'ep-duration').detail.includes('欠'), '写欠总时长被拦');
+  ok(gate(doc, 'ep-duration').detail.includes('부족'), '写欠总时长被拦');
 }
 // crowd
 {
@@ -246,7 +255,7 @@ eq(gateReport(FIXTURE, CTX).length, 18, '十八道门');
 {
   const doc = clone(FIXTURE);
   doc.episodes[0].segments[0].cuts[0].seconds = 4; // 时长改了、提示词没跟着改
-  ok(gate(doc, 'h3-structure').detail.includes('对不上'), '分镜秒数一改，旧对齐指令立刻对不上');
+  ok(gate(doc, 'h3-structure').detail.includes('맞지 않음'), '分镜秒数一改，旧对齐指令立刻对不上');
 }
 {
   const doc = clone(FIXTURE);
@@ -254,13 +263,13 @@ eq(gateReport(FIXTURE, CTX).length, 18, '十八道门');
   seg.h3Prompt = seg.h3Prompt.replace('[Shot 2] At 00:03.000,', '[Shot 2] At 00:03.500,');
   const g = gate(doc, 'h3-structure');
   ok(!g.ok, '切点时刻和分镜秒数累计不一致被拦');
-  ok(g.detail.includes('切点时刻'), '报出哪一处时刻错了');
+  ok(g.detail.includes('컷 시점'), '报出哪一处时刻错了');
 }
 {
   const doc = clone(FIXTURE);
   const seg = doc.episodes[0].segments[0];
   seg.h3Prompt = seg.h3Prompt.replace('overall_soundscape:', 'ambient_sound:');
-  ok(gate(doc, 'h3-structure').detail.includes('核心字段'), '三字段缺失被拦');
+  ok(gate(doc, 'h3-structure').detail.includes('핵심 필드'), '三字段缺失被拦');
 }
 // h3-dialogue
 {
@@ -269,7 +278,7 @@ eq(gateReport(FIXTURE, CTX).length, 18, '十八道门');
   seg.h3Prompt = seg.h3Prompt.replace('上船喽——过河的抓紧，雾要变天。', 'the ferryman calls out.');
   const g = gate(doc, 'h3-dialogue');
   ok(!g.ok, '台词没进 <d> 块被拦');
-  ok(gate(doc, 'h3-dialogue', {}).detail.includes('跳过'), '没给剧本时本门跳过并明说');
+  ok(gate(doc, 'h3-dialogue', {}).detail.includes('건너뜀'), '没给剧本时本门跳过并明说');
 }
 // h3-lang — 语言与设定双向对账（默认英文 = 官方口径）
 {
@@ -421,23 +430,24 @@ const CARDS = loadRecipes(join(here, '../references/test-fixtures/shot-recipes')
   const common = readFileSync(join(refs, 'shot-writing.md'), 'utf8');
   const h3 = readFileSync(join(refs, 'h3-prompt.md'), 'utf8');
   const seedance = readFileSync(join(refs, 'seedance-prompt.md'), 'utf8');
-  ok(common.includes('常见动作原则'), '共同层写了常见动作原则');
+  ok(common.includes('상용 동작 원칙'), '共同层写了常见动作原则（상용 동작 원칙）');
   ok(h3.includes('shot-writing.md') && seedance.includes('shot-writing.md'), '两份协议规范都指向共同层');
   // 画风由调用方在出片时附加；写死在结构示例里，模型会照抄
-  ok(!/cold gray-green|冷灰绿|Cinematic, live-action/.test(h3), 'H3 规范的示例里不再写死画风');
+  ok(!/cold gray-green|冷灰绿|회녹색|Cinematic, live-action/.test(h3), 'H3 规范的示例里不再写死画风');
   // Seedance 的时间轴与编号由程序拼，正文里出现就会重复或错位
   // 规范里会点名那些不许出现的标记；把带禁止词的行整行去掉后，剩下的正文不该再有它们
-  const seedanceTaught = seedance.split('\n').filter((line) => !/不写|不加|不用|不要|禁/.test(line)).join('\n');
+  const seedanceTaught = seedance.split('\n').filter((line) => !/쓰지 않|붙이지 않|않는다|금지|막/.test(line)).join('\n');
   ok(!/\[Shot \d|<Picture|<d>/.test(seedanceTaught), 'Seedance 规范不教 H3 语法（禁止列举除外）');
   // 官方符号规范：台词 {}、音效 <>、音乐（）。中文引号是我们以前自己编的
-  ok(/台词[^\n]*`\{\}`/.test(seedance), 'Seedance 规范采用官方的 {} 台词符号');
-  ok(/音效[^\n]*`<>`/.test(seedance) && /音乐[^\n]*`（）`/.test(seedance), 'Seedance 规范采用官方的 <> 与（）符号');
+  ok(/대사[^\n]*`\{\}`/.test(seedance), 'Seedance 规范采用官方的 {} 台词符号');
+  ok(/효과음[^\n]*`<>`/.test(seedance) && /음악[^\n]*`（）`/.test(seedance), 'Seedance 规范采用官方的 <> 与（）符号');
   // 官方明说精确秒数不稳定，时间层用镜头顺序
-  ok(/不写[^\n]*0–3 秒/.test(seedance), 'Seedance 规范禁止正文写秒数');
-  ok(/一个镜头只指定一种运镜/.test(seedance), 'Seedance 规范要求单一运镜');
-  ok(/不用三视图/.test(seedance), 'Seedance 规范禁用多视图参考');
+  ok(/0–3초[^\n]*쓰지 않는다/.test(seedance), 'Seedance 规范禁止正文写秒数');
+  ok(/숏 하나에는 카메라 무빙 하나만/.test(seedance), 'Seedance 规范要求单一运镜');
+  ok(/삼면도 \/ 다면도를 인물 참조로 쓰지 않는다/.test(seedance), 'Seedance 规范禁用多视图参考');
   // 动作四条住在共同层，两边共用
-  ok(/情绪外化/.test(common) && /肢体细化/.test(common), '共同层并入了官方的动作写法');
+  ok(/외화/.test(common) && /신체 세분화/.test(common), '共同层并入了官方的动作写法');
+  ok(/<d>\[Korean\]/.test(h3), 'H3 규범: 한국어 대사는 <d>[Korean]');
 }
 eq(CARDS.size, 3, '最小卡片夹具三张全读出');
 ok(CARDS.get('ots-shot-reverse').must_phrases.includes('over-the-shoulder'), '真实卡片的必备短语读得出来');
@@ -460,7 +470,7 @@ const withRecipe = () => {
 {
   const g = gate(FIXTURE, 'shot-recipe');
   ok(g.ok, '没挂卡库本门通过');
-  ok(g.detail.includes('跳过'), '跳过要明说，不静默');
+  ok(g.detail.includes('건너뜀'), '跳过要明说，不静默');
 }
 {
   // 夹具本身有两处真实引用（E01-06#1 hands-tell / E01-09#1 insert-beat），
@@ -469,7 +479,8 @@ const withRecipe = () => {
   for (const s of bare.episodes.flatMap((e) => e.segments)) for (const c of s.cuts) delete c.recipe;
   const g = gate(bare, 'shot-recipe', SHOTS);
   ok(g.ok, '挂了卡库但全篇没引用配方也算通过');
-  eq(g.detail, '本批分镜没有引用配方', '没引用同样明说，不静默');
+  eq(g.detail, '이번 배치의 컷은 레시피를 참조하지 않음', '没引用同样明说，不静默');
+  eq(gate(bare, 'shot-recipe', { ...SHOTS, lang: 'zh' }).detail, '本批分镜没有引用配方', 'zh 메시지 원문 유지');
 }
 {
   // 样例即规范：夹具里真的挂了配方，而且挂了之后这道门是过的
@@ -490,7 +501,7 @@ const withRecipe = () => {
   doc.episodes[0].segments.find((s) => s.id === 'E01-05').cuts[0].recipe = 'no-such-card';
   const g = gate(doc, 'shot-recipe', SHOTS);
   ok(!g.ok, '引用不存在的配方被拦');
-  ok(g.detail.includes('E01-05#1') && g.detail.includes('不在配方库里'), '点名到段号#切序');
+  ok(g.detail.includes('E01-05#1') && g.detail.includes('레시피 라이브러리에 없음'), '点名到段号#切序');
 }
 // 击穿二：必备短语没进 frame
 {
@@ -514,7 +525,8 @@ const withRecipe = () => {
   delete doc.episodes[0].segments.find((s) => s.id === 'E01-05').cuts[1].recipe;
   const g = gate(doc, 'shot-recipe', SHOTS);
   ok(!g.ok, '两格配方只挂一格被拦');
-  ok(g.detail.includes('E01-05#1') && g.detail.includes('要 2 格连排'), '多格配方靠连续同 recipe 的分镜表达');
+  ok(g.detail.includes('E01-05#1') && g.detail.includes('2컷 연속'), '多格配方靠连续同 recipe 的分镜表达');
+  ok(gate(doc, 'shot-recipe', { ...SHOTS, lang: 'zh' }).detail.includes('要 2 格连排'), 'zh 메시지：要 2 格连排');
 }
 // 建议景别／运镜不设门，只在报告里提示偏离
 {
@@ -635,7 +647,7 @@ eq(GATE_LOG, '.gates.jsonl', '日志文件名固定');
 /* ---------------- exportPack（H3 投产包） ---------------- */
 
 {
-  const pack = exportPack(FIXTURE, SCRIPT, { imageExists: () => false });
+  const pack = exportPack(FIXTURE, SCRIPT, { imageExists: () => false, lang: 'zh' });
   eq(pack.files.length, 11, '十段 prompt.md + 一份 manifest');
   ok(pack.files.some((f) => f.path === 'E01-01/prompt.md'), '每段一个文件夹里的 prompt.md');
   const p01 = pack.files.find((f) => f.path === 'E01-01/prompt.md');
@@ -661,7 +673,7 @@ eq(GATE_LOG, '.gates.jsonl', '日志文件名固定');
 
 {
   const names = { char: (id) => new Map(OUTLINE.characters.map((c) => [c.id, c.name])).get(id) ?? id };
-  const pack = exportPack(FIXTURE, SCRIPT, { protocol: 'seedance', names, sheetExists: (f) => f === '沈知微-sheet.png', dir: 'sd' });
+  const pack = exportPack(FIXTURE, SCRIPT, { protocol: 'seedance', names, sheetExists: (f) => f === '沈知微-sheet.png', dir: 'sd', lang: 'zh' });
   eq(pack.files.length, 11, '十段 seedance.md + 一份 seedance-manifest.json');
   ok(pack.files.some((f) => f.path === 'sd/seedance-manifest.json'), 'Seedance 的 manifest 另起名字，不跟 H3 撞');
   ok(!pack.files.some((f) => f.path.endsWith('prompt.md')), 'Seedance 包里没有 H3 的 prompt.md');
@@ -704,7 +716,7 @@ ok(validateStoryboard({ source: 'x', episodes: [] }).some((p) => p.includes('epi
   const problems = validateStoryboard(doc, CTX);
   ok(problems.some((p) => p.includes('sceneIndex')), '缺 sceneIndex 报出来');
   ok(problems.some((p) => p.includes('h3Prompt')), '缺 H3 提示词报出来');
-  ok(problems.some((p) => p.includes('没有分镜')), '缺 cuts 报出来');
+  ok(problems.some((p) => p.includes('컷이 없음')), '缺 cuts 报出来');
 }
 {
   const doc = clone(FIXTURE);
@@ -716,7 +728,8 @@ ok(validateStoryboard({ source: 'x', episodes: [] }).some((p) => p.includes('epi
 {
   const doc = clone(FIXTURE);
   doc.episodes.push(clone(doc.episodes[0]));
-  ok(validateStoryboard(doc, CTX).some((p) => p.includes('重复')), '重复集号报出来');
+  ok(validateStoryboard(doc, CTX).some((p) => p.includes('중복')), '重复集号报出来');
+  ok(validateStoryboard(doc, { ...CTX, lang: 'zh' }).some((p) => p.includes('集号 1 重复')), 'zh 구조 검사 메시지 유지');
 }
 
 /* ---------------- seed ---------------- */
@@ -744,7 +757,7 @@ ok(CAMERA_MOVES['Static Shot'] === '固定' && CAMERA_MOVES['Push In'] === '推'
 
 /* ---------------- render markdown ---------------- */
 
-const md = renderMarkdown(FIXTURE, CTX);
+const md = renderMarkdown(FIXTURE, { ...CTX, lang: 'zh' });
 ok(md.includes('# 渡口 · 分镜（第 1 集）'), 'md 标题');
 ok(md.includes('### E01-01 · 渡口栈桥（浓雾清晨）'), 'md 段头带场景名与光照');
 ok(md.includes('H3 视频提示词'), 'md 带逐段 H3 提示词');
@@ -755,10 +768,17 @@ eq((md.match(/\*\*Seedance 视频提示词\*\*/g) ?? []).length, 10, 'md 每段�
 ok(md.includes(`> 走位：${FIXTURE.episodes[0].segments[0].blocking}`), 'md 每段带走位');
 ok(md.includes('生成批次单') && md.includes('配音对齐单'), 'md 带两张工单');
 ok(renderMarkdown(FIXTURE, { script: SCRIPT }).includes('C03'), '不给 outline 退回裸 ID');
+{
+  const koMd = renderMarkdown(FIXTURE, CTX);
+  ok(koMd.includes('# 渡口 · 콘티(1화)'), 'ko md 제목(기본 화면 언어)');
+  ok(koMd.includes('### E01-01 · 渡口栈桥(浓雾清晨)') && koMd.includes('**H3 영상 프롬프트**'), 'ko md 세그먼트 머리와 H3 절 제목');
+  ok(koMd.includes('## 생성 배치표') && koMd.includes('## 더빙 정렬표'), 'ko md 작업표 제목');
+  ok(koMd.includes('运镜：固定镜头'), '중국어 보드의 Seedance 뼈대는 감지된 zh 그대로');
+}
 
 /* ---------------- render html ---------------- */
 
-const html = renderHtml(FIXTURE, CTX);
+const html = renderHtml(FIXTURE, { ...CTX, lang: 'zh' });
 ok(html.includes('<!doctype html>'), 'html 完整文档');
 ok(!/src="http|href="http|@import|url\(http/.test(html), '零外部资源');
 ok(html.includes('分镜节奏带'), '01 分镜节奏带');
@@ -876,8 +896,15 @@ ok(html.includes('老周'), 'html 里 ID 换成名字');
   ok(enMd.includes('# 渡口 · Storyboard (Episode 1)') && enMd.includes('Audio alignment'), 'en markdown 标题与节标题英文');
 }
 {
-  const zhAgain = renderHtml(FIXTURE, CTX);
-  ok(zhAgain.includes('<html lang="zh">') && zhAgain.includes('导出 JSON'), '默认仍是中文界面');
+  const koDefault = renderHtml(FIXTURE, CTX);
+  ok(koDefault.includes('<html lang="ko">') && koDefault.includes('JSON 내보내기'), '기본은 한국어 화면');
+  ok(koDefault.includes('품질 게이트 18 / 18') && koDefault.includes('컷 리듬 띠') && koDefault.includes('회차별 콘티표'), 'ko 화면: 배지와 절 제목');
+  ok(koDefault.includes('생성 배치표') && koDefault.includes('더빙 정렬표') && koDefault.includes('메인 콘티 이미지 · #1 미생성'), 'ko 화면: 작업표와 자리표시');
+  ok(koDefault.includes('"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic"') && koDefault.includes('"AppleMyungjo","Noto Serif KR"'), 'ko 글꼴 스택');
+  ok(koDefault.includes('컷마다 2–5초') && !koDefault.includes('每个分镜 2–5 秒'), 'ko 화면의 품질 게이트 라벨은 한국어');
+  ok(!koDefault.includes('导出 JSON') && !koDefault.includes('生成批次单'), 'ko 화면에 중국어 라벨이 남지 않음');
+  const zhAgain = renderHtml(FIXTURE, { ...CTX, lang: 'zh' });
+  ok(zhAgain.includes('<html lang="zh">') && zhAgain.includes('导出 JSON') && zhAgain.includes('每个分镜 2–5 秒'), '--lang zh 는 여전히 중국어 화면'); 
 }
 {
   const doc = clone(FIXTURE);
@@ -886,13 +913,9 @@ ok(html.includes('老周'), 'html 里 ID 换成名字');
   ok(renderHtml(doc, { ...CTX, lang: 'zh' }).includes('导出 JSON'), 'ctx.lang（--lang）优先于 JSON 的 lang 字段');
 }
 {
-  let threw = false;
-  try {
-    renderHtml(FIXTURE, { ...CTX, lang: 'ja' });
-  } catch (e) {
-    threw = /zh \/ en/.test(e.message);
-  }
-  ok(threw, '非法界面语言抛错并点名内置 zh / en');
+  // 한국어판 규칙: 표에 없는 화면 언어는 오류 대신 ko 로 떨어진다
+  const ja = renderHtml(FIXTURE, { ...CTX, lang: 'ja' });
+  ok(ja.includes('<html lang="ko">') && ja.includes('JSON 내보내기'), '알 수 없는 화면 언어는 ko 로 떨어짐');
 }
 
 // 质量门面板是报告的一部分：英文界面下门标签也要翻译（阈值由门自己算，原样保留）
@@ -907,20 +930,22 @@ ok(html.includes('老周'), 'html 里 ID 换成名字');
 
 {
   const doc = withRecipe();
-  const rmd = renderMarkdown(doc, SHOTS);
+  const rmd = renderMarkdown(doc, { ...SHOTS, lang: 'zh' });
+  ok(renderMarkdown(doc, SHOTS).includes('| 레시피 |'), 'ko md 의 레시피 열 머리');
   ok(rmd.includes('| 配方 |'), 'md 分镜表有配方列');
   ok(rmd.includes('| 过肩正反打 |'), 'md 显示卡名，没偏离就不带 ≠');
   ok(renderMarkdown(doc, { ...SHOTS, lang: 'en' }).includes('| Recipe |'), 'en md 的配方列表头英文');
-  const rhtml = renderHtml(doc, SHOTS);
+  const rhtml = renderHtml(doc, { ...SHOTS, lang: 'zh' });
   ok(rhtml.includes('class="cut-rc">过肩正反打</span>'), 'html 分镜行有配方标签');
   ok(!rhtml.includes('≠'), '没偏离就不出 ≠ 上标');
 }
 {
   const doc = withRecipe();
   doc.episodes[0].segments.find((s) => s.id === 'E01-05').cuts[0].size = 'extreme-wide';
-  const rhtml = renderHtml(doc, SHOTS);
+  const rhtml = renderHtml(doc, { ...SHOTS, lang: 'zh' });
   ok(rhtml.includes('<sup title="配方建议景别 medium / close——只提示不设门">≠</sup>'), '偏离加 ≠ 上标，建议值写进 title');
-  ok(renderMarkdown(doc, SHOTS).includes('过肩正反打 ≠（配方建议景别 medium / close——只提示不设门）'), 'md 没有 title，建议值直接写进格子');
+  ok(renderMarkdown(doc, { ...SHOTS, lang: 'zh' }).includes('过肩正反打 ≠（配方建议景别 medium / close——只提示不设门）'), 'md 没有 title，建议值直接写进格子');
+  ok(renderHtml(doc, SHOTS).includes('<sup title="레시피 권장 숏 사이즈 medium / close — 안내만 하고 게이트는 없음">≠</sup>'), 'ko 보고서의 차이 안내');
   ok(renderHtml(doc, { ...SHOTS, lang: 'en' }).includes('Recipe suggests size medium / close — advisory, not gated'), 'en 报告的偏离提示英文');
   ok(gate(doc, 'shot-recipe', SHOTS).ok, '偏离在报告里提示，但门照过——门的信用比数量重要');
 }
@@ -929,4 +954,173 @@ ok(html.includes('老周'), 'html 里 ID 换成名字');
   ok(renderMarkdown(doc, CTX).includes('| ots-shot-reverse |'), '不挂卡库时配方列退回裸 id');
   ok(renderMarkdown(FIXTURE, CTX).includes('| — |'), '没引用配方的切在配方列写 —');
 }
-console.log(`✓ ${passed} 项自测全部通过`);
+
+/* ---------------- 한국어 보드(ko 기본) ---------------- */
+/*
+ * 작은 한국어 보드 하나로 한국어판 규칙을 검증한다: 한국어 숏 사이즈 단어, <d>[Korean],
+ * 한국어 콘티 이미지 프롬프트 통과, ko 모드에서 중국어 단어만 있으면 실패, 6.5음절/초, ko 렌더.
+ */
+{
+  const KS = {
+    source: '나루',
+    episodes: [{
+      ep: 1, targetSeconds: 10,
+      scenes: [{
+        sceneId: 'S01', lighting: '새벽 안개', characters: ['C01', 'C02'], props: [],
+        flow: [
+          { action: '젊은 여자가 안개 속 나루로 달려온다' },
+          { speaker: 'C02', line: '배 떠납니다, 서두르세요.' },
+          { speaker: 'C01', line: '잠깐만요!' },
+        ],
+      }],
+    }],
+  };
+  const KO_OUTLINE = { characters: [{ id: 'C01', name: '서연' }, { id: 'C02', name: '박 노인' }] };
+  const KCTX = { script: KS, outline: KO_OUTLINE };
+  const comp = { lens: '35mm 광각, 중간 심도', cameraPosition: '인물 + 눈높이 정면', composition: '삼분법', eyeline: '앞쪽 안개', focus: '인물 상반신에 고정', stability: 'stable' };
+  const cuts = [
+    { beats: [1, 1], seconds: 3, size: 'wide', camera: 'Tracking Shot', characters: ['C01'], props: [],
+      frame: '와이드샷, 안개 낀 새벽 나루, 서연이 낡은 가방을 안고 달려온다', shot: '카메라가 뒤에서 젊은 여자를 따라가고, 그녀는 가방을 안은 채 젖은 나무 발판 위를 빠르게 달린다', ...comp, stability: 'slight-shake' },
+    { beats: [2, 2], seconds: 3, size: 'close', camera: 'Static Shot', characters: ['C02'], props: [],
+      frame: '클로즈업, 박 노인이 뱃머리에서 손을 입가에 모으고 외친다', shot: '고정 숏, 늙은 뱃사공이 손을 입가에 모으고 느긋하게 외친다', ...comp },
+    { beats: [3, 3], seconds: 3, size: 'medium', camera: 'Push In', characters: ['C01'], props: [],
+      frame: '미디엄 샷, 서연이 숨을 몰아쉬며 한 손을 번쩍 든다', shot: '카메라가 천천히 다가가고, 젊은 여자가 숨을 몰아쉬며 한 손을 높이 든다', ...comp },
+  ];
+  const enH3 = `${h3AlignmentLine(cuts)}
+
+integrated_multimodal_description:
+[Shot 1] Following <Picture 1>, a young woman runs through the fog toward the ferry, hugging a worn bag; a tracking shot follows her from behind.
+[Shot 2] At 00:03.000, the camera cuts to <Picture 2>: in a static shot, an old ferryman (S1, elderly man, gravelly unhurried voice) cups a hand to his mouth and calls out <d>[Korean] 배 떠납니다, 서두르세요.</d>
+[Shot 3] At 00:06.000, the camera cuts to <Picture 3>: a slow push in on the young woman (S2, breathless young voice) as she raises a hand and shouts <d>[Korean] 잠깐만요!</d>
+
+overall_soundscape: Lapping water against the hull, quick footsteps on wet planks.
+
+non_diegetic_music: N/A`;
+  const KB = {
+    source: '나루', aspectRatio: '16:9',
+    episodes: [{ ep: 1, segments: [{ id: 'E01-01', sceneIndex: 1, blocking: '여자는 화면 왼쪽에서 달려오고, 뱃사공은 오른쪽 뱃머리에 서 있다. 둘은 약 다섯 걸음 떨어져 있다.', soundscape: '물결 소리와 젖은 발판 위 발소리', cuts, h3Prompt: enH3 }] }],
+  };
+  const kg = (doc, id, ctx = KCTX) => gateReport(doc, ctx).find((g) => g.id === id);
+
+  eq(speechLangOf(KS), 'ko', '대사 언어 자동 감지: 한국어 대본');
+  eq(speechLangOf(SCRIPT), 'zh', '대사 언어 자동 감지: 渡口 는 중국어');
+  eq(expandScript(KS).get(1).scenes[0].beats[1].seconds, 1.8, '한국어 대사는 6.5음절/초(공백 제외 12자 → 1.8초)');
+  eq(expandScript({ ...KS, lang: 'zh' }).get(1).scenes[0].beats[1].seconds, 2.7, 'lang=zh 이면 4.5字/초');
+  eq(expandScript({ ...KS, params: { charsPerSecond: 4 } }).get(1).scenes[0].beats[1].seconds, 3, 'params.charsPerSecond 덮어쓰기 유지');
+  eq(contentLangOf(KB), 'ko', '내용 언어 감지: 한국어 보드');
+  eq(contentLangOf(FIXTURE), 'zh', '내용 언어 감지: lang 없는 渡口 는 zh');
+  eq(contentLangOf({ episodes: [] }), 'ko', '내용이 없으면 ko');
+  eq(contentLangOf({ ...FIXTURE, lang: 'ko' }), 'ko', '최상위 lang 이 감지보다 우선');
+  eq(dialogueTag('잠깐만요!'), 'Korean', '한국어 대사 태그');
+  eq(dialogueTag('上船喽'), 'Chinese', '중국어 대사 태그');
+  ok(Object.values(SHOT_SIZES).every((x) => x.ko), '숏 사이즈 enum 에 한국어 단어');
+  ok(Object.keys(CAMERA_MOVES_KO).join() === Object.keys(CAMERA_MOVES).join(), '카메라 무빙 한국어 표기가 H3 어휘표 전체를 덮음');
+  eq(CAMERA_MOVES_KO['Push In'], '푸시 인', '推 → 푸시 인');
+
+  const kgates = gateReport(KB, KCTX);
+  ok(kgates.every((g) => g.ok), `한국어 보드 전 게이트 통과 ${kgates.filter((g) => !g.ok).map((g) => g.id + ':' + g.detail).join(' | ')}`);
+  eq(kgates.length, 18, '한국어 보드도 18도 게이트');
+  eq(validateStoryboard(KB, KCTX).length, 0, '한국어 보드 위반 0');
+  ok(kgates.find((g) => g.id === 'size-phrase').label.includes('한국어 숏 사이즈'), 'ko 보드의 게이트 라벨은 한국어 단어 기준');
+  ok(frameHasSize('미디엄 샷, 서연', 'medium', 'ko'), '띄어쓰기 차이(미디엄 샷)는 무시');
+  ok(frameHasSize('익스트림 클로즈업, 손', 'close', 'ko'), '클로즈업은 익스트림 클로즈업 안에서도 맞음(特写/大特写 와 같은 방식)');
+  ok(!frameHasSize('와이드샷, 나루', 'extreme-wide', 'ko'), '익스트림 와이드샷은 와이드샷만으로는 안 됨');
+  ok(frameHasSize('大特写，手', 'close', 'zh'), 'zh 의 特写 ⊂ 大特写 동작 유지');
+  {
+    const doc = clone(KB);
+    doc.episodes[0].segments[0].cuts[1].frame = '特写，老人在船头喊';
+    const g = kg(doc, 'size-phrase');
+    ok(!g.ok && g.detail.includes('「클로즈업」'), 'ko 모드: 중국어 숏 사이즈 단어만 있으면 실패하고 한국어 단어를 알려 줌');
+  }
+  {
+    const doc = clone(FIXTURE);
+    doc.lang = 'ko';
+    ok(!gate(doc, 'size-phrase').ok, 'lang=ko 로 지정한 중국어 보드는 한국어 숏 사이즈 단어가 없어 실패');
+    ok(gate(doc, 'frame-prompt').ok, 'CJK 검사는 한글·한자 모두 통과(문구만 한국어)');
+  }
+  {
+    const doc = clone(KB);
+    doc.episodes[0].segments[0].cuts[0].frame = 'wide shot of a young woman running';
+    const g = kg(doc, 'frame-prompt');
+    ok(!g.ok && g.detail.includes('한국어(또는 CJK)가 아님'), '영어 콘티 이미지 프롬프트는 한국어 메시지로 실패');
+  }
+  {
+    const doc = clone(KB);
+    doc.episodes[0].segments[0].h3Prompt = enH3.replace('<d>[Korean] 잠깐만요!</d>', '<d>[Chinese] 잠깐만요!</d>');
+    const g = kg(doc, 'h3-dialogue');
+    ok(!g.ok && g.detail.includes('[Korean]'), '한국어 대사를 <d>[Chinese] 로 감싸면 실패');
+  }
+  {
+    const doc = clone(KB);
+    doc.episodes[0].segments[0].h3Prompt = enH3 + '\n안개가 짙다.';
+    ok(!kg(doc, 'h3-lang').ok, 'en 모드: <d> 밖의 한글은 실패(<d>[Korean] 안의 대사는 허용)');
+    doc.episodes[0].segments[0].h3Prompt = enH3.replace('an old ferryman', '박 노인');
+    ok(!kg(doc, 'prompt-no-names').ok, '한국어 캐릭터 이름도 H3 본문에서 막음');
+  }
+  {
+    const doc = clone(KB);
+    doc.episodes[0].segments[0].cuts[0].shot = '젊은 여자가 3초 동안 달린다';
+    ok(!kg(doc, 'seedance-shot').ok, '숏 본문의 「3초」 는 막음');
+    doc.episodes[0].segments[0].cuts[0].shot = '【숏2】젊은 여자가 멈춘다';
+    ok(!kg(doc, 'seedance-shot').ok, '숏 본문의 숏 번호는 막음');
+    doc.episodes[0].segments[0].cuts[0].shot = '젊은 여자가 멈춘다（구도 참조 @이미지2）';
+    ok(kg(doc, 'seedance-shot').detail.includes('이미지 참조'), '@이미지 참조는 막고 한국어로 알림');
+  }
+  // promptLang=ko — H3 뼈대 token 한국어판
+  {
+    const koH3 = `${h3AlignmentLine(cuts, 'ko')}
+
+통합 시청각 묘사:
+[숏 1] <Picture 1> 의 구도대로, 젊은 여자가 가방을 안고 안개 속 나루로 달려온다. 카메라가 트래킹으로 뒤를 따른다.
+[숏 2] 00:03.000에, <Picture 2> 로 컷: 고정 카메라, 늙은 뱃사공(S1, 노년 남성, 거칠고 느긋한 목소리)이 손을 입가에 모으고 외친다 <d>[Korean] 배 떠납니다, 서두르세요.</d>
+[숏 3] 00:06.000에, <Picture 3> 로 컷: 카메라가 천천히 푸시 인, 젊은 여자(S2, 숨찬 젊은 목소리)가 손을 들며 외친다 <d>[Korean] 잠깐만요!</d>
+
+전체 사운드스케이프: 뱃전에 부딪히는 물결, 젖은 발판 위의 빠른 발소리.
+
+비디제틱 음악: 없음`;
+    ok(h3AlignmentLine(cuts, 'ko').startsWith('참조 그림과 타깃 영상의 정렬 — 그림 1(숏 1)는 타깃 영상의 0.00초 지점에 정렬; '), 'ko 정렬 지시문');
+    eq(h3AlignmentLine([{ seconds: 5 }], 'ko'), '타깃 영상의 0.00초 지점에서 그림 1(숏 1)을 완전히 참조한다.', 'ko I2VA 고정 문장');
+    const doc = clone(KB);
+    doc.promptLang = 'ko';
+    doc.episodes[0].segments[0].h3Prompt = koH3;
+    ok(gateReport(doc, KCTX).every((g) => g.ok), `promptLang=ko 보드 전 게이트 통과 ${gateReport(doc, KCTX).filter((g) => !g.ok).map((g) => g.detail).join(' | ')}`);
+    doc.episodes[0].segments[0].h3Prompt = koH3.replace('푸시 인', '줌');
+    ok(kg(doc, 'camera-phrase').detail.includes('[숏 3]') && kg(doc, 'camera-phrase').detail.includes('푸시 인'), 'ko 모드: 자기 [숏 k] 줄에 한국어 카메라 무빙 단어가 없으면 실패');
+    doc.episodes[0].segments[0].h3Prompt = koH3.replace('00:06.000에,', '00:06.500에,');
+    ok(!kg(doc, 'h3-structure').ok, 'ko 모드: 컷 시점 대조');
+    const enBody = clone(KB);
+    enBody.promptLang = 'ko';
+    ok(!kg(enBody, 'h3-lang').ok, 'promptLang=ko 인데 본문이 영어면 실패');
+  }
+  // Seedance — 한국어 보드는 뼈대까지 한국어
+  {
+    const sd = seedancePrompt(KB.episodes[0].segments[0], { scene: expandScript(KS).get(1).scenes[0], names: { char: (id) => KO_OUTLINE.characters.find((c) => c.id === id)?.name ?? id } });
+    ok(sd.prompt.startsWith('@[图片1] = S01\n@[图片2] = 서연'), 'ko Seedance: @이미지 참조 선언');
+    ok(sd.prompt.includes('【인물 관계와 구도 논리】') && sd.prompt.includes('【숏1】'), 'ko Seedance: 블록 제목 한국어');
+    ok(sd.prompt.includes('카메라 무빙: 트래킹 숏\n숏 사이즈: 와이드샷'), 'ko Seedance: 카메라 무빙과 숏 사이즈 한국어');
+    ok(sd.prompt.includes('대사: {배 떠납니다, 서두르세요.}'), 'ko Seedance: 대사는 {} 에 글자 그대로');
+    ok(sd.prompt.includes('안정성: 약간 흔들림'), 'ko Seedance: 안정성 enum 한국어');
+    ok(sd.prompt.endsWith(`【제약】\n1. ${SEEDANCE_NO_SUBTITLES_KO}`), 'ko Seedance: 한국어 제약, 1인 컷만 있으면 쌍둥이 금지 없음');
+    ok(!/[一-鿿]/.test(sd.prompt.split('\n').slice(2).join('\n').replace(/[{}]/g, '').replace(/@\[?图片\d+\]?/g, '')), 'ko Seedance 뼈대에 한자 없음(플랫폼 토큰 @图片N 제외)');
+    const pack = exportPack(KB, KS, { protocol: 'seedance' });
+    ok(pack.manifest[0].attachments[0].ref === '@图片1', 'ko 보드의 Seedance manifest 참조 표기');
+    ok(pack.files[0].content.startsWith('# E01-01 · Seedance 프롬프트'), 'export 머리말 기본 한국어');
+    const h3pack = exportPack(KB, KS, {});
+    ok(h3pack.files[0].content.includes('Picture 1 = f1.png(**첫 프레임**, 0.00초 고정)'), 'H3 prompt.md 머리말 한국어');
+  }
+  // ko 렌더
+  {
+    const kh = renderHtml(KB, KCTX);
+    ok(kh.includes('<html lang="ko">') && kh.includes('✓ 품질 게이트 18 / 18'), 'ko 보드 html: lang=ko, 전 게이트 통과 배지');
+    ok(kh.includes('와이드샷 · Tracking Shot') && kh.includes('세그먼트 모두 펼치기'), 'ko html: 숏 사이즈 한국어, 펼치기 버튼');
+    ok(kh.includes('<b>블로킹</b>') && kh.includes('· 약간 흔들림</p>'), 'ko html: 블로킹·안정성 라벨');
+    const km = renderMarkdown(KB, KCTX);
+    ok(km.includes('| Tracking Shot(트래킹) |') && km.includes('서연: 「잠깐만요!」'), 'ko md: 카메라 무빙 한국어 병기, 화자 이름');
+    ok(renderHtml(KB, { ...KCTX, lang: 'en' }).includes('Quality gates 18 / 18'), 'ko 보드도 --lang en 렌더');
+    ok(renderHtml(KB, { ...KCTX, lang: 'zh' }).includes('导出 JSON'), 'ko 보드도 --lang zh 렌더');
+  }
+  ok(validateStoryboard({}).some((x) => x.includes('source(작품명)가 없음')), '구조 검사 메시지 기본 한국어');
+  ok(GATE_MSG.zh && GATE_MSG.ko, '메시지 표 zh / ko');
+}
+
+console.log(`✓ ${passed}개 자체 테스트 모두 통과`);

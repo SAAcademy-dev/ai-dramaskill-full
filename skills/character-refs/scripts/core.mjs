@@ -23,11 +23,11 @@ export { DEFAULT_LOOK };
  *   4 45° 大头照                  默认不出
  */
 export const VIEWS = {
-  'front-full': { tier: 1, ratio: '2:3', kind: 'full', label: '正面全身（锚点）', refs: [] },
-  'face-front': { tier: 2, ratio: '4:5', kind: 'face', label: '正脸大头照', refs: ['front-full'] },
-  'side-full': { tier: 2, ratio: '2:3', kind: 'full', label: '侧面 90°（面朝右）', refs: ['front-full'] },
-  'back-full': { tier: 2, ratio: '2:3', kind: 'full', label: '背面', refs: ['front-full'] },
-  'face-45': { tier: 4, ratio: '4:5', kind: 'face', label: '45° 大头照（面朝左）', refs: ['front-full'] },
+  'front-full': { tier: 1, ratio: '2:3', kind: 'full', label: '정면 전신(앵커)', refs: [] },
+  'face-front': { tier: 2, ratio: '4:5', kind: 'face', label: '정면 얼굴 클로즈업', refs: ['front-full'] },
+  'side-full': { tier: 2, ratio: '2:3', kind: 'full', label: '측면 90°(오른쪽 향함)', refs: ['front-full'] },
+  'back-full': { tier: 2, ratio: '2:3', kind: 'full', label: '뒷모습', refs: ['front-full'] },
+  'face-45': { tier: 4, ratio: '4:5', kind: 'face', label: '45° 얼굴 클로즈업(왼쪽 향함)', refs: ['front-full'] },
 };
 export const ANCHOR = 'front-full';
 /** 默认出到第二档：锚点 + 正脸大头照 + 90° 侧面 + 背面（视频测试里大头照对保脸最有用，用户定默认就出齐）。 */
@@ -36,10 +36,10 @@ export const RATIOS = { '2:3': 2 / 3, '4:5': 4 / 5, '1:1': 1 };
 
 /** 细节槽位：默认四个，都是两个测试角色上实测通过的部位。 */
 export const DETAIL_SLOTS = {
-  hair: { label: '头发 / 发饰', part: 'hair' },
-  neck: { label: '领口', part: 'neck' },
-  sleeve: { label: '袖口', part: 'body' },
-  feet: { label: '鞋', part: 'feet' },
+  hair: { label: '머리 / 머리 장식', part: 'hair' },
+  neck: { label: '옷깃', part: 'neck' },
+  sleeve: { label: '소맷부리', part: 'body' },
+  feet: { label: '신발', part: 'feet' },
 };
 /**
  * 自定义细节的部位：模型只写「画什么」，取景由脚本按部位加（和默认槽位一样）。
@@ -89,7 +89,7 @@ const bare = (s) => clause(s).replace(/^(a|an|the)\s+/i, '');
 /** 句首大写的普通词放进句中要小写（One thick braid → one thick braid）；专有名词（第二个字母也大写的缩写等）不动。 */
 const lowerFirst = (s) => { const t = clause(s); return /^[A-Z][a-z]/.test(t) && !/^(I|Chinese|Japanese|Korean)\b/.test(t) ? t[0].toLowerCase() + t.slice(1) : t; };
 const en = (field) => clause(field?.en ?? field);
-/** 给人看的那段描述：新字段 text，旧输入的 zh 照样认。 */
+/** 사람이 읽는 설명: 새 필드 text, 옛 입력의 zh도 그대로 인식. */
 export const human = (field) => String(field?.text ?? field?.zh ?? '').trim();
 
 export function pronouns(gender) {
@@ -106,9 +106,9 @@ export function nounOf(age, gender) {
 /** 缺省皮肤按年龄分三档；给人看的文字按语言从文案表取（skinBand）。 */
 export const skinBand = (age) => (age < 25 ? 'young' : age < 50 ? 'adult' : 'old');
 export function defaultSkin(age) {
-  if (age < 25) return { en: 'Young skin with faint pores on the nose and cheeks and a slightly uneven natural tone, no makeup', zh: '年轻皮肤，鼻翼脸颊有细微毛孔，肤色自然略不匀，素颜' };
-  if (age < 50) return { en: 'Natural adult skin with visible pores and a slightly uneven tone', zh: '成年人的自然皮肤，可见毛孔，肤色略不匀' };
-  return { en: 'Aged, weathered skin with visible pores, age spots and wrinkles that follow the expression lines', zh: '上了年纪的皮肤，风吹日晒，有老年斑，皱纹顺表情肌走' };
+  if (age < 25) return { en: 'Young skin with faint pores on the nose and cheeks and a slightly uneven natural tone, no makeup', zh: '年轻皮肤，鼻翼脸颊有细微毛孔，肤色自然略不匀，素颜', ko: '젊은 피부, 콧방울과 볼에 옅은 모공, 자연스럽고 살짝 고르지 않은 피부톤, 민낯' };
+  if (age < 50) return { en: 'Natural adult skin with visible pores and a slightly uneven tone', zh: '成年人的自然皮肤，可见毛孔，肤色略不匀', ko: '성인의 자연스러운 피부, 모공이 보이고 피부톤이 살짝 고르지 않음' };
+  return { en: 'Aged, weathered skin with visible pores, age spots and wrinkles that follow the expression lines', zh: '上了年纪的皮肤，风吹日晒，有老年斑，皱纹顺表情肌走', ko: '나이 든 피부, 햇볕과 바람에 그을림, 검버섯, 표정 근육을 따라 난 주름' };
 }
 
 /** 背面描述缺省：背面才看得到的东西——头发从后面看、衣服背面、脚跟。 */
@@ -117,13 +117,14 @@ export function defaultBackCue(c, outfit) {
   return {
     en: `the back of ${p} head with ${p} hair as seen from behind (${lowerFirst(en(c.hair))}), the back of ${p} ${bare(en(outfit.top))} and of ${p} ${bare(en(outfit.bottom))}, and ${p} heels`,
     zh: '从后面看到的发型、上衣与下装的背面、脚跟',
+    ko: '뒤에서 본 머리 모양, 상의와 하의의 뒷면, 발뒤꿈치',
   };
 }
 
 /** 角色 + 造型合并出实际参与拼提示词的各层（overrides 覆盖角色层，缺省值在这里补上）。 */
 export function resolveLayers(asset, outfitId = 'default') {
   const outfit = asset.outfits?.[outfitId];
-  if (!outfit) throw new Error(`没有造型 ${outfitId}`);
+  if (!outfit) throw new Error(`의상 ${outfitId}이(가) 없습니다`);
   const c = { ...asset.layers, ...(outfit.overrides ?? {}) };
   return {
     identity: c.identity, face: c.face, hair: c.hair, build: c.build ?? null,
@@ -165,7 +166,7 @@ export function buildPrompt(asset, outfitId, viewId, lookArg = null) {
   const look = lookArg ?? outfit.look ?? DEFAULT_LOOK;   // 不传就用这个造型自己的画风快照
   const L = resolveLayers(asset, outfitId);
   const v = allViews(outfit)[viewId];
-  if (!v) throw new Error(`没有视图 ${viewId}（可用：${Object.keys(allViews(outfit)).join(' / ')}）`);
+  if (!v) throw new Error(`뷰 ${viewId}이(가) 없습니다(사용 가능: ${Object.keys(allViews(outfit)).join(' / ')})`);
   const { s, o, p } = pronouns(L.identity.gender);
   const who = `this same ${nounOf(L.identity.age, L.identity.gender)}`;
   const S = s[0].toUpperCase() + s.slice(1);
@@ -249,59 +250,59 @@ export function buildPrompt(asset, outfitId, viewId, lookArg = null) {
 /* ------------------------------------------------------------------ */
 /* 一次性输入：模型分类补全 → 这里校验 → 确认表                             */
 /* ------------------------------------------------------------------ */
-export const SOURCES = { stated: '原话', inferred: '推断', default: '默认' };
+export const SOURCES = { stated: '원문', inferred: '추론', default: '기본값' };
 const STYLE_WORDS = /\b(photo-?realistic|hyper-?realistic|anime|manga|cartoon|illustration|3d render|oil painting|watercolou?r|ghibli|cinematic|film still)\b/i;
 
 export function intakeProblems(x) {
   const p = [];
   const need = (f, label) => {
-    if (!f || typeof f !== 'object') { p.push(`缺 ${label}`); return; }
-    if (!String(f.en ?? '').trim()) p.push(`${label} 缺英文（en）——出图用英文`);
-    if (!human(f)) p.push(`${label} 缺给人看的描述（text，用 lang 指定的语言）——确认表和报告要用`);
-    if (f.source && !SOURCES[f.source]) p.push(`${label} 的 source 只能是 ${Object.keys(SOURCES).join(' / ')}`);
-    if (CJK.test(String(f.en ?? ''))) p.push(`${label} 的英文里混了中日韩字符`);
-    if (STYLE_WORDS.test(String(f.en ?? ''))) p.push(`${label} 写了画风词（${String(f.en).match(STYLE_WORDS)[0]}）——画风由项目画风层统一加，角色描述里不写`);
-    if (x?.name && String(f.en ?? '').includes(x.name)) p.push(`${label} 的英文里出现了角色名——出图提示词禁人名`);
-    if (/\((inferred|推断)\)/i.test(String(f.en ?? ''))) p.push(`${label} 的英文里写了推断标记——标记只进确认表，写进提示词会被画出来`);
+    if (!f || typeof f !== 'object') { p.push(`${label}이(가) 없습니다`); return; }
+    if (!String(f.en ?? '').trim()) p.push(`${label}에 영어(en)가 없습니다. 이미지 생성은 영어로 합니다`);
+    if (!human(f)) p.push(`${label}에 사람이 읽는 설명(text, lang에 지정한 언어)이 없습니다. 확인표와 리포트에 씁니다`);
+    if (f.source && !SOURCES[f.source]) p.push(`${label}의 source는 ${Object.keys(SOURCES).join(' / ')}만 가능합니다`);
+    if (CJK.test(String(f.en ?? ''))) p.push(`${label}의 영어에 한중일(CJK) 문자가 섞여 있습니다`);
+    if (STYLE_WORDS.test(String(f.en ?? ''))) p.push(`${label}에 화풍 단어(${String(f.en).match(STYLE_WORDS)[0]})가 있습니다. 화풍은 프로젝트 화풍 레이어가 일괄로 붙이므로 캐릭터 설명에는 쓰지 않습니다`);
+    if (x?.name && String(f.en ?? '').includes(x.name)) p.push(`${label}의 영어에 캐릭터 이름이 들어 있습니다. 이미지 프롬프트에는 인물 이름을 쓰지 않습니다`);
+    if (/\((inferred|推断|추론)\)/i.test(String(f.en ?? ''))) p.push(`${label}의 영어에 추론 표시가 있습니다. 표시는 확인표에만 넣습니다. 프롬프트에 쓰면 그림에 그려집니다`);
   };
-  if (!String(x?.name ?? '').trim()) p.push('缺 name（角色名）');
-  const lang = x?.lang ?? 'zh';
-  if (!LANG_RE.test(String(lang))) p.push(`lang 要写语言代码（zh / en / ja / fr …），现在是 ${lang}`);
+  if (!String(x?.name ?? '').trim()) p.push('name(캐릭터 이름)이 없습니다');
+  const lang = x?.lang ?? 'ko';
+  if (!LANG_RE.test(String(lang))) p.push(`lang에는 언어 코드(ko / zh / en / ja / fr …)를 써야 합니다. 현재 값: ${lang}`);
   else if (!BUILTIN.includes(lang)) {
     const miss = uiMissing(x?.ui);
-    if (miss.length) p.push(`lang ${lang} 不是内置语言（${BUILTIN.join(' / ')}），要带完整的 ui（运行 ui-template ${lang} 翻译后放进 ui 字段）；缺 ${miss.length} 项，如 ${miss.slice(0, 3).join('、')}`);
+    if (miss.length) p.push(`lang ${lang}은(는) 내장 언어(${BUILTIN.join(' / ')})가 아니므로 완전한 ui가 필요합니다(ui-template ${lang}을 실행해 번역한 뒤 ui 필드에 넣기). ${miss.length}개 항목이 빠짐, 예: ${miss.slice(0, 3).join(', ')}`);
   }
   const id = x?.identity;
-  need(id, 'identity 身份');
+  need(id, 'identity(신원)');
   if (id) {
-    if (!Number.isInteger(id.age) || id.age < 1 || id.age > 110) p.push('identity.age 必须是整数岁');
-    if (!['female', 'male'].includes(id.gender)) p.push('identity.gender 只能是 female / male');
-    if (id.source === 'default') p.push('身份（年龄、性别、年代）不能用默认值——推不出来就问用户，这三样错了整组图都错');
+    if (!Number.isInteger(id.age) || id.age < 1 || id.age > 110) p.push('identity.age는 정수(만 나이)여야 합니다');
+    if (!['female', 'male'].includes(id.gender)) p.push('identity.gender는 female / male만 가능합니다');
+    if (id.source === 'default') p.push('신원(나이, 성별, 시대)은 기본값을 쓸 수 없습니다. 추론이 안 되면 사용자에게 물어보세요. 이 셋이 틀리면 세트 전체가 틀립니다');
   }
-  need(x?.face, 'face 脸型五官');
-  need(x?.hair, 'hair 发型');
+  need(x?.face, 'face(얼굴)');
+  need(x?.hair, 'hair(헤어스타일)');
   for (const k of ['build', 'skin', 'backCue']) if (x?.[k]) need(x[k], k);
   const o = x?.outfit;
-  if (!o) p.push('缺 outfit（造型）');
+  if (!o) p.push('outfit(의상)이 없습니다');
   else {
-    need(o.top, 'outfit.top 上装');
-    need(o.bottom, 'outfit.bottom 下装');
+    need(o.top, 'outfit.top(상의)');
+    need(o.bottom, 'outfit.bottom(하의)');
     const seen = new Set();
-    if ((o.details ?? []).length > MAX_DETAILS) p.push(`细节最多 ${MAX_DETAILS} 个（现在 ${o.details.length} 个）——挑最能认出这个角色的`);
+    if ((o.details ?? []).length > MAX_DETAILS) p.push(`세부는 최대 ${MAX_DETAILS}개입니다(현재 ${o.details.length}개). 이 캐릭터를 가장 잘 알아볼 수 있는 것만 고르세요`);
     for (const [i, d] of (o.details ?? []).entries()) {
       const label = `outfit.details[${i}]`;
-      if (d.slot !== 'custom' && !DETAIL_SLOTS[d.slot]) p.push(`${label} 的 slot 只能是 ${Object.keys(DETAIL_SLOTS).join(' / ')} / custom`);
+      if (d.slot !== 'custom' && !DETAIL_SLOTS[d.slot]) p.push(`${label}의 slot은 ${Object.keys(DETAIL_SLOTS).join(' / ')} / custom만 가능합니다`);
       const key = d.slot === 'custom' ? `custom:${d.id}` : d.slot;
-      if (seen.has(key)) p.push(`${label} 的槽位 ${key} 重复`);
+      if (seen.has(key)) p.push(`${label}의 슬롯 ${key}이(가) 중복됩니다`);
       seen.add(key);
       if (d.slot === 'custom') {
-        if (!/^[a-z0-9-]+$/.test(String(d.id ?? ''))) p.push(`${label} 自定义细节要有 id（小写字母、数字、连字符）`);
-        if (d.part === 'face') p.push(`${label} 脸上的特征（眼镜、疤、痣）不单独出细节图：正脸大头照里已经看得清，Qwen 实测也只会画成整张大头照——写进 face 字段就够了`);
-        else if (!DETAIL_PARTS.includes(d.part)) p.push(`${label} 自定义细节要写 part：${DETAIL_PARTS.join(' / ')}`);
-        if (DETAIL_SLOTS[d.id]) p.push(`${label} 的 id 不能和默认槽位同名（${d.id}）`);
+        if (!/^[a-z0-9-]+$/.test(String(d.id ?? ''))) p.push(`${label} 사용자 세부에는 id(영문 소문자, 숫자, 하이픈)가 있어야 합니다`);
+        if (d.part === 'face') p.push(`${label} 얼굴의 특징(안경, 흉터, 점)은 세부 컷을 따로 뽑지 않습니다. 정면 얼굴 클로즈업에서 이미 잘 보이고, Qwen 실측에서도 얼굴 전체 클로즈업으로만 그려졌습니다. face 필드에 쓰면 충분합니다`);
+        else if (!DETAIL_PARTS.includes(d.part)) p.push(`${label} 사용자 세부에는 part를 써야 합니다: ${DETAIL_PARTS.join(' / ')}`);
+        if (DETAIL_SLOTS[d.id]) p.push(`${label}의 id는 기본 슬롯과 같은 이름일 수 없습니다(${d.id})`);
       }
       const e = String(d.en ?? '');
-      if (!/^Zoom in to /.test(e) && /\b(close-?up|zoom|macro|extreme)\b/i.test(e)) p.push(`${label} 只写部位本身，不写 close-up / zoom 这类取景词——取景由脚本按部位加`);
+      if (!/^Zoom in to /.test(e) && /\b(close-?up|zoom|macro|extreme)\b/i.test(e)) p.push(`${label}에는 부위 자체만 쓰고 close-up / zoom 같은 구도 단어는 쓰지 않습니다. 구도는 스크립트가 부위에 맞춰 붙입니다`);
       need(d, label);
     }
   }
@@ -314,7 +315,7 @@ export const padDisplay = (s, w) => s + ' '.repeat(Math.max(0, w - displayWidth(
 
 /** 确认表：给人看，按 lang 出，每项标来源。缺省值也列出来，标「默认」。 */
 export function confirmTable(x) {
-  const ui = uiFor(x.lang ?? 'zh', x.ui);
+  const ui = uiFor(x.lang ?? 'ko', x.ui);
   const tag = (f) => (f?.source && f.source !== 'stated' ? `  〔${ui.sources[f.source]}〕` : '') + (f?.slot === 'custom' ? `  〔${ui.untested}〕` : '');
   const id = x.identity;
   const skin = x.skin ?? { text: ui.defaultSkin[skinBand(id.age)], source: 'default' };
@@ -343,12 +344,12 @@ export function assetFromIntake(intake, look = DEFAULT_LOOK) {
   return {
     name: x.name,
     ...(x.source ? { source: x.source } : {}),
-    lang: x.lang ?? 'zh',                   // 确认表与报告的语言；提示词永远英文
+    lang: x.lang ?? 'ko',                   // 确认表与报告的语言；提示词永远英文
     ...(x.ui ? { ui: x.ui } : {}),          // 非内置语言的自译文案
     layers,
     outfits: {
       [id]: {
-        label: x.outfit.label ?? uiFor(x.lang ?? 'zh', x.ui).outfitDefault,
+        label: x.outfit.label ?? uiFor(x.lang ?? 'ko', x.ui).outfitDefault,
         top: x.outfit.top, bottom: x.outfit.bottom, details: x.outfit.details ?? [],
         overrides: x.outfit.overrides ?? {},
         look: { ...look },                  // 画风快照：之后项目改画风，不影响这组图
@@ -395,15 +396,15 @@ const STALE_KEY = { layers: 'layers', look: 'look', 'ref-missing': 'refMissing',
 export const staleText = (c, ui) => fmt(ui.stale[STALE_KEY[c.code]], c);
 
 /** 过期原因的文字（命令行用中文；报告用 staleCodes + staleText 按语言出）。 */
-export const staleReasons = (asset, outfitId, viewId, ui = uiFor('zh')) => staleCodes(asset, outfitId, viewId).map((c) => staleText(c, ui));
+export const staleReasons = (asset, outfitId, viewId, ui = uiFor('ko')) => staleCodes(asset, outfitId, viewId).map((c) => staleText(c, ui));
 
 /** 锚点是否可以用来派生：确认过（true）或配置为自动确认（'auto'），且没过期。 */
 export function anchorUsable(asset, outfitId) {
   const a = current(asset.outfits[outfitId], ANCHOR);
-  if (!a) return { ok: false, why: '还没有锚点（正面全身），先出第一档' };
-  if (!a.confirmed) return { ok: false, why: '锚点还没确认——看过图后运行 confirm；不想每次确认，在配置里关掉 confirmAnchor' };
+  if (!a) return { ok: false, why: '아직 앵커(정면 전신)가 없습니다. 먼저 1단계를 뽑으세요' };
+  if (!a.confirmed) return { ok: false, why: '앵커가 아직 확인되지 않았습니다. 이미지를 본 뒤 confirm을 실행하세요. 매번 확인하기 싫다면 설정에서 confirmAnchor를 끄세요' };
   const s = staleReasons(asset, outfitId, ANCHOR);
-  if (s.length) return { ok: false, why: `锚点已过期：${s.join('；')}——先重出锚点` };
+  if (s.length) return { ok: false, why: `앵커가 만료됨: ${s.join('; ')}. 먼저 앵커를 다시 뽑으세요` };
   return { ok: true };
 }
 
@@ -418,8 +419,8 @@ export function resolveRefs(asset, outfitId, prompt) {
   for (const rv of prompt.refs) {
     const cur = current(outfit, rv);
     if (!cur || staleReasons(asset, outfitId, rv).length) {
-      if (rv === ANCHOR) throw new Error('锚点不可用');
-      notes.push(`${rv} 缺失或已过期，这张只挂锚点`);
+      if (rv === ANCHOR) throw new Error('앵커를 쓸 수 없습니다');
+      notes.push(`${rv}이(가) 없거나 만료되어 이 이미지는 앵커만 참고함`);
       continue;
     }
     refs.push({ view: rv, v: cur.v, sha256: cur.sha256, file: cur.file });
@@ -457,23 +458,23 @@ export function gates(buf, ratio, kind) {
   const out = [];
   const add = (id, label, ok, detail = '') => out.push({ id, label, ok, detail });
   if (!isPng(buf)) {
-    add('format', '文件是 PNG', false, '不是 PNG，尺寸与背景无法检查');
+    add('format', 'PNG 파일', false, 'PNG가 아니어서 크기와 배경을 검사할 수 없음');
     return out;
   }
   const { width: w, height: h } = pngInfo(buf);
   const r = w / h;
-  add('size', `单边 ${LIMITS.minSide}–${LIMITS.maxSide} 像素`, Math.min(w, h) >= LIMITS.minSide && Math.max(w, h) <= LIMITS.maxSide, `${w}×${h}`);
-  add('ratio-range', `宽高比 ${LIMITS.minRatio}–${LIMITS.maxRatio}`, r >= LIMITS.minRatio && r <= LIMITS.maxRatio, r.toFixed(3));
-  add('ratio-target', `比例为 ${ratio}`, Math.abs(r - RATIOS[ratio]) <= LIMITS.ratioTol, r.toFixed(3));
-  add('bytes', '文件 ≤ 20MB', buf.length <= LIMITS.maxBytes, `${(buf.length / 2 ** 20).toFixed(1)}MB`);
+  add('size', `한 변 ${LIMITS.minSide}–${LIMITS.maxSide}픽셀`, Math.min(w, h) >= LIMITS.minSide && Math.max(w, h) <= LIMITS.maxSide, `${w}×${h}`);
+  add('ratio-range', `가로세로비 ${LIMITS.minRatio}–${LIMITS.maxRatio}`, r >= LIMITS.minRatio && r <= LIMITS.maxRatio, r.toFixed(3));
+  add('ratio-target', `비율 ${ratio}`, Math.abs(r - RATIOS[ratio]) <= LIMITS.ratioTol, r.toFixed(3));
+  add('bytes', '파일 ≤ 20MB', buf.length <= LIMITS.maxBytes, `${(buf.length / 2 ** 20).toFixed(1)}MB`);
   if (kind === 'detail') {
-    add('white', '背景够白', true, '细节图画面多是衣物，不查背景（跳过）');
+    add('white', '배경이 충분히 흰색', true, '세부 컷은 화면 대부분이 옷이라 배경을 검사하지 않음(건너뜀)');
   } else {
     const img = decode(buf);
-    if (!img) add('white', '背景够白', true, '非 8 位 PNG，无法解像素（跳过）');
+    if (!img) add('white', '배경이 충분히 흰색', true, '8비트 PNG가 아니어서 픽셀을 풀 수 없음(건너뜀)');
     else {
       const wr = borderWhite(img, kind === 'face');
-      add('white', kind === 'face' ? '上边与两侧上半够白' : '四边够白', wr >= LIMITS.white, `${Math.round(wr * 100)}% 近白`);
+      add('white', kind === 'face' ? '윗변과 양옆 위쪽 절반이 충분히 흰색' : '네 가장자리가 충분히 흰색', wr >= LIMITS.white, `${Math.round(wr * 100)}% 흰색에 가까움`);
     }
   }
   return out;

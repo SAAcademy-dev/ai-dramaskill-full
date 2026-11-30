@@ -30,6 +30,7 @@ ok(PANES.find((p) => p.id === 'storyboard').needs.includes('--script'), '分镜�
 ok(PANES.find((p) => p.id === 'outline').needs.length === 0, '大纲是起点，不吃上游');
 for (const p of PANES) {
   ok(p.label && p.labelEn && p.hint && p.hintEn, `${p.id} 的中英文案齐全`);
+  ok(p.labelKo && p.hintKo, `${p.id} 한국어 문구가 있다`);
   ok(p.needs.every((n) => PANES.some((x) => x.flag === n)), `${p.id} 依赖的都是已定义的参数`);
 }
 
@@ -230,6 +231,17 @@ const DOC = `<!doctype html><html lang="zh"><head><meta charset="utf-8">
 }
 
 {
+  const p = makePane(DOC, { id: 'script' });
+  p.meta = PANES.find((x) => x.id === 'script');
+  const ko = renderShell([p], { title: '나루터' });
+  ok(ko.includes('<html lang="ko">'), '기본값은 한국어 화면');
+  ok(ko.includes('대본') && ko.includes('전체 펼치기'), '내비게이션과 펼치기 버튼이 한국어');
+  ok(!ko.includes('平铺全部'), '한국어 화면에 중국어 겉틀 문구가 남지 않는다');
+  const zh = renderShell([p], { title: '渡口', lang: 'zh' });
+  ok(zh.includes('<html lang="zh">') && zh.includes('剧本') && zh.includes('平铺全部'), '--lang zh는 그대로 중국어');
+}
+
+{
   // 单面板也要成立：只跑了角色那一段的人照样能出这一页
   const p = makePane(DOC, { id: 'characters' });
   p.meta = PANES.find((x) => x.id === 'characters');
@@ -257,4 +269,4 @@ const DOC = `<!doctype html><html lang="zh"><head><meta charset="utf-8">
   ok(!/https?:\/\/(?!x\.com)/.test(html.replace(/https:\/\/json-schema\.org[^"']*/g, '')), '没有外部请求');
 }
 
-console.log(`✓ ${passed} 项自测全部通过`);
+console.log(`✓ 자체 테스트 ${passed}개 모두 통과`);

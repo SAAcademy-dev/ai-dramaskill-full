@@ -152,13 +152,13 @@ export function applyMerges(cast, merges) {
   for (const m of merges ?? []) {
     const target = index.get(keyOf(m?.keep ?? ''));
     if (!target) {
-      problems.push(`keep「${m?.keep}」在归并结果里找不到`);
+      problems.push(`keep「${m?.keep}」을(를) 병합 결과에서 찾을 수 없습니다`);
       continue;
     }
     for (const name of m?.absorb ?? []) {
       const victim = index.get(keyOf(name));
       if (!victim) {
-        problems.push(`absorb「${name}」在归并结果里找不到`);
+        problems.push(`absorb「${name}」을(를) 병합 결과에서 찾을 수 없습니다`);
         continue;
       }
       if (victim === target) continue; // 本来就是同一个人，不算错
@@ -192,14 +192,67 @@ export function slug(name) {
 /* i18n                                                                */
 /* ------------------------------------------------------------------ */
 /*
- * 报告语言。默认 zh。
- * 内置 zh / en 两套界面文案；给了其他语言码就用 en 的界面骨架，
- * 但角色内容仍按那个语言生成——界面词没翻译总比整篇乱掉强。
+ * 보고서 언어. 기본값 ko.
+ * 내장 화면 문구는 ko / zh / en / ja. 그 밖의 언어 코드는 en 화면 골격을 쓰고
+ * (cast.json 의 `ui` 번역을 그 위에 합침), 인물 내용은 그 언어로 생성한다.
+ * 알 수 없는 코드를 ko 가 아니라 en 으로 떨어뜨리는 것은 의도적이다:
+ * ui-template 이 영어 골격을 내보내므로, 번역되지 않은 키도 영어로 남아야 일관된다.
  */
 
-export const DEFAULT_LANG = 'zh';
+export const DEFAULT_LANG = 'ko';
 
 const STRINGS = {
+  ko: {
+    kicker: '캐릭터 설정집',
+    titleTail: ' · 등장인물',
+    docTitle: (s) => `${s} · 캐릭터 설정집`,
+    counts: (n, shots) => `등장인물 ${n}명${shots ? ` · 설정화 ${shots}장` : ''} · 비중순`,
+    synopsis: '줄거리 요약',
+    indexLabel: '등장인물 목록',
+    aka: '다른 이름',
+    groups: { persona: '인물상', image: '비주얼', voice: '목소리' },
+    persona: {
+      gender: '성별', ageRange: '나이', identity: '신분',
+      appearance: '외모', temperament: '성품', motivation: '동기',
+      arc: '캐릭터 아크', relationships: '관계', evidence: '원문 근거',
+    },
+    image: {
+      prompt: '이미지 프롬프트 · 이미지 모델에는 이것을', promptLocal: '이미지 프롬프트(한국어 대조)',
+      negative: '네거티브 프롬프트', sheet: '캐릭터 설정화 프롬프트 EN',
+    },
+    voice: {
+      timbre: '음색', pitch: '음높이', pace: '말 속도', accent: '억양',
+      emotion: '감정', referenceHint: '비유하자면',
+      prompt: '음색 프롬프트 · TTS 엔진에는 이것을',
+    },
+    importance: { protagonist: '주인공', major: '주요 인물', supporting: '조연', minor: '단역' },
+    graphTitle: '관계도',
+    graphHint: '마우스를 올리면 관계, 클릭하면 인물 상세',
+    graphCounts: (n, e) => `등장인물 ${n}명 · 관계 ${e}쌍`,
+    exportJson: 'JSON 내보내기',
+    graphLabels: '관계 라벨',
+    graphEmpty: '이 등장인물들 사이에는 서로를 가리키는 관계가 없습니다',
+    graphDangling: (n) => `설정을 만들지 않은 인물을 가리키는 관계 ${n}개는 그림에 표시하지 않습니다`,
+    relationsAll: '전체 관계',
+    copy: '복사', copied: '복사됨', copyFailed: '복사 실패', copyJson: '캐릭터 JSON 전체 복사',
+    sheetCaption: '왼쪽: 흉상　오른쪽: 전신 삼면도',
+    noImage: '아직 이미지 없음',
+    noImageHint: '아래 프롬프트로 생성하세요',
+    colophonA: '인물상과 프롬프트는 모델이 원문을 바탕으로 생성했습니다. ',
+    colophonB: '표시된 부분은 원문에 명시되지 않아 실사용을 위해 보완한 내용입니다.',
+    mdTitle: (s) => `# ${s} — 등장인물표`,
+    mdCast: (n, names) => `등장인물 ${n}명: ${names}`,
+    mdSynopsis: '## 줄거리 요약',
+    searchPlaceholder: '인물, 특징, 신분 검색',
+    rosterTitle: '등장인물 · 비중순',
+    footnote: '(추정)으로 표시된 항목은 원문에 명시되지 않아 본문에서 추론한 내용입니다.',
+    noMatch: '일치하는 인물이 없습니다',
+    voiceTag: 'VOICE',
+    expandAll: '모두 펼치기',
+    zoomImage: '크게 보기',
+    copyImage: '이미지 복사',
+    closeImage: '닫기',
+  },
   zh: {
     kicker: '角色设定集',
     titleTail: ' · 角色',
@@ -427,11 +480,11 @@ export const TIER_TO_IMPORTANCE = { lead: 'protagonist', support: 'supporting', 
 export function seedFromOutline(outline) {
   const characters = (outline?.characters ?? []).map((c) => {
     const note = [
-      c?.id ? `角色码 ${c.id}` : null,
-      c?.role ? `大纲定位：${c.role}` : null,
-      c?.tier ? `大纲分档：${c.tier}` : null,
-      (c?.from ?? []).length ? `合并自：${(c.from ?? []).join('、')}` : null,
-    ].filter(Boolean).join('　');
+      c?.id ? `인물 코드 ${c.id}` : null,
+      c?.role ? `아웃라인 포지션: ${c.role}` : null,
+      c?.tier ? `아웃라인 등급: ${c.tier}` : null,
+      (c?.from ?? []).length ? `통합 출처: ${(c.from ?? []).join(', ')}` : null,
+    ].filter(Boolean).join(' · ');
     return {
       // 从大纲搬来的事实，不用再想
       ...(c?.id ? { id: c.id } : {}),
@@ -489,7 +542,7 @@ export function validateCast(characters, sourceText, lang = DEFAULT_LANG) {
   const at = (name, msg) => problems.push(`[${name}] ${msg}`);
 
   if (!Array.isArray(characters) || characters.length === 0) {
-    return ['cast 为空或不是数组'];
+    return ['cast가 비어 있거나 배열이 아닙니다'];
   }
 
   // --- 同批角色的提示词不许雷同 ---
@@ -513,7 +566,7 @@ export function validateCast(characters, sourceText, lang = DEFAULT_LANG) {
     return inter / new Set([...A, ...B]).size;
   };
   const SIM_MAX = 0.75;
-  for (const [field, label] of [['prompt', '出图提示词'], ['voice', '音色提示词']]) {
+  for (const [field, label] of [['prompt', '이미지 프롬프트'], ['voice', '음색 프롬프트']]) {
     const get = (c) => (field === 'prompt' ? c?.image?.prompt : c?.voice?.prompt);
     for (let i = 0; i < characters.length; i += 1) {
       for (let j = i + 1; j < characters.length; j += 1) {
@@ -521,8 +574,8 @@ export function validateCast(characters, sourceText, lang = DEFAULT_LANG) {
         if (sim >= SIM_MAX) {
           const pct = Math.round(sim * 100);
           problems.push(
-            `${characters[i]?.name ?? '(无名)'} 与 ${characters[j]?.name ?? '(无名)'} 的${label}雷同 ${pct}%`
-            + `（上限 ${Math.round(SIM_MAX * 100)}%）——同一批角色要能区分开，别套同一个模板`,
+            `${characters[i]?.name ?? '(이름 없음)'} 와(과) ${characters[j]?.name ?? '(이름 없음)'} 의 ${label} 중복도 ${pct}%`
+            + ` (상한 ${Math.round(SIM_MAX * 100)}%) — 같은 배치의 인물은 서로 구별돼야 합니다. 같은 템플릿을 돌려 쓰지 마세요`,
           );
         }
       }
@@ -530,47 +583,47 @@ export function validateCast(characters, sourceText, lang = DEFAULT_LANG) {
   }
 
   for (const c of characters) {
-    const name = c?.name ?? '(无名)';
+    const name = c?.name ?? '(이름 없음)';
 
     // --- 结构 ---
-    if (typeof c?.name !== 'string' || !c.name.trim()) at(name, '缺少 name');
-    if (!Array.isArray(c?.aliases)) at(name, 'aliases 必须是数组');
+    if (typeof c?.name !== 'string' || !c.name.trim()) at(name, 'name이 없습니다');
+    if (!Array.isArray(c?.aliases)) at(name, 'aliases는 배열이어야 합니다');
     if (!IMPORTANCE.includes(c?.importance)) {
-      at(name, `importance 必须是 ${IMPORTANCE.join('/')}，实际是 ${JSON.stringify(c?.importance)}`);
+      at(name, `importance는 ${IMPORTANCE.join('/')} 중 하나여야 합니다. 실제 값: ${JSON.stringify(c?.importance)}`);
     }
-    if (typeof c?.oneLiner !== 'string' || !c.oneLiner.trim()) at(name, '缺少 oneLiner');
+    if (typeof c?.oneLiner !== 'string' || !c.oneLiner.trim()) at(name, 'oneLiner가 없습니다');
 
     const persona = c?.persona;
     if (!persona || typeof persona !== 'object') {
-      at(name, '缺少 persona');
+      at(name, 'persona가 없습니다');
     } else {
       for (const f of PERSONA_STRINGS) {
-        if (typeof persona[f] !== 'string' || !persona[f].trim()) at(name, `persona.${f} 缺失或为空`);
+        if (typeof persona[f] !== 'string' || !persona[f].trim()) at(name, `persona.${f}가 없거나 비어 있습니다`);
       }
-      if (!Array.isArray(persona.personality)) at(name, 'persona.personality 必须是数组');
-      if (!Array.isArray(persona.relationships)) at(name, 'persona.relationships 必须是数组');
-      if (!Array.isArray(persona.evidence)) at(name, 'persona.evidence 必须是数组');
+      if (!Array.isArray(persona.personality)) at(name, 'persona.personality는 배열이어야 합니다');
+      if (!Array.isArray(persona.relationships)) at(name, 'persona.relationships는 배열이어야 합니다');
+      if (!Array.isArray(persona.evidence)) at(name, 'persona.evidence는 배열이어야 합니다');
     }
 
     const image = c?.image;
     if (!image || typeof image !== 'object') {
-      at(name, '缺少 image');
+      at(name, 'image가 없습니다');
     } else {
       for (const f of ['prompt', 'negativePrompt']) {
-        if (typeof image[f] !== 'string' || !image[f].trim()) at(name, `image.${f} 缺失或为空`);
+        if (typeof image[f] !== 'string' || !image[f].trim()) at(name, `image.${f}가 없거나 비어 있습니다`);
       }
       if (typeof image.sheet !== 'string' || !image.sheet.trim()) {
-        at(name, 'image.sheet 缺失或为空（角色设定图提示词）');
+        at(name, 'image.sheet가 없거나 비어 있습니다(캐릭터 설정화 프롬프트)');
       }
-      if (!Array.isArray(image.tags)) at(name, 'image.tags 必须是数组');
+      if (!Array.isArray(image.tags)) at(name, 'image.tags는 배열이어야 합니다');
     }
 
     const voice = c?.voice;
     if (!voice || typeof voice !== 'object') {
-      at(name, '缺少 voice');
+      at(name, 'voice가 없습니다');
     } else {
       for (const f of [...HUMAN_VOICE_FIELDS, 'prompt']) {
-        if (typeof voice[f] !== 'string' || !voice[f].trim()) at(name, `voice.${f} 缺失或为空`);
+        if (typeof voice[f] !== 'string' || !voice[f].trim()) at(name, `voice.${f}가 없거나 비어 있습니다`);
       }
       /*
        * 音色提示词里不许出现引号包起来的台词。
@@ -589,12 +642,12 @@ export function validateCast(characters, sourceText, lang = DEFAULT_LANG) {
        * 散文版是 490–514，中间余量很大。它拦的是「写成小作文」，不是「写得细」。
        */
       if (typeof voice.prompt === 'string' && voice.prompt.length > 400) {
-        at(name, `voice.prompt ${voice.prompt.length} 字符，超过 400——音色提示词要紧凑的参数串，不是散文；参数写全但别铺陈`);
+        at(name, `voice.prompt가 ${voice.prompt.length}자로 400자를 초과했습니다 — 음색 프롬프트는 산문이 아니라 촘촘한 파라미터 나열이어야 합니다. 파라미터는 빠짐없이, 수식은 빼고 쓰세요`);
       }
       if (typeof voice.prompt === 'string') {
         const quoted = voice.prompt.match(/[「『"“][^」』"”]{2,}[」』"”]/);
         if (quoted) {
-          at(name, `voice.prompt 里出现了引号台词「${quoted[0].slice(0, 24)}」——音色提示词描述的是嗓子本身，不是某一句台词的演绎`);
+          at(name, `voice.prompt에 따옴표로 묶인 대사「${quoted[0].slice(0, 24)}」가 들어 있습니다 — 음색 프롬프트는 목소리 자체를 묘사하는 것이지 특정 대사의 연기가 아닙니다`);
         }
       }
     }
@@ -603,9 +656,9 @@ export function validateCast(characters, sourceText, lang = DEFAULT_LANG) {
     if (flatSource && Array.isArray(persona?.evidence)) {
       for (const quote of persona.evidence) {
         if (typeof quote !== 'string') {
-          at(name, 'persona.evidence 里有非字符串');
+          at(name, 'persona.evidence에 문자열이 아닌 항목이 있습니다');
         } else if (!flatSource.includes(normalise(quote))) {
-          at(name, `引文不是原文逐字片段：${quote}`);
+          at(name, `인용이 원문 그대로의 구절이 아닙니다: ${quote}`);
         }
       }
     }
@@ -619,39 +672,43 @@ export function validateCast(characters, sourceText, lang = DEFAULT_LANG) {
         const value = image[field];
         if (typeof value !== 'string') continue;
         for (const n of names) {
-          if (value.includes(n)) at(name, `image.${field} 里出现了人名「${n}」`);
+          if (value.includes(n)) at(name, `image.${field}에 인물 이름「${n}」이(가) 들어 있습니다`);
         }
       }
     }
 
     // --- 语言分工 ---
     // 机器字段永远英文；人类字段跟随报告语言。
-    // 只有 zh / en 能可靠自动判别，其他语言不猜、跳过。
+    // ko / zh / en / ja 만 안정적으로 자동 판별할 수 있고, 다른 언어는 추측하지 않고 건너뛴다.
     for (const [group, fields] of Object.entries(MACHINE_FIELDS)) {
       const obj = c?.[group];
       if (!obj) continue;
       for (const f of fields) {
         if (typeof obj[f] === 'string' && CJK.test(obj[f])) {
-          at(name, `${group}.${f} 是喂给模型的，必须英文，但含中日韩字符`);
+          at(name, `${group}.${f}는 모델 입력용이라 반드시 영어로 써야 하는데 한중일 문자가 들어 있습니다`);
         }
       }
     }
     if (Array.isArray(image?.tags)) {
       for (const t of image.tags) {
-        if (typeof t === 'string' && CJK.test(t)) at(name, `image.tags 必须英文，但「${t}」含中日韩字符`);
+        if (typeof t === 'string' && CJK.test(t)) at(name, `image.tags는 반드시 영어로 써야 하는데「${t}」에 한중일 문자가 들어 있습니다`);
       }
     }
-    // 只有这三种能可靠自动判别，其他语言不猜、跳过——误报比漏报更烦人。
+    // 위 네 언어만 안정적으로 판별된다. 나머지는 건너뛴다 — 오탐이 누락보다 더 성가시다.
     if (voice) {
       for (const f of HUMAN_VOICE_FIELDS) {
         const v = voice[f];
         if (typeof v !== 'string' || !v.trim()) continue;
-        if (lang === 'en' && CJK.test(v)) at(name, `voice.${f} 应为英文，但含中日韩字符`);
-        if (lang === 'zh' && !CJK.test(v)) at(name, `voice.${f} 应为中文，实际是「${v}」`);
-        if (lang === 'zh' && KANA.test(v)) at(name, `voice.${f} 应为中文，但含日文假名`);
+        if (lang === 'en' && CJK.test(v)) at(name, `voice.${f}는 영어여야 합니다. 한중일 문자가 들어 있습니다`);
+        if (lang === 'zh' && !CJK.test(v)) at(name, `voice.${f}는 중국어여야 합니다. 실제 값:「${v}」`);
+        if (lang === 'zh' && KANA.test(v)) at(name, `voice.${f}는 중국어여야 합니다. 일본어 가나가 들어 있습니다`);
         if (lang === 'ja' && !KANA.test(v) && !CJK.test(v)) {
-          at(name, `voice.${f} 应为日文，实际是「${v}」`);
+          at(name, `voice.${f}는 일본어여야 합니다. 실제 값:「${v}」`);
         }
+        // ko: CJK 정규식에 한글이 이미 들어 있으므로 「CJK 가 하나도 없음」= 영어 등으로 잘못 씀.
+        // 원작이 중국어일 때 한자 고유명사가 섞이는 건 정상이라 한글 필수까지는 요구하지 않는다.
+        if (lang === 'ko' && !CJK.test(v)) at(name, `voice.${f}는 한국어(또는 CJK)여야 합니다. 실제 값:「${v}」`);
+        if (lang === 'ko' && KANA.test(v)) at(name, `voice.${f}는 한국어여야 합니다. 일본어 가나가 들어 있습니다`);
       }
     }
   }
@@ -696,27 +753,31 @@ export function assembleCast(cards, { source, lang = DEFAULT_LANG, summary = '',
 
 export function renderMarkdown(characters, source, summary = '', lang = DEFAULT_LANG, ui = null) {
   const t = strings(lang, ui);
-  const out = [t.mdTitle(source), '', t.mdCast(characters.length, characters.map((c) => c.name).join('、')), ''];
+  // 한국어는 전각 문장부호（、：）를 쓰지 않는다. zh/en/ja 출력은 원래 모양 그대로 둔다.
+  const P = lang === 'ko'
+    ? { sep: ', ', colon: ': ', open: ' (', close: ')', gap: ' ' }
+    : { sep: '、', colon: '：', open: '（', close: '）', gap: '　' };
+  const out = [t.mdTitle(source), '', t.mdCast(characters.length, characters.map((c) => c.name).join(P.sep)), ''];
   if (summary) out.push(t.mdSynopsis, '', summary, '');
 
   for (const c of characters) {
     const { persona, image, voice } = c;
     out.push('---', '');
-    out.push(`## ${c.name}${c.aliases.length ? `（${c.aliases.join('、')}）` : ''}`, '');
+    out.push(`## ${c.name}${c.aliases.length ? `${P.open}${c.aliases.join(P.sep)}${P.close}` : ''}`, '');
     out.push(`> ${t.importance[c.importance] ?? c.importance} · ${c.oneLiner}`, '');
 
     if (c.sheetImage) out.push(`![${c.name} ${t.sheetCaption}](${c.sheetImage})`, '');
 
     out.push(`### ${t.groups.persona}`, '');
-    out.push(`- **${t.persona.gender}**：${persona.gender}`);
-    out.push(`- **${t.persona.ageRange}**：${persona.ageRange}`);
-    out.push(`- **${t.persona.identity}**：${persona.identity}`);
+    out.push(`- **${t.persona.gender}**${P.colon}${persona.gender}`);
+    out.push(`- **${t.persona.ageRange}**${P.colon}${persona.ageRange}`);
+    out.push(`- **${t.persona.identity}**${P.colon}${persona.identity}`);
     if (persona.personality.length) out.push(`- ${persona.personality.join(' / ')}`);
     out.push('');
-    out.push(`**${t.persona.appearance}**　${persona.appearance}`, '');
-    out.push(`**${t.persona.temperament}**　${persona.temperament}`, '');
-    out.push(`**${t.persona.motivation}**　${persona.motivation}`, '');
-    out.push(`**${t.persona.arc}**　${persona.arc}`, '');
+    out.push(`**${t.persona.appearance}**${P.gap}${persona.appearance}`, '');
+    out.push(`**${t.persona.temperament}**${P.gap}${persona.temperament}`, '');
+    out.push(`**${t.persona.motivation}**${P.gap}${persona.motivation}`, '');
+    out.push(`**${t.persona.arc}**${P.gap}${persona.arc}`, '');
 
     if (persona.relationships.length) {
       out.push(`**${t.persona.relationships}**`, '');
@@ -736,7 +797,7 @@ export function renderMarkdown(characters, source, summary = '', lang = DEFAULT_
     out.push(`**${t.image.sheet}**`, '', '```text', image.sheet, '```', '');
 
     out.push(`### ${t.groups.voice}`, '');
-    for (const f of HUMAN_VOICE_FIELDS) out.push(`- **${t.voice[f]}**：${voice[f]}`);
+    for (const f of HUMAN_VOICE_FIELDS) out.push(`- **${t.voice[f]}**${P.colon}${voice[f]}`);
     out.push('');
     out.push(`**${t.voice.prompt}**`, '', '```text', voice.prompt, '```', '');
   }
@@ -762,8 +823,8 @@ const esc = (s) =>
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
 
-/** 推断标记：半角/全角 × 中英四种写法都要认，模型不挑食地乱产。 */
-const INFERRED = /（\s*(?:推断|inferred)[^）]*）|\(\s*(?:推断|inferred)[^)]*\)/gi;
+/** 추론 표시: 반각/전각 × 推断/inferred/추정 을 모두 인식한다. 모델은 가리지 않고 섞어 쓴다. */
+const INFERRED = /（\s*(?:推断|inferred|추정)[^）]*）|\(\s*(?:推断|inferred|추정)[^)]*\)/gi;
 const marked = (s) => esc(s).replace(INFERRED, (m) => `<span class="inf">${m}</span>`);
 
 const IMPORTANCE_ORDER = ['protagonist', 'major', 'supporting', 'minor'];
@@ -1075,6 +1136,13 @@ export function renderHtml(
   ui = null,
 ) {
   const t = strings(lang, ui);
+  // 한국어 보고서는 한글 글꼴을 맨 앞에, 그 밖의 언어는 기존 CJK 글꼴 뒤에 둔다(한글이 섞여도 깨지지 않게).
+  const KO_SERIF = '"AppleMyungjo","Noto Serif KR"';
+  const KO_SANS = '"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic"';
+  const ZH_SERIF = '"Songti SC","STSong","Source Han Serif SC","Noto Serif CJK SC"';
+  const ZH_SANS = '"PingFang SC","Hiragino Sans GB","Microsoft YaHei"';
+  const serifStack = lang === 'ko' ? `${KO_SERIF},${ZH_SERIF}` : `${ZH_SERIF},${KO_SERIF}`;
+  const sansStack = lang === 'ko' ? `${KO_SANS},${ZH_SANS}` : `${ZH_SANS},${KO_SANS}`;
   const shots = characters.filter((c) => c.sheetImage).length;
   const ordered = [...characters].sort(
     (a, b) => IMPORTANCE_ORDER.indexOf(a.importance) - IMPORTANCE_ORDER.indexOf(b.importance),
@@ -1086,12 +1154,12 @@ export function renderHtml(
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(t.docTitle(source))}</title>
 <style>
-/* 冷灰印张 + 铁锈红印记。红色只用在与原文有关的地方和当前选中态。 */
+/* 차가운 회색 인쇄지 + 녹슨 적색 인장. 빨강은 원문과 관련된 곳과 현재 선택 상태에만 쓴다. */
 :root{
   --paper:#eceded; --panel:#f5f6f5; --side:#e4e6e3; --ink:#191d21; --ink-2:#5b636a; --ink-3:#8c9298;
   --rule:#d2d5d0; --rule-2:#c2c6bf; --seal:#8a3324; --seal-soft:#8a332412;
-  --serif:"Songti SC","STSong","Source Han Serif SC","Noto Serif CJK SC",Georgia,"Iowan Old Style",serif;
-  --sans:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,-apple-system,sans-serif;
+  --serif:${serifStack},Georgia,"Iowan Old Style",serif;
+  --sans:${sansStack},system-ui,-apple-system,sans-serif;
   --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
   --top:60px; --side-w:400px;
 }
@@ -1102,7 +1170,7 @@ body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.7 var(--sans)
 h1,h2,h3,h4{margin:0;font-weight:400}
 button{font-family:inherit}
 
-/* ---------- 顶栏 ---------- */
+/* ---------- 상단 바 ---------- */
 .top{position:sticky;top:0;z-index:20;height:var(--top);display:flex;align-items:center;gap:24px;
   padding:0 20px;background:var(--panel);border-bottom:1px solid var(--rule-2)}
 .brand{display:flex;align-items:baseline;gap:10px;flex:none}
@@ -1116,24 +1184,24 @@ button{font-family:inherit}
 .topmeta{margin-left:auto;font-size:12px;color:var(--ink-3);display:flex;align-items:center;
   gap:10px;flex:none}
 .topmeta i{font-style:normal;color:var(--rule-2)}
-/* 导出：下载的就是内嵌的那份 cast.json，编辑完能直接喂回 render */
+/* 내보내기: 내려받는 것은 내장된 cast.json 그대로다. 수정 후 render 에 바로 다시 넣을 수 있다 */
 .expo{margin-left:4px;font:500 11px/1 var(--sans);color:var(--ink-2);background:var(--paper);
   border:1px solid var(--rule-2);border-radius:2px;padding:6px 10px;cursor:pointer;transition:.15s}
 .expo:hover{border-color:var(--seal);color:var(--seal)}
 .expo:focus-visible{outline:2px solid var(--seal);outline-offset:2px}
 
-/* ---------- 骨架 ---------- */
+/* ---------- 골격 ---------- */
 .shell{display:grid;grid-template-columns:var(--side-w) minmax(0,1fr);align-items:start}
 @media(max-width:1080px){:root{--side-w:100%}.shell{grid-template-columns:1fr}}
 
-/* ---------- 左栏 ---------- */
+/* ---------- 왼쪽 패널 ---------- */
 .side{position:sticky;top:var(--top);height:calc(100vh - var(--top));overflow-y:auto;
   background:var(--side);border-right:1px solid var(--rule-2)}
 @media(max-width:1080px){.side{position:static;height:auto}}
 .synopsis{padding:18px 20px;border-bottom:1px solid var(--rule)}
 .lbl{font:500 10px/1 var(--sans);letter-spacing:.24em;text-transform:uppercase;color:var(--ink-3)}
 .synopsis p{margin:10px 0 0;font:400 14px/1.95 var(--serif)}
-/* 摘要默认三行，底部渐隐——左栏第一屏要留给角色列表。点一下展开，之后不再收起 */
+/* 요약은 기본 3줄, 아래쪽 페이드 — 왼쪽 패널 첫 화면은 인물 목록 몫이다. 한 번 누르면 펼치고 다시 접지 않는다 */
 .syn-clamp{cursor:pointer}
 .syn-clamp p{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;
   -webkit-mask-image:linear-gradient(180deg,#000 58%,transparent);
@@ -1151,9 +1219,9 @@ button{font-family:inherit}
 .rost:hover{background:#00000006}
 .rost.on{background:var(--panel);border-left-color:var(--seal)}
 .rost:focus-visible{outline:2px solid var(--seal);outline-offset:-2px}
-/* 缩略图 = 设定图的左栏切片。设定图固定 16:9、左栏占约 34%，
-   所以把整图按 1/0.34 ≈ 294% 放大再左上对齐，裁出来正好是半身像。
-   比 <img> + object-position 可控：不依赖浏览器怎么 cover。 */
+/* 썸네일 = 설정화 왼쪽 칸 잘라내기. 설정화는 16:9 고정, 왼쪽 칸이 약 34% 이므로
+   전체 이미지를 1/0.34 ≈ 294% 로 키워 왼쪽 위에 맞추면 정확히 흉상이 잘려 나온다.
+   <img> + object-position 보다 다루기 쉽다: 브라우저의 cover 방식에 기대지 않는다. */
 .rost-thumb{display:block;width:76px;height:76px;border:1px solid var(--rule-2);border-radius:6px;
   background:#fff no-repeat left top;background-size:294% auto}
 .rost-body{min-width:0}
@@ -1169,7 +1237,7 @@ button{font-family:inherit}
 .badge{font-size:11px;padding:1px 7px;border:1px solid var(--rule-2);border-radius:2px;color:var(--ink-2)}
 .rost.on .badge,.char-h .badge{border-color:var(--seal);color:var(--seal)}
 
-/* ---------- 主区 ---------- */
+/* ---------- 메인 영역 ---------- */
 .main{padding:26px 28px 72px;min-width:0;max-width:1500px}
 .char{display:none}
 .char.on{display:block}
@@ -1184,13 +1252,13 @@ button{font-family:inherit}
 .upper{display:grid;grid-template-columns:minmax(0,1fr) 500px;gap:26px;align-items:start;margin-top:20px}
 @media(max-width:1240px){.upper{grid-template-columns:1fr}}
 
-/* 设定图是白底印张 */
+/* 설정화는 흰 바탕 인쇄지 */
 .plate-wrap{position:relative;margin:0}
 .plate{display:block;width:100%;padding:0;background:#fff;border:1px solid var(--rule-2);
   border-radius:2px;overflow:hidden;cursor:zoom-in}
 .plate img{display:block;width:100%;height:auto}
 .plate:focus-visible{outline:2px solid var(--seal);outline-offset:2px}
-/* 右下角浮在图上，hover 才明显——别挡住画面 */
+/* 오른쪽 아래에 이미지 위로 띄우고, hover 때만 또렷하게 — 화면을 가리지 않게 */
 .copy-img{position:absolute;right:10px;bottom:10px;font:500 11px/1 var(--sans);color:var(--ink-2);
   background:var(--paper);border:1px solid var(--rule-2);border-radius:3px;padding:6px 10px;
   cursor:pointer;opacity:.55;transition:.15s}
@@ -1199,7 +1267,7 @@ button{font-family:inherit}
 .copy-img:focus-visible{opacity:1;outline:2px solid var(--seal);outline-offset:2px}
 .copy-img[data-done]{border-color:var(--seal);color:var(--seal);opacity:1}
 
-/* 弹层 */
+/* 라이트박스 */
 .lightbox{position:fixed;inset:0;z-index:50;display:none;place-items:center;
   background:#191d21e6;padding:32px;cursor:zoom-out}
 .lightbox.on{display:grid}
@@ -1219,13 +1287,13 @@ button{font-family:inherit}
 .blk h3{font:500 11px/1 var(--sans);letter-spacing:.2em;color:var(--seal);margin-bottom:7px}
 .blk p{margin:0;font-size:13.5px;line-height:1.85}
 
-/* 原文：衬线体，铁锈红边栏。这里是书自己在说话 */
+/* 원문: 명조체, 녹슨 적색 세로줄. 여기서는 책이 직접 말한다 */
 .source .quotes{display:grid;grid-template-columns:1fr 1fr;gap:10px 30px}
 @media(max-width:700px){.source .quotes{grid-template-columns:1fr}}
 .source blockquote{margin:0;padding-left:13px;border-left:2px solid var(--seal);
   font:400 13.5px/1.85 var(--serif)}
 
-/* ---------- 右侧信息卡 ---------- */
+/* ---------- 오른쪽 정보 카드 ---------- */
 .side-cards{display:flex;flex-direction:column;gap:14px}
 .card{border:1px solid var(--rule);border-radius:2px;background:var(--panel);padding:14px 16px}
 .card h4{font:500 11px/1 var(--sans);letter-spacing:.2em;color:var(--ink-3);margin-bottom:10px;
@@ -1240,7 +1308,7 @@ button{font-family:inherit}
 .tags li{font:400 11px/1.5 var(--mono);color:var(--ink-2);border:1px solid var(--rule-2);
   background:var(--paper);border-radius:2px;padding:1px 6px}
 
-/* ---------- 提示词 ---------- */
+/* ---------- 프롬프트 ---------- */
 .prompts{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:28px}
 @media(max-width:900px){.prompts{grid-template-columns:1fr}}
 .pgroup{border:1px solid var(--rule);border-radius:2px;background:var(--panel);padding:6px 14px 10px}
@@ -1263,8 +1331,8 @@ button{font-family:inherit}
 .copy[data-done]{border-color:var(--seal);color:var(--seal)}
 .copy.wide{width:100%;padding:9px}
 
-/* ---------- 关系图谱 ---------- */
-/* 布局在 Node 里算好写进 SVG，这里只管高亮。红色仍然只给选中态 */
+/* ---------- 관계도 ---------- */
+/* 배치는 Node 에서 계산해 SVG 에 써 넣고, 여기서는 강조만 담당한다. 빨강은 여전히 선택 상태에만 */
 .gtoggle{display:flex;align-items:center;gap:9px;width:100%;padding:13px 20px;text-align:left;
   background:none;border:0;border-bottom:1px solid var(--rule);border-left:2px solid transparent;
   cursor:pointer;color:var(--ink-2);font:500 12px/1 var(--sans);letter-spacing:.1em}
@@ -1290,8 +1358,8 @@ button{font-family:inherit}
 .gedge.dim{opacity:.15}
 .gnode{cursor:pointer;transition:.15s}
 .gnode .gdot{fill:var(--paper);stroke:var(--ink-2);stroke-width:1.5}
-/* 看不见的命中区：节点本身才十来个像素，光标很难压准。
-   单独一个类，免得被下面 .lead / .hot 的规则一起染色 */
+/* 보이지 않는 클릭 영역: 노드 자체는 십여 픽셀뿐이라 커서로 맞추기 어렵다.
+   별도 클래스로 둔다. 아래 .lead / .hot 규칙에 함께 물들지 않도록 */
 .gnode .ghit{fill:none;stroke:none;pointer-events:all}
 .gnode text{font:400 13px var(--serif);fill:var(--ink)}
 .gnode.lead .gdot{fill:var(--seal);stroke:var(--seal)}
@@ -1299,8 +1367,8 @@ button{font-family:inherit}
 .gnode.hot text{fill:var(--seal)}
 .gnode.dim{opacity:.22}
 .gnode:focus-visible{outline:2px solid var(--seal)}
-/* 弦上的关系文字。默认按边数决定开不开，悬停的那条永远显示。
-   paint-order + 同色描边 = 给字加一圈底衬，压在弦上也读得清 */
+/* 현 위의 관계 라벨. 기본 표시 여부는 간선 수로 정하고, 마우스를 올린 것은 항상 보인다.
+   paint-order + 같은 색 외곽선 = 글자에 바탕 테두리를 둘러 현 위에서도 읽히게 한다 */
 .glabel{display:none;font:400 9px var(--sans);fill:var(--ink-3);pointer-events:none;
   paint-order:stroke;stroke:var(--panel);stroke-width:3px;stroke-linejoin:round}
 .graph.labels .glabel{display:block}
@@ -1327,7 +1395,7 @@ button{font-family:inherit}
 .grel-foot{margin:0;padding:11px 16px;border-top:1px solid var(--rule);
   font-size:11px;line-height:1.6;color:var(--ink-3)}
 
-/* 签名：推断标记 */
+/* 시그니처: 추론 표시 */
 .inf{color:var(--ink-3);font-size:.88em;background:var(--seal-soft);padding:0 3px;border-radius:2px}
 
 .nomatch{display:none;padding:20px;font-size:13px;color:var(--ink-3)}
@@ -1335,7 +1403,7 @@ button{font-family:inherit}
 
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
-/* 屏幕上一次一个角色，纸上要完整 */
+/* 화면에서는 한 번에 한 인물, 종이에서는 전체가 다 나와야 한다 */
 @media print{
   .top,.side,.copy{display:none!important}
   .shell{display:block}
@@ -1392,7 +1460,7 @@ button{font-family:inherit}
 <script>
 const L = ${JSON.stringify({ copied: t.copied, failed: t.copyFailed })};
 
-// 导出：报告自己就带着完整的 cast.json，下载的是它原样
+// 내보내기: 보고서 자체가 완전한 cast.json 을 품고 있고, 그것을 그대로 내려받는다
 document.querySelector('.expo').addEventListener('click', (e) => {
   const btn = e.currentTarget;
   const url = URL.createObjectURL(
@@ -1400,11 +1468,11 @@ document.querySelector('.expo').addEventListener('click', (e) => {
   );
   const a = Object.assign(document.createElement('a'), { href: url, download: btn.dataset.name });
   a.click();
-  // 别在 click 之后立刻回收——Safari 上会抢在下载读完之前把 blob 撤掉，存出来是空文件
+  // click 직후 바로 회수하지 말 것 — Safari 는 다운로드가 다 읽기 전에 blob 을 회수해 빈 파일이 저장된다
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 });
 
-// 左栏切换：一次只显示一个角色
+// 왼쪽 패널 전환: 한 번에 한 인물만 표시
 document.querySelector('.roster').addEventListener('click', (e) => {
   const btn = e.target.closest('.rost');
   if (!btn) return;
@@ -1414,7 +1482,7 @@ document.querySelector('.roster').addEventListener('click', (e) => {
   document.querySelector('.main').scrollIntoView({ block: 'start', behavior: 'smooth' });
 });
 
-// 关系图谱：一张全景视图，跟角色详情互斥
+// 관계도: 인물 상세와 배타적인 전체 보기
 const gv = document.querySelector('.graph');
 const gbtn = document.querySelector('.gtoggle');
 function showGraph(on) {
@@ -1427,13 +1495,13 @@ gbtn.addEventListener('click', () => {
   document.querySelector('.main').scrollIntoView({ block: 'start', behavior: 'smooth' });
 });
 {
-  // 弦和弦上的文字共用 data-a/data-b，高亮逻辑完全一样，放一个数组里
+  // 현과 현 위의 라벨은 data-a/data-b 를 공유하고 강조 로직도 같으므로 한 배열에 담는다
   const edges = [...gv.querySelectorAll('.gedge, .glabel')];
   const nodes = [...gv.querySelectorAll('.gnode')];
   const rows = [...gv.querySelectorAll('.grow')];
   const clear = () => [...edges, ...nodes, ...rows].forEach((el) => el.classList.remove('hot', 'dim'));
 
-  // 悬停一个人：他的关系线亮起来，没关系的压到背景里
+  // 인물 위에 마우스: 그의 관계선이 밝아지고, 관계없는 것은 배경으로 눌린다
   const byNode = (name) => {
     const near = new Set([name]);
     for (const e of edges) {
@@ -1456,7 +1524,7 @@ gbtn.addEventListener('click', () => {
     }
   };
 
-  // 悬停关系表的一行：只亮那一条弦
+  // 관계 표의 한 줄 위에 마우스: 그 현 하나만 밝힌다
   const byEdge = (a, b) => {
     for (const e of edges) {
       const hot = e.dataset.a === a && e.dataset.b === b;
@@ -1480,7 +1548,7 @@ gbtn.addEventListener('click', () => {
     if (item) item.click();
   };
 
-  // 关系文字的总开关：人多的时候标签会盖住图，一键收起
+  // 관계 라벨 총 스위치: 인물이 많으면 라벨이 그림을 덮으므로 한 번에 접는다
   const glab = gv.querySelector('.glabtoggle');
   glab.addEventListener('click', () => {
     const on = !gv.classList.contains('labels');
@@ -1505,7 +1573,7 @@ gbtn.addEventListener('click', () => {
     const hit = e.target.closest('.gnode, .grow');
     if (hit) jump(hit);
   });
-  // SVG 的 <g> 不是原生按钮，回车/空格要自己接
+  // SVG 의 <g> 는 기본 버튼이 아니므로 Enter/Space 를 직접 연결한다
   gv.addEventListener('keydown', (e) => {
     const nd = e.target.closest('.gnode');
     if (!nd || (e.key !== 'Enter' && e.key !== ' ')) return;
@@ -1514,7 +1582,7 @@ gbtn.addEventListener('click', () => {
   });
 }
 
-// 搜索：过滤左栏；结果只剩一个就直接切过去
+// 검색: 왼쪽 패널을 거르고, 결과가 하나만 남으면 바로 그 인물로 전환
 document.getElementById('q').addEventListener('input', (e) => {
   const q = e.target.value.trim().toLowerCase();
   let hits = [];
@@ -1527,7 +1595,7 @@ document.getElementById('q').addEventListener('input', (e) => {
   if (q && hits.length === 1) hits[0].click();
 });
 
-// 摘要默认三行，点一下展开全部；短到不需要折叠的就直接去掉折叠态
+// 요약은 기본 3줄, 누르면 전체 펼침. 접을 필요가 없을 만큼 짧으면 접힘 상태를 아예 뺀다
 const syn = document.querySelector('.synopsis');
 if (syn) {
   const body = syn.querySelector('p');
@@ -1535,7 +1603,7 @@ if (syn) {
   syn.addEventListener('click', () => syn.classList.remove('syn-clamp'));
 }
 
-// 图片弹层
+// 이미지 라이트박스
 const lb = document.querySelector('.lightbox');
 const lbImg = lb.querySelector('img');
 function closeLb() { lb.classList.remove('on'); lbImg.removeAttribute('src'); }
@@ -1546,7 +1614,7 @@ document.addEventListener('click', (e) => {
 });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeLb(); });
 
-// 复制图片本身到剪贴板（不是路径）
+// 이미지 자체를 클립보드에 복사(경로가 아니라)
 document.addEventListener('click', async (e) => {
   const btn = e.target.closest('.copy-img');
   if (!btn) return;
@@ -1555,7 +1623,7 @@ document.addEventListener('click', async (e) => {
   const label = btn.textContent;
   try {
     const blob = await (await fetch(btn.dataset.img)).blob();
-    // Safari 只认 image/png，其它格式先过一遍 canvas
+    // Safari 는 image/png 만 받으므로 다른 형식은 canvas 를 한 번 거친다
     let png = blob;
     if (blob.type !== 'image/png') {
       const bmp = await createImageBitmap(blob);
@@ -1594,30 +1662,30 @@ document.addEventListener('click', async (e) => {
 /* CLI                                                                 */
 /* ------------------------------------------------------------------ */
 
-const USAGE = `novel-characters.mjs — novel-characters skill 的确定性工具
+const USAGE = `novel-characters.mjs — novel-characters 스킬의 결정적(deterministic) 도구
 
-  seed <outline.json>              从大纲预填角色表骨架（打印到 stdout，画像与提示词留空待填）
-  chunk <book.txt> <workdir>       段落感知重叠切块，写 chunk-NN.txt，打印块数
-  merge <workdir>                  归并 roster-*.json，打印 {characters, mergeCandidates}
-        [--apply merges.json]      落地复核后的合并决定：{"merges":[{"keep":…,"absorb":[…]}]}
-  assemble <workdir> --source <书名>
-        [--lang] [--out]           把 card-*.json + 故事摘要（+ 界面翻译）合成 cast.json
-        [--summary <file>]         故事摘要文件（默认 <workdir>/summary.txt）
-        [--ui <file>]              界面文案翻译（默认 <workdir>/ui.json，内置语言不需要）
-        [--order merged.json]      同档角色的戏份顺序（默认自动找 <workdir>/merged.json）
-  validate <cast.json> <book.txt>  校验；有违规逐条打印并 exit 1
-  render <cast.json> [--html|--md] 渲染报告到 stdout（默认 --md）
-  slug <name>                      角色名转安全文件名
-  ui-template [lang]               打印界面文案骨架，供翻译成内置表没有的语言
+  seed <outline.json>              아웃라인에서 등장인물표 골격을 미리 채움(stdout 출력, 인물상·프롬프트는 빈칸)
+  chunk <book.txt> <workdir>       문단 단위로 겹치게 분할, chunk-NN.txt 작성, 청크 수 출력
+  merge <workdir>                  roster-*.json 병합, {characters, mergeCandidates} 출력
+        [--apply merges.json]      검토를 마친 병합 결정 반영: {"merges":[{"keep":…,"absorb":[…]}]}
+  assemble <workdir> --source <작품명>
+        [--lang] [--out]           card-*.json + 줄거리 요약(+ 화면 문구 번역)을 cast.json 으로 합성
+        [--summary <file>]         줄거리 요약 파일(기본 <workdir>/summary.txt)
+        [--ui <file>]              화면 문구 번역(기본 <workdir>/ui.json, 내장 언어는 불필요)
+        [--order merged.json]      같은 등급 인물의 비중 순서(기본은 <workdir>/merged.json 자동 탐색)
+  validate <cast.json> <book.txt>  검증. 위반이 있으면 한 줄씩 출력하고 exit 1
+  render <cast.json> [--html|--md] 보고서를 stdout 으로 렌더링(기본 --md)
+  slug <name>                      인물 이름을 안전한 파일 이름으로 변환
+  ui-template [lang]               화면 문구 골격 출력(내장 표에 없는 언어로 번역할 때)
 
-通用选项：
-  --lang <code>     报告语言，默认取 cast.json 的 lang，再默认 ${DEFAULT_LANG}
-                    内置界面文案：${SUPPORTED_UI_LANGS.join(' / ')}；其他语言码用英文界面骨架
+공통 옵션:
+  --lang <code>     보고서 언어. 기본은 cast.json 의 lang, 그다음 ${DEFAULT_LANG}
+                    내장 화면 문구: ${SUPPORTED_UI_LANGS.join(' / ')}. 그 밖의 언어 코드는 영어 화면 골격 사용
 
-render 选项：
-  --source <name>   报告标题用的书名（默认取 cast.json 的 source 或文件名）
-  --images <dir>    设定图所在目录，任意路径（相对当前目录解析）；默认 cast.json 同级的 images/
-                    会去找 <dir>/<slug>-sheet.png；报告里的图片路径按「报告写在 cast.json 旁边」计算`;
+render 옵션:
+  --source <name>   보고서 제목에 쓸 작품명(기본은 cast.json 의 source 또는 파일 이름)
+  --images <dir>    설정화가 있는 디렉터리, 임의 경로(현재 디렉터리 기준). 기본은 cast.json 옆의 images/
+                    <dir>/<slug>-sheet.png 를 찾음. 보고서 안의 이미지 경로는 「보고서가 cast.json 옆에 있다」고 보고 계산`;
 
 function readJson(path) {
   return JSON.parse(readFileSync(resolve(path), 'utf8'));
@@ -1633,7 +1701,7 @@ function flag(rest, name, fallback = null) {
 function loadCast(path) {
   const raw = readJson(path);
   const characters = Array.isArray(raw) ? raw : raw.characters;
-  if (!Array.isArray(characters)) throw new Error(`${path} 里没有 characters 数组`);
+  if (!Array.isArray(characters)) throw new Error(`${path}에 characters 배열이 없습니다`);
   return {
     characters,
     source: Array.isArray(raw) ? null : raw.source,
@@ -1653,14 +1721,14 @@ function main(argv) {
 
   if (cmd === 'seed') {
     const [path] = rest;
-    if (!path) throw new Error('用法：seed <outline.json>');
+    if (!path) throw new Error('사용법: seed <outline.json>');
     console.log(JSON.stringify(seedFromOutline(readJson(path)), null, 2));
     return;
   }
 
   if (cmd === 'chunk') {
     const [book, workdir] = rest;
-    if (!book || !workdir) throw new Error('用法：chunk <book.txt> <workdir>');
+    if (!book || !workdir) throw new Error('사용법: chunk <book.txt> <workdir>');
     const text = readFileSync(resolve(book), 'utf8');
     const chunks = chunkText(text);
     mkdirSync(resolve(workdir), { recursive: true });
@@ -1675,16 +1743,16 @@ function main(argv) {
         2,
       ),
     );
-    if (truncated) console.error(`⚠️ 文本超过 ${MAX_CHUNKS} 块上限，尾部未扫描`);
+    if (truncated) console.error(`⚠️ 텍스트가 ${MAX_CHUNKS}개 청크 상한을 넘어 뒷부분은 스캔하지 못했습니다`);
     return;
   }
 
   if (cmd === 'merge') {
     const [workdir] = rest;
-    if (!workdir || workdir.startsWith('--')) throw new Error('用法：merge <workdir> [--apply merges.json]');
+    if (!workdir || workdir.startsWith('--')) throw new Error('사용법: merge <workdir> [--apply merges.json]');
     const dir = resolve(workdir);
     const files = readdirSync(dir).filter((f) => /^roster-.*\.json$/.test(f)).sort();
-    if (!files.length) throw new Error(`${dir} 里没有 roster-*.json`);
+    if (!files.length) throw new Error(`${dir}에 roster-*.json 이 없습니다`);
     const batches = files.map((f) => {
       const raw = readJson(join(dir, f));
       return Array.isArray(raw) ? raw : (raw.characters ?? []);
@@ -1703,15 +1771,15 @@ function main(argv) {
   if (cmd === 'assemble') {
     const [workdir] = rest;
     if (!workdir || workdir.startsWith('--')) {
-      throw new Error('用法：assemble <workdir> --source <书名> [--lang zh] [--out cast.json]');
+      throw new Error('사용법: assemble <workdir> --source <작품명> [--lang ko] [--out cast.json]');
     }
     const dir = resolve(workdir);
     const sourceName = flag(rest, '--source');
-    if (!sourceName) throw new Error('assemble 需要 --source <书名>');
+    if (!sourceName) throw new Error('assemble 에는 --source <작품명> 이 필요합니다');
     const lang = flag(rest, '--lang', DEFAULT_LANG);
 
     const files = readdirSync(dir).filter((f) => /^card-.*\.json$/.test(f)).sort();
-    if (!files.length) throw new Error(`${dir} 里没有 card-*.json`);
+    if (!files.length) throw new Error(`${dir}에 card-*.json 이 없습니다`);
 
     // 宽容解析：一份坏卡不废整批——逐个点名，重跑坏的那个角色就行
     const problems = [];
@@ -1722,15 +1790,15 @@ function main(argv) {
       try {
         card = readJson(join(dir, f));
       } catch (error) {
-        problems.push(`${f} 不是合法 JSON（${error.message}）——重跑这个角色即可`);
+        problems.push(`${f}는 올바른 JSON이 아닙니다(${error.message}) — 이 인물만 다시 돌리면 됩니다`);
         continue;
       }
       if (!card || typeof card !== 'object' || Array.isArray(card) || !card.name) {
-        problems.push(`${f} 不是单张角色卡（缺 name）——重跑这个角色即可`);
+        problems.push(`${f}는 단일 캐릭터 카드가 아닙니다(name 없음) — 이 인물만 다시 돌리면 됩니다`);
         continue;
       }
       if (seen.has(card.name)) {
-        problems.push(`「${card.name}」有两份卡（${seen.get(card.name)} 和 ${f}），删掉多余的那份`);
+        problems.push(`「${card.name}」의 카드가 두 장입니다(${seen.get(card.name)}, ${f}). 남는 한 장을 지우세요`);
         continue;
       }
       seen.set(card.name, f);
@@ -1740,12 +1808,12 @@ function main(argv) {
     // 三份附带文件都能单独指定路径；不给才去工作目录里找 skill 自己写下的那份
     const summaryPath = resolve(flag(rest, '--summary', join(dir, 'summary.txt')));
     const summary = existsSync(summaryPath) ? readFileSync(summaryPath, 'utf8').trim() : '';
-    if (!summary) problems.push(`缺 ${summaryPath}（故事摘要）——用报告语言写 3–5 句进去，或用 --summary 指定`);
+    if (!summary) problems.push(`${summaryPath}(줄거리 요약)가 없습니다 — 보고서 언어로 3~5문장을 써 넣거나 --summary 로 지정하세요`);
 
     const uiPath = resolve(flag(rest, '--ui', join(dir, 'ui.json')));
     const ui = existsSync(uiPath) ? readJson(uiPath) : null;
     if (needsUiTranslation(lang) && !ui) {
-      problems.push(`lang=${lang} 不在内置界面语言里，缺 ${uiPath}——用 ui-template 生成骨架翻译后放进去，或用 --ui 指定`);
+      problems.push(`lang=${lang} 은(는) 내장 화면 언어가 아닌데 ${uiPath} 가 없습니다 — ui-template 으로 골격을 만들어 번역해 넣거나 --ui 로 지정하세요`);
     }
 
     // 同档角色的戏份顺序来自 merge 的输出——卡按文件名读入是 slug 字典序，
@@ -1757,11 +1825,11 @@ function main(argv) {
       const list = Array.isArray(raw) ? raw : (raw.characters ?? []);
       order = list.map((e) => (typeof e === 'string' ? e : e?.name)).filter(Boolean);
     } else {
-      console.error(`⚠️ 没有 --order 也没有 ${join(dir, 'merged.json')}，同档角色将按文件名序而不是戏份序`);
+      console.error(`⚠️ --order 도 ${join(dir, 'merged.json')} 도 없어서, 같은 등급 인물은 비중순이 아니라 파일 이름순으로 정렬됩니다`);
     }
 
     if (problems.length) {
-      console.error(`✗ ${problems.length} 处问题：\n`);
+      console.error(`✗ 문제 ${problems.length}건:\n`);
       for (const p of problems) console.error('  ' + p);
       process.exit(1);
     }
@@ -1771,7 +1839,7 @@ function main(argv) {
     const out = flag(rest, '--out');
     if (out) {
       writeFileSync(resolve(out), json, 'utf8');
-      console.log(`✓ ${cast.characters.length} 个角色 → ${resolve(out)}`);
+      console.log(`✓ 인물 ${cast.characters.length}명 → ${resolve(out)}`);
     } else {
       process.stdout.write(json);
     }
@@ -1780,36 +1848,36 @@ function main(argv) {
 
   if (cmd === 'validate') {
     const [castPath, bookPath] = rest;
-    if (!castPath) throw new Error('用法：validate <cast.json> <book.txt>');
+    if (!castPath) throw new Error('사용법: validate <cast.json> <book.txt>');
     const { characters, summary, lang: castLang, ui } = loadCast(castPath);
     const lang = flag(rest, '--lang', castLang);
     const source = bookPath ? readFileSync(resolve(bookPath), 'utf8') : null;
-    if (!bookPath) console.error('⚠️ 没给原文，跳过逐字引文校验');
+    if (!bookPath) console.error('⚠️ 원문이 없어 인용 원문 일치 검사를 건너뜁니다');
     const problems = validateCast(characters, source, lang);
     // 顶层的故事摘要——报告要用，缺了就没法在顶部交代背景
     if (typeof summary !== 'string' || !summary.trim()) {
-      problems.unshift('顶层缺少 summary（故事摘要），报告顶部会空着');
+      problems.unshift('최상위에 summary(줄거리 요약)가 없습니다. 보고서 상단이 비게 됩니다');
     }
     // 内置表没有这个语言，又没给 ui 翻译 —— 报告界面会露出英文
     if (needsUiTranslation(lang) && !ui) {
       problems.unshift(
-        `lang=${lang} 不在内置界面语言（${SUPPORTED_UI_LANGS.join('/')}）里，` +
-          '顶层需要一份 ui 翻译，否则界面文案会是英文。' +
-          '用 `ui-template` 生成骨架后翻译填进去。',
+        `lang=${lang} 은(는) 내장 화면 언어(${SUPPORTED_UI_LANGS.join('/')})가 아니므로 ` +
+          '최상위에 ui 번역이 필요합니다. 없으면 화면 문구가 영어로 나옵니다. ' +
+          '`ui-template` 으로 골격을 만든 뒤 번역해 넣으세요.',
       );
     }
     if (problems.length) {
-      console.error(`✗ ${problems.length} 处违规：\n`);
+      console.error(`✗ 위반 ${problems.length}건:\n`);
       for (const p of problems) console.error('  ' + p);
       process.exit(1);
     }
-    console.log(`✓ ${characters.length} 个角色全部通过校验（lang=${lang}）`);
+    console.log(`✓ 인물 ${characters.length}명 모두 검증 통과 (lang=${lang})`);
     return;
   }
 
   if (cmd === 'render') {
     const [castPath] = rest;
-    if (!castPath) throw new Error('用法：render <cast.json> [--html|--md]');
+    if (!castPath) throw new Error('사용법: render <cast.json> [--html|--md]');
     const html = rest.includes('--html');
     const imagesFlag = flag(rest, '--images');
     const sourceFlag = flag(rest, '--source');
@@ -1840,7 +1908,7 @@ function main(argv) {
     const lang = rest[0] ?? '<lang>';
     console.log(
       JSON.stringify(
-        { note: `把下面每个值翻译成 ${lang}，整块放进 cast.json 的顶层 "ui"`, ui: uiTemplate() },
+        { note: `아래 값을 모두 ${lang}(으)로 번역해 통째로 cast.json 최상위 "ui" 에 넣으세요`, ui: uiTemplate() },
         null,
         2,
       ),
@@ -1849,12 +1917,12 @@ function main(argv) {
   }
 
   if (cmd === 'slug') {
-    if (!rest[0]) throw new Error('用法：slug <name>');
+    if (!rest[0]) throw new Error('사용법: slug <name>');
     console.log(slug(rest[0]));
     return;
   }
 
-  throw new Error(`未知命令 ${cmd}\n\n${USAGE}`);
+  throw new Error(`알 수 없는 명령 ${cmd}\n\n${USAGE}`);
 }
 
 // 只有直接运行才跑 CLI —— selftest.mjs 需要 import 这些函数。

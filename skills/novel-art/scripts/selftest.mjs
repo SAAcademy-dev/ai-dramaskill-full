@@ -16,6 +16,8 @@ import {
   seedFromOutline,
   slug,
   PROP_SCALES,
+  PROP_SCALE_ALIASES,
+  LANGS,
   validateArt,
 } from './novel-art.mjs';
 
@@ -73,6 +75,7 @@ const gate = (d, id, names = null) => gateReport(d, names).find((g) => g.id === 
 eq(slug('渡船船舱'), '渡船船舱', '中文场景名保留');
 eq(slug('军区总院·中医独立诊室'), '军区总院-中医独立诊室', '间隔号替换');
 eq(slug('a/b:c'), 'a-b-c', '危险字符替换');
+eq(slug('나루터 선실'), '나루터-선실', '한국어 장면 이름 유지(공백만 치환)');
 
 /* ---------------- seed ---------------- */
 
@@ -85,7 +88,7 @@ eq(seeded.scenes.length, 3, 'seed 搬全部场景');
   eq(s01.usage.beats.join(','), '悬念钩,身份揭破,反转,收束', 'seed 算出承载爽点');
   eq(s01.summary, '', '设计字段留给模型填');
   const s03 = seeded.scenes.find((s) => s.id === 'S03');
-  ok(s03.seedNote?.includes('复用方案'), 'outline 的 reusePlan 变成 seedNote 提示做变体');
+  ok(s03.seedNote?.includes('재사용 계획'), 'outline 的 reusePlan 变成 seedNote 提示做变体');
   ok(!seeded.scenes.find((s) => s.id === 'S01').seedNote, '没有复用方案的场景不带 seedNote');
 }
 {
@@ -183,7 +186,8 @@ eq(ANCHOR_RANGE.join('-'), '3-5', '锚点范围 3–5');
   ok(!gate(d, 'no-names', NAMES).ok, '提示词里出现角色名被拦');
   ok(gate(d, 'no-names', NAMES).detail.includes('老周'), '报错点名是谁');
   ok(gate(d, 'no-names').ok, '没给 cast 时这道门跳过（视为通过）');
-  ok(gate(d, 'no-names').detail.includes('跳过'), '跳过时明说，不装作查过');
+  ok(gate(d, 'no-names').detail.includes('건너뜀'), '跳过时明说，不装作查过（ko 기본）');
+  ok(gateReport(d, null, 'zh').find((g) => g.id === 'no-names').detail.includes('跳过'), 'zh 게이트 문구도 그대로 동작');
 }
 {
   const d = clone();
@@ -215,12 +219,12 @@ ok(validateArt({}).some((x) => x.includes('source')), '缺书名被拦');
 {
   const d = clone();
   d.scenes[0].id = 'X1';
-  ok(validateArt(d).some((x) => x.includes('S01 这种格式')), '场景 id 格式被拦');
+  ok(validateArt(d).some((x) => x.includes('S01 형식')), '场景 id 格式被拦');
 }
 {
   const d = clone();
   d.scenes[1].id = 'S01';
-  ok(validateArt(d).some((x) => x.includes('重复')), '场景 id 重复被拦');
+  ok(validateArt(d).some((x) => x.includes('장면 id S01 중복')), '场景 id 重复被拦');
 }
 {
   const d = clone();
@@ -235,7 +239,7 @@ ok(validateArt({}).some((x) => x.includes('source')), '缺书名被拦');
 {
   const d = clone();
   d.scenes[0].anchors[0] = { name: '只有名字' };
-  ok(validateArt(d).some((x) => x.includes('锚点缺')), '锚点缺描述被拦');
+  ok(validateArt(d).some((x) => x.includes('앵커에 name 또는 desc가 없습니다')), '锚点缺描述被拦');
 }
 {
   const d = clone();
@@ -256,15 +260,20 @@ ok(validateArt({}).some((x) => x.includes('source')), '缺书名被拦');
 /* ---------------- render markdown ---------------- */
 
 const md = renderMarkdown(FIXTURE);
-ok(md.startsWith('# 渡口 · 美术设定集'), 'MD 标题');
-ok(md.includes('## 场景清单'), 'MD 有场景清单');
-ok(md.includes('变体 ← S02'), 'MD 清单标出变体来源');
+ok(md.startsWith('# 渡口 · 미술 설정집'), 'MD 标题（ko 기본）');
+ok(md.includes('## 장면 목록'), 'MD 有场景清单');
+ok(md.includes('변형 ← S02'), 'MD 清单标出变体来源');
 ok(md.includes('## S01 渡船船舱'), 'MD 每场景一节');
-ok(md.includes('一致性锚点'), 'MD 有锚点');
+ok(md.includes('일관성 앵커'), 'MD 有锚点');
 ok(md.includes('**补丁船篷**'), 'MD 锚点带名字');
-ok(!md.includes('定机位'), 'MD 不再有定机位库——AI 生产的空间锚在参考图不在文字');
-ok(md.includes('光照与时段'), 'MD 有光照状态');
+ok(!md.includes('定机位') && !md.includes('고정 카메라 위치'), 'MD 不再有定机位库——AI 生产的空间锚在参考图不在文字');
+ok(md.includes('조명과 시간대'), 'MD 有光照状态');
 ok(md.includes('```text'), 'MD 提示词进代码块');
+{
+  const mdZh = renderMarkdown(FIXTURE, 'zh');
+  ok(mdZh.startsWith('# 渡口 · 美术设定集'), 'MD --lang zh 标题');
+  ok(mdZh.includes('## 场景清单') && mdZh.includes('变体 ← S02') && mdZh.includes('光照与时段'), 'MD --lang zh 中文界面照旧');
+}
 
 /* ---------------- render html ---------------- */
 
@@ -276,14 +285,14 @@ ok(!/@import|url\(https?:/.test(html), 'CSS 不拉外部资源');
 ok(/<script\s+src=/.test('<script src="x.js">'), '外部脚本检测正则有效');
 
 eq((html.match(/class="kpi[ "]/g) || []).length, 4, 'KPI 带 4 张卡（场景/道具/锚点/光照）');
-ok(html.includes('主场景 2 · 变体 1'), 'KPI 场景卡带分类');
-ok(html.includes('叙事道具'), 'KPI 有叙事道具卡');
+ok(html.includes('주 장면 2 · 변형 1'), 'KPI 场景卡带分类');
+ok(html.includes('서사 소품'), 'KPI 有叙事道具卡');
 eq((html.match(/class="scene" /g) || []).length, 5, '5 张设定卡（3 场景 + 2 道具）');
-ok(html.includes('>场景清单<') && html.includes('>场景设定卡<') && html.includes('>道具清单<') && html.includes('>道具设定卡<') && html.includes('>质量门<'), '五个区块都在');
-ok(html.indexOf('>场景设定卡<') < html.indexOf('>道具清单<') && html.indexOf('>道具设定卡<') < html.indexOf('>质量门<'), '道具在场景后、质量门前');
-ok(html.indexOf('>场景清单<') < html.indexOf('>场景设定卡<'), '清单在卡片前');
+ok(html.includes('>장면 목록<') && html.includes('>장면 설정 카드<') && html.includes('>소품 목록<') && html.includes('>소품 설정 카드<') && html.includes('>품질 게이트<'), '五个区块都在');
+ok(html.indexOf('>장면 설정 카드<') < html.indexOf('>소품 목록<') && html.indexOf('>소품 설정 카드<') < html.indexOf('>품질 게이트<'), '道具在场景后、质量门前');
+ok(html.indexOf('>장면 목록<') < html.indexOf('>장면 설정 카드<'), '清单在卡片前');
 eq((html.match(/class="anchors"/g) || []).length, 5, '每张卡有锚点列表（3 场景 + 2 道具）');
-ok(html.includes('变体来源：<b>S02</b>'), '变体卡标母场景');
+ok(html.includes('변형 원본: <b>S02</b>'), '变体卡标母场景');
 ok(html.includes('plate-empty'), '没出图时有占位');
 ok(html.includes('class="cards"'), '设定卡一排两张的网格');
 ok(/\.cards\{[^}]*grid-template-columns:1fr 1fr/.test(html), '两列布局');
@@ -300,7 +309,7 @@ ok(/e\.key === 'Escape'/.test(html), 'Esc 关闭弹层');
 }
 eq((html.match(/<li class="ok">/g) || []).length, 10, '10 道质量门全 ✓');
 ok(html.includes('gatepill pass'), '页眉徽章通过态');
-ok(html.includes('未提供 cast.json'), '报告如实标注角色名检查被跳过');
+ok(html.includes('cast.json 미제공'), '报告如实标注角色名检查被跳过');
 
 // 质量门失败也要渲染
 {
@@ -344,7 +353,7 @@ ok(html.includes('revokeObjectURL(url), 10000'), 'blob 延后回收——Safari 
 ok(html.includes('@media print'), '可打印');
 ok(html.includes('prefers-reduced-motion'), '尊重减少动效');
 ok(/@media print\{[\s\S]*\.pr p\{display:block!important/.test(html), '打印时提示词全展开');
-ok(html.includes('参考图一律无人'), '页脚写明无人原则（道具另加无手白底）');
+ok(html.includes('참조 이미지에는 사람을 넣지 않습니다'), '页脚写明无人原则（道具另加无手白底）');
 
 /* ---------------- 道具（叙事道具层）---------------- */
 
@@ -403,17 +412,17 @@ eq(FIXTURE.props.length, 2, '样例带两件叙事道具');
 {
   const d = clone();
   d.props[0].id = 'X1';
-  ok(validateArt(d).some((x) => x.includes('P01 这种格式')), '道具 id 格式被拦');
+  ok(validateArt(d).some((x) => x.includes('P01 형식')), '道具 id 格式被拦');
 }
 {
   const d = clone();
   d.props[1].id = 'P01';
-  ok(validateArt(d).some((x) => x.includes('道具 id P01 重复')), '道具 id 重复被拦');
+  ok(validateArt(d).some((x) => x.includes('소품 id P01 중복')), '道具 id 重复被拦');
 }
 {
   const d = clone();
   d.props[0].relatedScenes = ['S99'];
-  ok(validateArt(d).some((x) => x.includes('S99 不存在')), '道具关联不存在的场景被拦');
+  ok(validateArt(d).some((x) => x.includes('S99가 존재하지 않습니다')), '道具关联不存在的场景被拦');
 }
 {
   const d = clone();
@@ -426,16 +435,16 @@ eq(FIXTURE.props.length, 2, '样例带两件叙事道具');
   delete d.props;
   eq(validateArt(d, NAMES).length, 0, '没有道具块也合法——道具是可选层');
   ok(gateReport(d).filter((g) => g.id.startsWith('prop-')).every((g) => g.ok), '无道具时四道道具门放行');
-  ok(!renderHtml(d).includes('>道具清单<'), '无道具时报告不渲染道具区块');
+  ok(!renderHtml(d).includes('>소품 목록<'), '无道具时报告不渲染道具区块');
 }
 // 渲染
 {
-  ok(md.includes('## 道具清单'), 'MD 有道具清单');
+  ok(md.includes('## 소품 목록'), 'MD 有道具清单');
   ok(md.includes('## P01 旧皮箱'), 'MD 每件道具一节');
-  ok(md.includes('状态变体'), 'MD 有状态变体');
+  ok(md.includes('상태 변형'), 'MD 有状态变体');
   ok(html.includes('>P01<') || html.includes('P01'), 'HTML 道具卡有 ID');
   ok(html.includes('手持级'), 'HTML 道具卡带尺度徽章');
-  ok(html.includes('关联场景：<b>S01</b>'), 'HTML 道具卡带关联场景');
+  ok(html.includes('관련 장면: <b>S01</b>'), 'HTML 道具卡带关联场景');
 }
 
 /* ---------------- render 英文界面（--lang en）---------------- */
@@ -450,7 +459,7 @@ eq(FIXTURE.props.length, 2, '样例带两件叙事道具');
   ok(!en.includes('导出 JSON'), '英文报告不含「导出 JSON」');
   ok(!en.includes('场景清单'), '英文报告不含「场景清单」');
   ok(!en.includes('质量门'), '英文报告不含「质量门」（门的中文 label 属于质量门层，不在界面表里）');
-  ok(html.includes('lang="zh"'), '默认报告仍是 <html lang="zh">');
+  ok(html.includes('lang="ko"'), '默认报告是 <html lang="ko">');
   ok(renderMarkdown(FIXTURE, 'en').includes('## Scene list'), 'MD 英文界面有 Scene list');
 }
 {
@@ -460,9 +469,12 @@ eq(FIXTURE.props.length, 2, '样例带两件叙事道具');
   ok(renderHtml(d, 'zh').includes('lang="zh"'), '--lang 优先于 lang 字段');
 }
 {
+  // 규칙: 내장되지 않은 언어는 ko로 떨어진다(I18N[lang] ?? I18N.ko)
   let threw = false;
-  try { renderHtml(FIXTURE, 'jp'); } catch { threw = true; }
-  ok(threw, '非内置语言直接抛错（目前内置 zh / en）');
+  let jp = '';
+  try { jp = renderHtml(FIXTURE, 'jp'); } catch { threw = true; }
+  ok(!threw && jp.includes('lang="ko"') && jp.includes('>장면 목록<'), '非内置语言回落到 ko');
+  eq(LANGS.join(','), 'ko,zh,en', '내장 언어 ko / zh / en');
 }
 
 // 质量门面板是报告的一部分：英文界面下门标签也要翻译（阈值由门自己算，原样保留）
@@ -471,4 +483,44 @@ eq(FIXTURE.props.length, 2, '样例带两件叙事道具');
   ok(gateEn.includes('Consistency anchors, 3–5'), 'EN 报告的质量门标签翻译且阈值原样保留');
   ok(!gateEn.includes('一致性锚点 3–5 个'), 'EN 报告不再出现中文门标签');
 }
-console.log(`✓ ${passed} 项自测全部通过`);
+
+/* ---------------- render 한국어 화면(기본) + --lang zh ---------------- */
+
+{
+  const ko = renderHtml(FIXTURE, 'ko');
+  eq(ko, html, '기본 렌더 = --lang ko');
+  ok(ko.includes('<html lang="ko">'), 'ko 보고서 <html lang="ko">');
+  ok(ko.includes('JSON 내보내기') && ko.includes('품질 게이트 10 / 10') && ko.includes('일관성 앵커'), 'ko 화면 라벨');
+  ok(ko.includes('일관성 앵커 3–5개'), 'ko 게이트 라벨(임계값 그대로)');
+  ok(ko.includes('"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic"'), 'ko 본문 글꼴 스택에 한국어 글꼴');
+  ok(ko.includes('"AppleMyungjo","Noto Serif KR"'), 'ko 명조 글꼴 스택');
+  ok(!ko.includes('导出 JSON') && !ko.includes('场景清单') && !ko.includes('质量门'), 'ko 화면에 중국어 UI 라벨 없음');
+  ok(!ko.includes('一致性锚点 3–5 个'), 'ko 보고서에 중국어 게이트 라벨 없음');
+}
+{
+  const zh = renderHtml(FIXTURE, 'zh');
+  ok(zh.includes('<html lang="zh">'), '--lang zh 여전히 <html lang="zh">');
+  ok(zh.includes('导出 JSON') && zh.includes('>场景清单<') && zh.includes('>质量门<'), '--lang zh 중국어 화면');
+  ok(zh.includes('一致性锚点 3–5 个') && zh.includes('未提供 cast.json'), '--lang zh 게이트 문구도 중국어');
+  ok(zh.includes('变体来源：<b>S02</b>') && zh.includes('关联场景：<b>S01</b>'), '--lang zh 카드 문구');
+  ok(!zh.includes('Apple SD Gothic Neo'), 'zh 글꼴 스택은 원본 그대로');
+  ok(!zh.includes('JSON 내보내기'), 'zh 화면에 한국어 없음');
+  const en = renderHtml(FIXTURE, 'en');
+  ok(!/[가-힯]/.test(en.replace(/<script type="application\/json"[\s\S]*?<\/script>/, '')), '--lang en 화면에 한글 없음');
+}
+// 크기 한국어 별칭: 추가로 받아 줄 뿐 원래 값은 그대로
+{
+  eq(Object.keys(PROP_SCALE_ALIASES).join(','), '휴대급,탁상급,가구급', '한국어 크기 별칭');
+  const d = clone();
+  d.props[0].scale = '휴대급';
+  ok(gate(d, 'prop-scale').ok, '휴대급 = 手持级, handheld scale로 검사');
+  d.props[0].image.prompt = d.props[0].image.prompt.replace('handheld scale', 'nice size');
+  ok(!gate(d, 'prop-scale').ok, '별칭이어도 영어 구절 누락은 막힘');
+}
+// CLI 메시지 한국어
+{
+  const d = clone();
+  d.scenes[0].anchors = [];
+  ok(validateArt(d).some((x) => x.startsWith('품질 게이트 미통과: 일관성 앵커')), 'validate 게이트 메시지 한국어');
+}
+console.log(`✓ ${passed}개 자체 테스트 모두 통과`);

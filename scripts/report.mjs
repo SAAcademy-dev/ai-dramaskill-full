@@ -51,6 +51,8 @@ export const PANES = [
     flag: '--outline',
     dir: 'outline',
     label: '大纲',
+    labelKo: '아웃라인',
+    hintKo: '각색 구조와 회차',
     labelEn: 'Outline',
     hint: '改编结构与分集',
     hintEn: 'Adaptation & episodes',
@@ -62,6 +64,8 @@ export const PANES = [
     flag: '--cast',
     dir: 'characters',
     label: '角色',
+    labelKo: '인물',
+    hintKo: '프로필과 설정화',
     labelEn: 'Characters',
     hint: '画像与设定图',
     hintEn: 'Profiles & sheets',
@@ -73,6 +77,8 @@ export const PANES = [
     flag: '--art',
     dir: 'art',
     label: '美术',
+    labelKo: '미술',
+    hintKo: '장소와 소품',
     labelEn: 'Art',
     hint: '场景与道具',
     hintEn: 'Scenes & props',
@@ -84,6 +90,8 @@ export const PANES = [
     flag: '--script',
     dir: 'script',
     label: '剧本',
+    labelKo: '대본',
+    hintKo: '씬, 비트, 대사',
     labelEn: 'Screenplay',
     hint: '场次、节拍、台词',
     hintEn: 'Scenes, beats, lines',
@@ -95,6 +103,8 @@ export const PANES = [
     flag: '--storyboard',
     dir: 'storyboard',
     label: '分镜',
+    labelKo: '스토리보드',
+    hintKo: '세그먼트, 컷, 첫 프레임',
     labelEn: 'Storyboard',
     hint: '段、分镜、首帧',
     hintEn: 'Segments, cuts, frames',
@@ -313,6 +323,15 @@ export function makePane(html, { id, fromDir = '.', outDir = '.' } = {}) {
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 const SHELL_I18N = {
+  ko: {
+    kicker: '숏드라마 제작 리포트',
+    nav: '파이프라인',
+    expandAll: '전체 펼치기',
+    expandHint: '전체를 펼치면 Cmd+F로 모든 패널을 검색할 수 있어요',
+    collapse: '패널 보기로 돌아가기',
+    empty: '어느 단계도 결과물이 없어요. json을 하나 이상 넘겨 주세요',
+    htmlLang: 'ko',
+  },
   zh: {
     kicker: '短剧制作报告',
     nav: '流水线',
@@ -340,13 +359,17 @@ const SHELL_I18N = {
  * 可 Cmd+F」的设计主张是冲突的。所以留了「平铺全部」开关：按下之后所有面板同时
  * 显示，搜索恢复全局。默认分栏，因为五份加起来将近六十万字符，一次全渲染很沉。
  */
-export function renderShell(panes, { title = '', lang = 'zh', subtitle = '' } = {}) {
-  const t = SHELL_I18N[lang] ?? SHELL_I18N.zh;
+/** 패널 이름·설명을 언어에 맞게 고른다（ko 기본, zh·en 유지）。 */
+export const paneLabel = (meta, lang) => (lang === 'en' ? meta.labelEn : lang === 'zh' ? meta.label : meta.labelKo ?? meta.label);
+export const paneHint = (meta, lang) => (lang === 'en' ? meta.hintEn : lang === 'zh' ? meta.hint : meta.hintKo ?? meta.hint);
+
+export function renderShell(panes, { title = '', lang = 'ko', subtitle = '' } = {}) {
+  const t = SHELL_I18N[lang] ?? SHELL_I18N.ko;
   const nav = panes
     .map(
       (p, i) => `<button class="rp-nv${i === 0 ? ' rp-on' : ''}" data-pane="${esc(p.paneId)}" type="button">
   <span class="rp-nv-i">${String(i + 1)}</span>
-  <span class="rp-nv-t"><b>${esc(lang === 'en' ? p.meta.labelEn : p.meta.label)}</b><small>${esc(lang === 'en' ? p.meta.hintEn : p.meta.hint)}</small></span>
+  <span class="rp-nv-t"><b>${esc(paneLabel(p.meta, lang))}</b><small>${esc(paneHint(p.meta, lang))}</small></span>
 </button>`,
     )
     .join('\n');
@@ -372,7 +395,7 @@ export function renderShell(panes, { title = '', lang = 'zh', subtitle = '' } = 
 html,body{margin:0;padding:0}
 body{
   background:var(--paper); color:var(--ink);
-  font:14px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  font:14px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI","Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
   -webkit-font-smoothing:antialiased;
 }
 .rp-app{display:flex;align-items:flex-start;min-height:100vh}
@@ -497,24 +520,24 @@ ${panes.map((p) => (p.js ? `<script>\n${p.js}\n</script>` : '')).filter(Boolean)
 /* CLI                                                                 */
 /* ------------------------------------------------------------------ */
 
-const USAGE = `report.mjs —— 把 novel 系列各 skill 的报告合成一张单页
+const USAGE = `report.mjs —— novel 시리즈 각 스킬의 리포트를 한 페이지로 합칩니다
 
-  node scripts/report.mjs --from <demo目录> [--out report.html] [--lang zh|en]
+  node scripts/report.mjs --from <데모 폴더> [--out report.html] [--lang ko|zh|en]
   node scripts/report.mjs --outline o.json --cast c.json … [--out report.html]
 
-  --from <目录>      按端到端 demo 工作目录约定自动发现：
-                     outline/ characters/ art/ script/ storyboard/ 各取一份 json
-  --outline <f>      单独指定某一段的 json，可与 --from 混用（显式的优先）
+  --from <폴더>      작업 폴더 규칙에 따라 자동으로 찾습니다:
+                     outline/ characters/ art/ script/ storyboard/ 에서 json을 하나씩
+  --outline <f>      단계별 json을 직접 지정합니다. --from과 함께 쓸 수 있고 직접 지정한 쪽이 우선
   --cast <f>
   --art <f>
   --script <f>
   --storyboard <f>
-  --out <f>          输出路径，默认 report.html
-  --lang zh|en       外壳与各报告的界面语言，默认 zh
-  --title <s>        左上角标题，默认取第一份 json 的 source
+  --out <f>          출력 경로, 기본값 report.html
+  --lang ko|zh|en    겉틀과 각 리포트의 화면 언어, 기본값 ko
+  --title <s>        왼쪽 위 제목, 기본값은 첫 번째 json의 source
 
-  **给了哪几段就出哪几个面板**——只有角色就只有一个面板，五段齐全就是五个。
-  各 skill 的 render 一行不改，仍然可以单独出各自的报告。`;
+  **넘긴 단계만큼 패널이 생깁니다** —— 인물만 있으면 패널 하나, 다섯 단계가 다 있으면 다섯 개.
+  각 스킬의 render는 그대로이고, 각자 따로 리포트를 낼 수도 있습니다.`;
 
 function flag(argv, name, fallback = null) {
   const i = argv.indexOf(name);
@@ -540,7 +563,7 @@ function main(argv) {
   const from = flag(argv, '--from');
   const outPath = resolve(flag(argv, '--out', 'report.html'));
   const outDir = dirname(outPath);
-  const lang = flag(argv, '--lang', 'zh');
+  const lang = flag(argv, '--lang', 'ko');
 
   // 路径来源：显式参数优先，其次从 --from 目录自动发现
   const paths = {};
@@ -550,7 +573,7 @@ function main(argv) {
   }
 
   const chosen = PANES.filter((p) => paths[p.flag]);
-  if (!chosen.length) throw new Error(`没有找到任何一段的产出。\n\n${USAGE}`);
+  if (!chosen.length) throw new Error(`어느 단계의 결과물도 찾지 못했어요.\n\n${USAGE}`);
 
   const panes = [];
   for (const p of chosen) {
@@ -572,7 +595,7 @@ function main(argv) {
       });
     } catch (e) {
       const why = (e.stderr || e.message || '').trim().split('\n')[0];
-      console.error(`⚠️ ${p.skill} 这一段没渲染出来，跳过：${why}`);
+      console.error(`⚠️ ${p.skill} 단계를 렌더링하지 못해 건너뜁니다: ${why}`);
       continue;
     }
     const pane = makePane(html, { id: p.id, fromDir: dirname(jsonPath), outDir });
@@ -580,7 +603,7 @@ function main(argv) {
     panes.push(pane);
   }
 
-  if (!panes.length) throw new Error('每一段都没渲染成功，没有可合成的内容');
+  if (!panes.length) throw new Error('모든 단계의 렌더링이 실패해 합칠 내용이 없어요');
 
   const titleFlag = flag(argv, '--title');
   let title = titleFlag;
@@ -592,10 +615,10 @@ function main(argv) {
     if (!title) title = basename(first).replace(/[-_](cast|outline|art|script|storyboard)\.json$/i, '').replace(/\.json$/i, '');
   }
 
-  const sub = panes.map((p) => (lang === 'en' ? p.meta.labelEn : p.meta.label)).join(lang === 'en' ? ' · ' : ' · ');
+  const sub = panes.map((p) => paneLabel(p.meta, lang)).join(' · ');
   writeFileSync(outPath, renderShell(panes, { title, lang, subtitle: sub }));
-  console.log(`✓ ${panes.length} 个面板 → ${relative(process.cwd(), outPath) || outPath}`);
-  for (const p of panes) console.log(`    ${lang === 'en' ? p.meta.labelEn : p.meta.label}  ${p.title || ''}`);
+  console.log(`✓ 패널 ${panes.length}개 → ${relative(process.cwd(), outPath) || outPath}`);
+  for (const p of panes) console.log(`    ${paneLabel(p.meta, lang)}  ${p.title || ''}`);
 }
 
 function isMainModule() {

@@ -4,11 +4,13 @@
 
 **Agent-agnostic skills for AI short-drama production**
 
-English | [中文](README.zh.md) | [X @eternityspring](https://x.com/eternityspring)
+**[한국어](README.ko.md)** | English | [中文](README.zh.md) | [X @eternityspring](https://x.com/eternityspring)
 
 **[Skills](#skills) · [Install](#install) · [Requirements](#requirements) · [Repository conventions](#repository-conventions)**
 
 </div>
+
+> 🇰🇷 **한국어판 포크입니다.** 한국어 안내는 [README.ko.md](README.ko.md)를 보세요. 원본: [eternityspring/shuohao-skills](https://github.com/eternityspring/shuohao-skills)
 
 > 👋 **Open to work / collaboration** — I'm between jobs right now, and this repo is what I build in that spare time.
 > Happy to hear from anyone this resonates with. Besides **remote work**, I'm also open to a **half-collaboration**: a few thousand RMB a month for living costs plus a profit share. On-site trips are possible where the work genuinely needs them. What I'm really after is finding people on the same wavelength to build something in this AI wave.

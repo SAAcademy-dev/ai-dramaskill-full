@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// 자체 테스트: 결정적 로직 전체를 다룬다. 실제 모델을 부르지 않고 한도도 쓰지 않는다.
 // 自测：覆盖所有确定性逻辑。不调用任何真实模型、不花额度——
 // Qwen 与 GPT Image 用本地假服务器校验请求形状，完整流程用自定义命令模板造白底图。
 //   node scripts/selftest.mjs
@@ -100,7 +101,7 @@ const g = (buf, ratio, kind) => Object.fromEntries(gates(buf, ratio, kind).map((
   ok(g(bust, '4:5', 'face').white.ok, '大头照身体顶到下边：只查上边与两侧上半，不误拦');
   ok(!g(bust, '4:5', 'full').white.ok, '同一张图按全身图查就会被拦——大头照必须分开写');
   const det = g(solidPng(400, 400, [20, 20, 60]), '1:1', 'detail').white;
-  ok(det.ok && det.detail.includes('跳过'), '细节图不查背景，且明说跳过');
+  ok(det.ok && det.detail.includes('건너뜀'), '细节图不查背景，且明说跳过');
   ok(!g(solidPng(400, 400), '2:3', 'full')['ratio-target'].ok, '比例不对被拦');
   ok(!g(solidPng(200, 300), '2:3', 'full').size.ok, '单边小于 300 被拦');
   ok(!g(solidPng(100, 400), '2:3', 'full')['ratio-range'].ok, '宽高比出了 0.4–2.5 被拦');
@@ -115,19 +116,19 @@ const bad = (mut, word, label) => {
   ok(intakeProblems(x).some((p) => p.includes(word)), label);
 };
 bad((x) => delete x.face, 'face', '缺脸型五官被拦');
-bad((x) => { x.hair.en = '一条粗辫'; }, '中日韩', '英文字段混中文被拦');
-bad((x) => { x.face.en += ', anime style'; }, '画风词', '角色描述里写画风被拦——画风由画风层统一加');
-bad((x) => { x.face.en += ' like 阿禾'; }, '角色名', '英文里出现角色名被拦');
-bad((x) => { x.identity.source = 'default'; }, '不能用默认值', '身份用默认值被拦——推不出来就问');
+bad((x) => { x.hair.en = '一条粗辫'; }, 'CJK', '英文字段混中文被拦');
+bad((x) => { x.face.en += ', anime style'; }, '화풍 단어', '角色描述里写画风被拦——画风由画风层统一加');
+bad((x) => { x.face.en += ' like 阿禾'; }, '캐릭터 이름', '英文里出现角色名被拦');
+bad((x) => { x.identity.source = 'default'; }, '기본값을 쓸 수 없', '身份用默认值被拦——推不出来就问');
 bad((x) => { x.identity.age = '十六'; }, 'age', '年龄不是整数被拦');
 bad((x) => { x.identity.gender = 'girl'; }, 'gender', '性别只收 female / male');
-bad((x) => { x.outfit.details.push({ ...x.outfit.details[0] }); }, '重复', '同一细节槽位写两次被拦');
-bad((x) => { x.outfit.details.push({ slot: 'custom', id: 'pen', part: 'body', en: 'a close-up of the fountain pen', text: '钢笔' }); }, '取景词', '自定义细节写了 close-up 被拦——取景由脚本加');
+bad((x) => { x.outfit.details.push({ ...x.outfit.details[0] }); }, '중복', '同一细节槽位写两次被拦');
+bad((x) => { x.outfit.details.push({ slot: 'custom', id: 'pen', part: 'body', en: 'a close-up of the fountain pen', text: '钢笔' }); }, '구도 단어', '自定义细节写了 close-up 被拦——取景由脚本加');
 bad((x) => { x.outfit.details.push({ slot: 'custom', id: 'pen', part: 'chest', en: 'the fountain pen', text: '钢笔' }); }, 'part', '部位不在列表里被拦');
-bad((x) => { x.outfit.details.push({ slot: 'custom', id: 'glasses', part: 'face', en: 'his round glasses', text: '眼镜' }); }, '正脸大头照', '脸部细节被拦，并说明大头照已经看得清');
-bad((x) => { x.outfit.details.push({ slot: 'custom', id: 'hair', part: 'hair', en: 'a hairpin', text: '发簪' }); }, '同名', '自定义 id 和默认槽位同名被拦');
-bad((x) => { for (let i = 0; i < 5; i++) x.outfit.details.push({ slot: 'custom', id: `c${i}`, part: 'body', en: 'a patch', text: '补丁' }); }, '最多', '细节超过 8 个被拦');
-bad((x) => { x.face.en += ' (inferred)'; }, '推断标记', '推断标记写进英文被拦——会被画进画面');
+bad((x) => { x.outfit.details.push({ slot: 'custom', id: 'glasses', part: 'face', en: 'his round glasses', text: '眼镜' }); }, '정면 얼굴 클로즈업', '脸部细节被拦，并说明大头照已经看得清');
+bad((x) => { x.outfit.details.push({ slot: 'custom', id: 'hair', part: 'hair', en: 'a hairpin', text: '发簪' }); }, '같은 이름', '自定义 id 和默认槽位同名被拦');
+bad((x) => { for (let i = 0; i < 5; i++) x.outfit.details.push({ slot: 'custom', id: `c${i}`, part: 'body', en: 'a patch', text: '补丁' }); }, '최대', '细节超过 8 个被拦');
+bad((x) => { x.face.en += ' (inferred)'; }, '추론 표시', '推断标记写进英文被拦——会被画进画面');
 bad((x) => { x.outfit.top.source = 'guess'; }, 'source', 'source 只收三种');
 {
   const x = clone(INTAKE);
@@ -150,7 +151,7 @@ bad((x) => { x.outfit.top.source = 'guess'; }, 'source', 'source 只收三种');
   ok(confirmTable(x).includes('十六岁采茶姑娘'), '旧输入的 zh 进确认表');
 }
 bad((x) => { delete x.face.text; }, 'text', '缺给人看的描述被拦');
-bad((x) => { x.lang = 'Chinese'; }, '语言代码', 'lang 不是语言代码被拦');
+bad((x) => { x.lang = 'Chinese'; }, '언어 코드', 'lang 不是语言代码被拦');
 bad((x) => { x.lang = 'fr'; }, 'ui-template fr', '非内置语言没带 ui 被拦，并指出怎么补');
 {
   const x = clone(INTAKE);
@@ -183,17 +184,17 @@ ok(uiFor('fr', uiTemplate('fr')).htmlLang === 'fr', '自译文案齐全即可使
 eq(uiFor('en', { title: 'Cast refs' }).title, 'Cast refs', '内置语言可以只覆盖几项');
 eq(uiFor('en', { title: 'Cast refs' }).without, UI.en.without, '没覆盖的照旧');
 eq(fmt('第 {n} 档 {x}', { n: 2 }), '第 2 档 {x}', '占位符只填给了的');
-ok(uiTemplate('fr')._说明.join('').includes('占位符'), '骨架带翻译说明');
+ok(uiTemplate('fr')._说明.join('').includes('자리표시자'), '骨架带翻译说明');
 
 /* ---------------- 画风预设 ---------------- */
-for (const [name, id] of [['写实', 'realistic-photo'], ['realistic', 'realistic-photo'], ['REALISTIC', 'realistic-photo'], ['动漫', 'anime'], ['anime', 'anime'], ['動漫', 'anime'], ['アニメ', 'anime']]) {
+for (const [name, id] of [['실사', 'realistic-photo'], ['애니메이션', 'anime'], ['애니', 'anime'], ['만화', 'anime'], ['写实', 'realistic-photo'], ['realistic', 'realistic-photo'], ['REALISTIC', 'realistic-photo'], ['动漫', 'anime'], ['anime', 'anime'], ['動漫', 'anime'], ['アニメ', 'anime']]) {
   eq(findLook(name)?.id, id, `画风名「${name}」→ ${id}`);
 }
 eq(findLook('油画'), null, '没有的预设返回空');
 eq(DEFAULT_LOOK.id, 'anime', '默认动漫');
 eq(findLook('卡通')?.id, 'anime', '「卡通」也是动漫');
 eq(assetFromIntake(INTAKE).outfits.default.look.id, 'anime', '不指定画风：建资产用动漫');
-ok(LOOKS.every((l) => l.label.zh && l.label.en && l.label.ja && ['photo', 'drawn'].includes(l.medium) && lookProblems(l).length === 0), '每个预设都有中英日名字、介质，且自身合规');
+ok(LOOKS.every((l) => l.label.ko && l.label.zh && l.label.en && l.label.ja && ['photo', 'drawn'].includes(l.medium) && lookProblems(l).length === 0), '每个预设都有韩中英日名字、介质，且自身合规');
 ok(!('names' in lookSnapshot(findLook('anime'))), '快照不带命令行别名');
 {
   const legacy = { id: 'realistic-photo', label: '写实照片（方案四）', style: REAL.style, clean: REAL.clean, neg: REAL.neg };
@@ -295,20 +296,20 @@ eq(nounOf(16, 'female'), 'young woman', '十六岁女性叫 young woman');
   eq(anchorUsable(a, O).ok, false, '重出的锚点要重新确认');
   current(a.outfits[O], ANCHOR).confirmed = true;
   a.layers.hair.en += ', with a red ribbon';
-  ok(staleReasons(a, O, ANCHOR).includes('文字描述改过了'), '改了文字描述 → 锚点也过期');
+  ok(staleReasons(a, O, ANCHOR).includes('텍스트 설명이 바뀜'), '改了文字描述 → 锚点也过期');
   a.layers.hair.en = INTAKE.hair.en;
   eq(staleReasons(a, O, ANCHOR).join('/'), '', '改回去就不过期（按指纹比，不按时间）');
   a.outfits[O].details.push({ slot: 'custom', id: 'fingertips', part: 'hands', en: 'her fingertips stained green', text: '染绿的指尖' });
-  ok(['front-full', 'side-full', 'back-full', 'detail-sleeve'].every((v) => !staleReasons(a, O, v).includes('文字描述改过了')), '加一个细节：其他图不过期（细节只决定拍哪些特写）');
+  ok(['front-full', 'side-full', 'back-full', 'detail-sleeve'].every((v) => !staleReasons(a, O, v).includes('텍스트 설명이 바뀜')), '加一个细节：其他图不过期（细节只决定拍哪些特写）');
   a.outfits[O].details.pop();
   a.outfits[O].details.find((d) => d.slot === 'sleeve').en += ', frayed';
-  ok(staleReasons(a, O, 'detail-sleeve').includes('文字描述改过了') && !staleReasons(a, O, ANCHOR).includes('文字描述改过了'), '改某条细节的文字：只有那张细节图过期');
+  ok(staleReasons(a, O, 'detail-sleeve').includes('텍스트 설명이 바뀜') && !staleReasons(a, O, ANCHOR).includes('텍스트 설명이 바뀜'), '改某条细节的文字：只有那张细节图过期');
   a.outfits[O].details.find((d) => d.slot === 'sleeve').en = INTAKE.outfit.details.find((d) => d.slot === 'sleeve').en;
   delete a.outfits[O].views['face-front'];
   const r = resolveRefs(a, O, buildPrompt(a, O, 'detail-neck'));
-  ok(r.refs.length === 1 && r.notes[0].includes('只挂锚点'), '大头照不在：退回只挂锚点，不阻塞，并留注');
+  ok(r.refs.length === 1 && r.notes[0].includes('앵커만 참고'), '大头照不在：退回只挂锚点，不阻塞，并留注');
   a.outfits[O].look.style += ' Extra.';
-  ok(staleReasons(a, O, ANCHOR).includes('画风快照变了'), '画风快照被改 → 过期');
+  ok(staleReasons(a, O, ANCHOR).includes('화풍 스냅숏이 바뀜'), '画风快照被改 → 过期');
 }
 
 /* ---------------- 模型适配（不联网） ---------------- */
@@ -344,11 +345,11 @@ eq(nounOf(16, 'female'), 'young woman', '十六岁女性叫 young woman');
   eq(quoteShellArg('%PATH%\r\n& calc "x"', 'win32'), '^"^%PATH^%^ ^&^ calc^ \\^"x\\^"^"',
     'Windows 参数转义环境变量、换行、命令分隔符与双引号，提示词不能逃出参数边界');
   assert.throws(() => quoteShellArg('x\0y', 'win32'), /NUL/); passed++;
-  assert.throws(() => modelKind('midjourney'), /不认识/); passed++;
+  assert.throws(() => modelKind('midjourney'), /알 수 없는 모델/); passed++;
   eq(modelKind('custom:mine'), 'custom', '自定义模型');
   const c = loadConfig(join(TMP, 'none.json'));
   eq(configMissing(c).length, 3, '初次运行：模型、派生模型、是否确认三件事都要问');
-  eq(maskConfig({ models: { qwen: { pass: 'x' } } }).models.qwen.pass, '（已隐藏）', '展示配置时密码打码');
+  eq(maskConfig({ models: { qwen: { pass: 'x' } } }).models.qwen.pass, '(숨김)', '展示配置时密码打码');
 }
 
 /* ---------------- 假服务器：Qwen / GPT Image ---------------- */
@@ -412,15 +413,15 @@ const serve = (handler) => new Promise((ok_) => {
   const env = { ...process.env, CHARACTER_REFS_CONFIG: join(TMP, 'config.json') };
   const run = (...a) => spawnSync(process.execPath, [CLI, ...a], { encoding: 'utf8', env });
   const cfgRun = run('config', '--model', 'custom:white', '--confirm-anchor', 'yes', '--custom', `white=node ${mk} {width} {height} {out}`);
-  ok(cfgRun.stdout.includes('配置完整'), 'config：一条命令设完模型与确认方式');
+  ok(cfgRun.stdout.includes('설정 완료'), 'config：一条命令设完模型与确认方式');
   const cfg = JSON.parse(readFileSync(join(TMP, 'config.json'), 'utf8'));
   ok(cfg.anchorModel === 'custom:white' && cfg.deriveModel === 'custom:white', '主图与派生图默认同一个模型');
   const newRun = run('new', join(here, '..', 'examples', '阿禾-intake.json'), '--out', TMP);
   const assetPath = join(TMP, safeName('阿禾'), 'asset.json');
   ok(newRun.status === 0 && existsSync(assetPath), 'new：建出 asset.json');
-  ok(run('gen', assetPath, '--tier', '2').stderr.includes('还没有锚点'), '没有锚点不能出第二档');
+  ok(run('gen', assetPath, '--tier', '2').stderr.includes('아직 앵커'), '没有锚点不能出第二档');
   const g1 = run('gen', assetPath, '--tier', '1');
-  ok(g1.status === 0 && g1.stdout.includes('锚点待确认'), '出锚点后提示确认');
+  ok(g1.status === 0 && g1.stdout.includes('앵커 확인 대기'), '出锚点后提示确认');
   ok(run('gen', assetPath, '--tier', '2').stderr.includes('confirm'), '锚点没确认，第二档被拒');
   ok(run('confirm', assetPath).status === 0, 'confirm 通过');
   ok(run('gen', assetPath, '--tier', '2', '--reason', 'E01 有特写').status === 0, '第二档出齐');
@@ -429,7 +430,7 @@ const serve = (handler) => new Promise((ok_) => {
   ok(ck1.status === 0, '全部有效时 check 通过\n' + ck1.stdout + ck1.stderr);
   ok(run('gen', assetPath, 'face-front', '--model', 'custom:white').status === 0, '单独重出一张（可指定模型）');
   const ck2 = run('check', assetPath);
-  ok(ck2.status === 1 && ck2.stdout.includes('已过期') && ck2.stdout.includes('face-front'), '重出大头照后 check 标出过期的细节');
+  ok(ck2.status === 1 && ck2.stdout.includes('만료됨') && ck2.stdout.includes('face-front'), '重出大头照后 check 标出过期的细节');
   const asset = JSON.parse(readFileSync(assetPath, 'utf8'));
   const cur = current(asset.outfits.default, 'face-front');
   eq(cur.id, '阿禾/default/face-front/v2', '重出的是 v2');
@@ -472,18 +473,18 @@ const serve = (handler) => new Promise((ok_) => {
     run('new', join(here, '..', 'examples', '阿禾-intake.json'), '--out', d);
     const ap = join(d, safeName('阿禾'), 'asset.json');
     const g1 = run('gen', ap);
-    ok(g1.status === 0 && g1.stdout.includes('front-full/v1') && !g1.stdout.includes('face-front') && g1.stdout.includes('确认后再运行'), '默认 gen：锚点要确认时，只出锚点并提示接着怎么做');
+    ok(g1.status === 0 && g1.stdout.includes('front-full/v1') && !g1.stdout.includes('face-front') && g1.stdout.includes('확인한 뒤'), '默认 gen：锚点要确认时，只出锚点并提示接着怎么做');
     run('confirm', ap);
     const g2 = run('gen', ap);
     ok(['face-front', 'side-full', 'back-full'].every((v) => g2.stdout.includes(`${v}/v1`)) && !g2.stdout.includes('detail-'), '确认后再 gen：补齐第二档，不碰细节图');
-    ok(run('gen', ap).stdout.includes('已经齐了'), '第二档齐了再 gen：不重出，提示细节图怎么出');
+    ok(run('gen', ap).stdout.includes('이미 다 갖춰졌'), '第二档齐了再 gen：不重出，提示细节图怎么出');
     const d2 = join(TMP, 'def2');
     run('new', join(here, '..', 'examples', '阿禾-intake.json'), '--out', d2);
     const g3 = run('gen', join(d2, safeName('阿禾'), 'asset.json'), '--no-confirm');
     ok(['front-full', 'face-front', 'side-full', 'back-full'].every((v) => g3.stdout.includes(`${v}/v1`)), '--no-confirm：一条命令出齐第二档');
   }
   const lk = run('looks').stdout;
-  ok(lk.includes('写实照片') && lk.includes('Anime') && lk.includes('* 动漫') && lk.includes('卡通'), 'looks 列出预设，标出默认（动漫）');
+  ok(lk.includes('실사 사진') && lk.includes('Anime') && lk.includes('* 애니메이션') && lk.includes('卡通') && lk.includes('애니'), 'looks 列出预设（韩语名在前），标出默认（动漫），中文别名照样列出');
   const lookFile = join(TMP, 'my-look.json');
   const tpl = JSON.parse(run('look-template', '动漫').stdout);
   ok(tpl.medium === 'drawn' && tpl.id === 'custom', 'look-template 以预设为底打印可改的骨架');
@@ -492,15 +493,15 @@ const serve = (handler) => new Promise((ok_) => {
   ok(run('new', join(here, '..', 'examples', '阿禾-intake.json'), '--out', out2, '--look', '动漫').status === 0, 'new --look 动漫');
   eq(JSON.parse(readFileSync(join(out2, safeName('阿禾'), 'asset.json'), 'utf8')).outfits.default.look.id, 'anime', '资产里是动漫快照');
   ok(run('new', join(here, '..', 'examples', '阿禾-intake.json'), '--out', join(TMP, 'c'), '--look', lookFile).status === 0, 'new --look 自定义文件');
-  ok(run('new', join(here, '..', 'examples', '阿禾-intake.json'), '--out', join(TMP, 'd'), '--look', '油画').stderr.includes('可用预设'), '没有的画风名：报错并列出可用预设');
+  ok(run('new', join(here, '..', 'examples', '阿禾-intake.json'), '--out', join(TMP, 'd'), '--look', '油画').stderr.includes('사용 가능한 프리셋'), '没有的画风名：报错并列出可用预设');
   const rs = run('restyle', assetPath, '--look', '写实');
-  ok(rs.status === 0 && rs.stdout.includes('动漫 → 写实照片'), 'restyle 换画风');
+  ok(rs.status === 0 && rs.stdout.includes('애니메이션 → 실사 사진'), 'restyle 换画风');
   const ck3 = run('check', assetPath);
-  ok(ck3.status === 1 && ck3.stdout.includes('正面全身（锚点）') && ck3.stdout.includes('画风快照变了'), '换画风后连锚点一起过期');
+  ok(ck3.status === 1 && ck3.stdout.includes('정면 전신(앵커)') && ck3.stdout.includes('화풍 스냅숏이 바뀜'), '换画风后连锚点一起过期');
   ok(run('render', assetPath, '--lang', 'en', '--out', outEn).status === 0 && readFileSync(outEn, 'utf8').includes('Style: Realistic photo'), '报告里的画风名随语言');
   const legacy = assetFromIntake(INTAKE);
   delete legacy.lang;
-  ok(renderHtml([{ asset: legacy, assetDir: TMP }], TMP).includes('<html lang="zh-CN">'), '旧资产没有 lang：按中文出');
+  ok(renderHtml([{ asset: legacy, assetDir: TMP }], TMP).includes('<html lang="ko">'), '旧资产没有 lang：按默认语言（韩语）出');
   const enAsset = assetFromIntake({ ...clone(INTAKE), lang: 'en' });
   eq(enAsset.lang, 'en', '资产记下语言');
   ok(renderHtml([{ asset: enAsset, assetDir: TMP }], TMP).includes('No anchor yet'), '资产 lang 为 en：不传 --lang 也出英文');
@@ -509,5 +510,62 @@ const serve = (handler) => new Promise((ok_) => {
   ok(one.includes('还没有锚点') && one.includes('第 0 档'), '一张图都没有时也能渲染');
 }
 
+/* ---------------- 한국어(기본 언어) ---------------- */
+{
+  const KO = JSON.parse(readFileSync(join(here, '..', 'examples', '아린-intake.json'), 'utf8'));
+  eq(intakeProblems(KO).length, 0, '한국어 예시 입력 문제 없음');
+  eq(uiFor().htmlLang, 'ko', 'uiFor 기본 언어는 ko');
+  const noLang = clone(INTAKE); delete noLang.lang;
+  eq(assetFromIntake(noLang).lang, 'ko', 'lang이 없는 새 입력은 ko로 기록');
+  ok(confirmTable(noLang).includes('확인 대기') && confirmTable(noLang).includes('〔추론〕'), 'lang이 없는 입력의 확인표는 한국어');
+  const t = confirmTable(KO);
+  ok(t.startsWith('아린 · 평상복 · 가게 일 · 확인 대기') && t.includes('(17세 · 여)') && t.includes('〔기본값〕') && t.includes(UI.ko.defaultSkin.young), '한국어 확인표: 제목, 신원 줄, 출처, 기본 피부');
+  ok(t.includes('세부 · 옷깃') && t.includes('뒷모습'), '한국어 확인표: 세부 슬롯과 뒷모습 라벨');
+  const KA = assetFromIntake(KO);
+  for (const v of Object.keys(allViews(KA.outfits.default))) {
+    const pr = buildPrompt(KA, 'default', v);
+    ok(!/[㐀-鿿가-힯]/.test(pr.text) && !pr.text.includes('아린'), `ko ${v} 프롬프트는 영어만, 캐릭터 이름 없음`);
+  }
+  ok(intakeProblems({ ...clone(KO), face: { ...KO.face, en: '가는 눈' } }).some((p) => p.includes('CJK')), '영어 필드에 한글이 섞이면 막힘');
+  eq(findLook('실사 사진')?.id, 'realistic-photo', '「실사 사진」→ realistic-photo');
+  eq(lookName(REAL), '실사 사진', 'lookName 기본 언어는 ko');
+  ok(!/[一-鿿]/.test(intakeProblems({}).join('')), '검사 메시지는 한국어(한자 없음)');
+
+  const mk = join(TMP, 'mk-ko.mjs');
+  writeFileSync(mk, `import { writeFileSync } from 'node:fs';\nimport { solidPng } from ${JSON.stringify(pathToFileURL(join(here, 'png.mjs')).href)};\n` +
+    `const [w, h, out] = process.argv.slice(2); writeFileSync(out, solidPng(Math.round(w / 3), Math.round(h / 3)));\n`);
+  const env = { ...process.env, CHARACTER_REFS_CONFIG: join(TMP, 'config-ko.json') };
+  const run = (...a) => spawnSync(process.execPath, [CLI, ...a], { encoding: 'utf8', env });
+  run('config', '--model', 'custom:white', '--confirm-anchor', 'no', '--custom', `white=node ${mk} {width} {height} {out}`);
+  const d = join(TMP, 'ko');
+  const nr = run('new', join(here, '..', 'examples', '아린-intake.json'), '--out', d);
+  ok(nr.status === 0 && nr.stdout.includes('화풍: 애니메이션') && nr.stdout.includes('다음 단계'), 'new: 한국어 안내, 기본 화풍 애니메이션');
+  const ap = join(d, safeName('아린'), 'asset.json');
+  const g = run('gen', ap);
+  ok(g.status === 0 && ['front-full', 'face-front', 'side-full', 'back-full'].every((v) => g.stdout.includes(`아린/default/${v}/v1`)), 'confirm-anchor no: 한 번에 2단계까지, 식별자에 한글 이름');
+  eq(readText(readFileSync(join(dirname(ap), 'default/front-full.v1.png')))['shuohao:id'], '아린/default/front-full/v1', 'PNG iTXt 식별자에 한글이 그대로 들어감');
+  const ck = run('check', ap);
+  ok(ck.status === 0 && ck.stdout.includes('정면 전신(앵커)') && ck.stdout.includes('자동 확인'), 'check: 한국어 뷰 이름과 확인 상태');
+  const out = join(TMP, 'ko.html');
+  ok(run('render', ap, '--out', out).status === 0, 'render: 한국어 에셋');
+  const h = readFileSync(out, 'utf8');
+  ok(h.includes('<html lang="ko">') && h.includes('<title>캐릭터 레퍼런스 이미지</title>'), '한국어 리포트: lang="ko", 제목');
+  ok(['세부 컷 숨기기', '세부 컷 보기', '정면 얼굴 클로즈업', '측면 90°(오른쪽 향함)', '전체 뷰', '캐릭터 설명(확인표)', '화풍: 애니메이션', '2단계', '앵커를 사람이 확인하지 않음', '추론'].every((x) => h.includes(x)), '한국어 리포트: 화면 라벨과 출처 표시');
+  ok(/font:14px\/1\.6 system-ui,-apple-system,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic"/.test(h), '한국어 리포트: 한국어 글꼴이 맨 앞');
+  ok(!/无细节图|全部视图|已过期|角色描述|未生成|锚点|Without details/.test(h), '한국어 리포트에 중국어·영어 화면 문구가 남지 않음');
+  ok(run('render', ap, '--lang', 'zh', '--out', out).status === 0, 'render --lang zh');
+  const hz = readFileSync(out, 'utf8');
+  ok(hz.includes('<html lang="zh-CN">') && hz.includes('无细节图') && hz.includes('全部视图') && !hz.includes('세부 컷 숨기기'), '--lang zh: 중국어 화면 그대로 동작');
+  ok(/font:14px\/1\.6 system-ui,-apple-system,"PingFang SC"/.test(hz), '--lang zh: 중국어 글꼴이 앞(한국어 글꼴은 뒤)');
+  ok(hz.includes('바닷바람에 그을린 얼굴'), '--lang zh: 데이터 내용은 원문(한국어) 그대로');
+  const he = (run('render', ap, '--lang', 'en', '--out', out), readFileSync(out, 'utf8'));
+  ok(he.includes('<html lang="en">') && he.includes('Without details'), '--lang en 동작');
+  const hj = (run('render', ap, '--lang', 'ja', '--out', out), readFileSync(out, 'utf8'));
+  ok(hj.includes('<html lang="ja">') && hj.includes('ディテールなし'), '--lang ja 동작');
+  const usage = run('--help').stdout;
+  ok(usage.includes('캐릭터 레퍼런스 이미지') && usage.includes('뷰:'), 'CLI 도움말은 한국어');
+  ok(run('intake-check').stderr.includes('사용법'), 'CLI 사용법 오류는 한국어');
+}
+
 rmSync(TMP, { recursive: true, force: true });
-console.log(`✓ ${passed} 项自测全部通过`);
+console.log(`✓ 자체 테스트 ${passed}개 모두 통과`);

@@ -1,9 +1,51 @@
-// 给人看的文案：报告界面与确认表。内置中文、英文、日文；其他语言由模型照 ui-template 现场翻一份，
-// 写进 intake 的 ui 字段（或 render --ui 传文件）。命令行的提示信息是给 agent 看的，不在这里。
+// 사람이 읽는 문구: 리포트 화면과 확인표. 한국어(기본)·중국어·영어·일본어를 내장하고, 그 밖의 언어는
+// 모델이 ui-template을 보고 그 자리에서 번역해 intake의 ui 필드에 넣는다(또는 render --ui로 파일 전달).
+// 명령줄 안내 메시지는 agent용이라 여기 없다.
 //
-// 模板里的 {n} {v} {name} 之类占位符由 fmt() 填。
+// 템플릿의 {n} {v} {name} 같은 자리표시자는 fmt()가 채운다.
 
 export const UI = {
+  ko: {
+    htmlLang: 'ko',
+    title: '캐릭터 레퍼런스 이미지',
+    lead: '확인을 마친 정면 전신 이미지 한 장(앵커)이 뿌리이고, 나머지 이미지는 모두 이 한 장만 참고합니다.',
+    staleLegend: '빨간 테두리 = 만료됨: 앵커, 참고 이미지 또는 텍스트 설명이 바뀌어 이 이미지를 다시 뽑아야 합니다. 이미지에 마우스를 올리면 이유가 보입니다.',
+    layout: '레이아웃', without: '세부 컷 숨기기', with: '세부 컷 보기',
+    views: {
+      'front-full': '정면 전신(앵커)', 'face-front': '정면 얼굴 클로즈업', 'side-full': '측면 90°(오른쪽 향함)',
+      'back-full': '뒷모습', 'face-45': '45° 얼굴 클로즈업(왼쪽 향함)',
+    },
+    slots: { hair: '머리 / 머리 장식', neck: '옷깃', sleeve: '소맷부리', feet: '신발' },
+    fields: {
+      identity: '신원', face: '얼굴', hair: '헤어스타일', build: '체형', top: '상의', bottom: '하의',
+      skin: '피부', backCue: '뒷모습', detail: '세부 · {x}',
+    },
+    sources: { stated: '원문', inferred: '추론', default: '기본값' }, untested: '미검증',
+    identityLine: '{text} ({age}세 · {gender})', female: '여', male: '남',
+    outfitDefault: '평상복',
+    confirmTitle: '{name} · {outfit} · 확인 대기',
+    descSummary: '캐릭터 설명(확인표)',
+    notGenerated: '미생성 · {n}단계',
+    noAnchor: '아직 앵커가 없음', anchorConfirmed: '앵커 확인됨', anchorAuto: '앵커를 사람이 확인하지 않음(자동 확인 설정)', anchorPending: '앵커 확인 대기',
+    tier1Only: '1단계 · 앵커만', tierN: '{n}단계', look: '화풍: {x}',
+    looks: { 'realistic-photo': '실사 사진', anime: '애니메이션' },
+    face45Extra: '45° 얼굴 클로즈업(4단계, 시트에는 넣지 않음)',
+    mixed: '이 세트는 {x}를 섞어 썼습니다. 일관성은 같은 앵커에서 나오므로 섞어 써도 되지만, 질감이 자연스럽게 이어지는지 한 번 더 봐 주세요.',
+    allViews: '전체 뷰',
+    th: { view: '뷰', tier: '단계', version: '버전', model: '모델', seed: '시드', id: '식별자', state: '상태' },
+    stNone: '미생성', stStale: '만료됨', stGate: '검사 불통과',
+    stale: { layers: '텍스트 설명이 바뀜', look: '화풍 스냅숏이 바뀜', refMissing: '참고 이미지 {view}가 없음', refChanged: '참고 이미지 {view}가 v{v}로 바뀜' },
+    gates: {
+      format: 'PNG 파일', size: '한 변 300–5760픽셀', 'ratio-range': '가로세로비 0.4–2.5', 'ratio-target': '비율 {x}',
+      bytes: '파일 ≤ 20MB', whiteFull: '네 가장자리가 충분히 흰색', whiteFace: '윗변과 양옆 위쪽 절반이 충분히 흰색', white: '배경이 충분히 흰색',
+    },
+    defaultSkin: {
+      young: '젊은 피부, 콧방울과 볼에 옅은 모공, 자연스럽고 살짝 고르지 않은 피부톤, 민낯',
+      adult: '성인의 자연스러운 피부, 모공이 보이고 피부톤이 살짝 고르지 않음',
+      old: '나이 든 피부, 햇볕과 바람에 그을림, 검버섯, 표정 근육을 따라 난 주름',
+    },
+    defaultBack: '뒤에서 본 머리 모양, 상의와 하의의 뒷면, 발뒤꿈치',
+  },
   zh: {
     htmlLang: 'zh-CN',
     title: '角色参考图',
@@ -154,13 +196,13 @@ export function uiMissing(ui) {
 
 /**
  * 取某语言的文案。内置语言可以只覆盖一部分；其他语言必须给齐全的 ui，否则抛错。
- * @param lang 语言代码，默认 zh
+ * @param lang 언어 코드, 기본값 ko
  * @param custom intake / asset 里的 ui，或 render --ui 读进来的
  */
-export function uiFor(lang = 'zh', custom = null) {
+export function uiFor(lang = 'ko', custom = null) {
   if (UI[lang]) return custom ? merge(UI[lang], custom) : UI[lang];
   const miss = uiMissing(custom);
-  if (miss.length) throw new Error(`语言 ${lang} 不是内置语言（${BUILTIN.join(' / ')}），要给一份完整的 ui（ui-template ${lang}）；缺 ${miss.length} 项，如 ${miss.slice(0, 4).join('、')}`);
+  if (miss.length) throw new Error(`언어 ${lang}은(는) 내장 언어(${BUILTIN.join(' / ')})가 아닙니다. 완전한 ui를 주세요(ui-template ${lang}). ${miss.length}개 항목이 빠짐, 예: ${miss.slice(0, 4).join(', ')}`);
   return merge(UI.en, custom);
 }
 
@@ -171,8 +213,8 @@ export const fmt = (s, vars = {}) => String(s).replace(/\{(\w+)\}/g, (m, k) => (
 export function uiTemplate(lang) {
   return {
     _说明: [
-      `把每个值翻译成 ${lang}，保留 {n} {x} {name} 这类占位符原样不动；键名不要改。`,
-      '翻好后整块放进 intake.json 顶层的 ui 字段（同时写 "lang": "' + lang + '"），或存成文件用 render --ui 传入。',
+      `값을 하나씩 ${lang}(으)로 번역하세요. {n} {x} {name} 같은 자리표시자는 그대로 두고, 키 이름은 바꾸지 마세요.`,
+      '번역이 끝나면 블록 전체를 intake.json 최상위 ui 필드에 넣거나(동시에 "lang": "' + lang + '"도 적기), 파일로 저장해 render --ui로 넘기세요.',
     ],
     ...structuredClone(UI.en),
     htmlLang: lang,

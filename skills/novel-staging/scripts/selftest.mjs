@@ -22,6 +22,7 @@ import {
   placeSentence,
   renderHtml,
   renderMarkdown,
+  sceneLabel,
   sceneProblems,
   seedFromScript,
   slug,
@@ -47,6 +48,8 @@ function eq(actual, expected, msg) {
   passed++;
 }
 const clone = () => JSON.parse(JSON.stringify(FIXTURE));
+/** 최상위 lang이 없는 문서: 기본값(ko)이 적용된다. */
+const noLangDoc = () => { const d = clone(); delete d.lang; return d; };
 const gate = (d, id, opts = {}) => gateReport(d, opts).find((g) => g.id === id);
 const near = (a, b) => Math.abs(a - b) < 1e-9;
 
@@ -284,7 +287,7 @@ const ROUND = { name: '红木圆桌', alt: 'round table', plan: [0.3, 0.3, 0.7, 
   ok(renderHtml(FIXTURE, 'en').includes('lang="en"') && renderHtml(FIXTURE, 'en').includes('Opening blocking'), '--lang en 出英文界面');
   let threw = false;
   try { renderHtml(FIXTURE, 'jp'); } catch { threw = true; }
-  ok(threw, '非内置语言直接抛错（目前内置 zh / en）');
+  ok(threw, '非内置语言直接抛错（目前内置 ko / zh / en）');
   const withPic = clone();
   withPic.locations[1].readFrom = 'picture';
   withPic.locations[1].items.forEach((i) => { i.box = [0.1, 0.2, 0.3, 0.4]; });
@@ -303,6 +306,69 @@ const ROUND = { name: '红木圆桌', alt: 'round table', plan: [0.3, 0.3, 0.7, 
   eq(slug('  '), 'scene', '空名字有兜底');
 }
 
+/* ---------------- 한국어(기본 언어) ---------------- */
+{
+  // 한국어 블로킹 문장: 지문 투 「이름, 어디에 앉아 …쪽을 향해 있다」
+  const p = { id: 'C04', name: '호 영감', present: true, item: '셋째 줄 좌판', side: 'on', along: 0.5, posture: 'sit', facing: 'north' };
+  eq(placeSentence(p, 'ko'), '호 영감, 셋째 줄 좌판 위에 앉아 북쪽을 향해 있다', '한국어: 물건 위에 앉음');
+  eq(placeSentence({ ...p, side: 'south', along: 0.5, posture: 'stand', facing: 'northeast' }, 'ko'), '호 영감, 셋째 줄 좌판 남쪽에 서서 북동쪽을 향해 있다', '한국어: 남북 변 가운데는 방향 말만');
+  const a = { id: 'A', name: '민수', present: true, item: '긴 식탁', side: 'east', along: 0.1, posture: 'sit', facing: 'west' };
+  const b = { ...a, id: 'B', name: '지아', along: 0.2 };
+  const c = { ...a, id: 'C', name: '서윤', along: 0.5 };
+  const s = stagingBlocking({ places: [a, b, c], extras: 0, extrasWhere: null }, 'ko');
+  eq(s, '민수, 긴 식탁 동쪽의 북쪽 끝 쪽에 앉아 서쪽을 향해 있다. 지아, 긴 식탁 동쪽의 북쪽 끝 쪽, 민수의 남쪽 옆에 앉아 서쪽을 향해 있다. 서윤, 긴 식탁 동쪽 가운데, 지아의 남쪽 옆에 앉아 서쪽을 향해 있다. 나머지 자리는 비어 있고 다른 사람은 없다.', '한국어: 같은 쪽 순서와 「북쪽 끝 쪽」「가운데」, 다른 사람 없음');
+  eq(stagingBlocking({ places: [a], extras: 3, extrasWhere: '긴 식탁 서쪽 남쪽 끝' }, 'ko'), '민수, 긴 식탁 동쪽의 북쪽 끝 쪽에 앉아 서쪽을 향해 있다. 그 밖에 보조 출연자 3명이 긴 식탁 서쪽 남쪽 끝에 있고, 배경으로만 보인다.', '한국어: 보조 출연자 몇 명, 어디');
+  eq(stagingBlocking({ places: [a], extras: 0 }, 'xx'), stagingBlocking({ places: [a], extras: 0 }, 'ko'), '모르는 언어는 한국어로');
+  eq(sceneLabel({ ep: 1, scene: 2 }), '1화 2씬', '씬 표기 기본값: 1화 2씬');
+  eq(sceneLabel({ ep: 1, scene: 2 }, 'zh'), '第 1 集第 2 场', 'zh 씬 표기는 그대로');
+  eq(sceneLabel({ ep: 1, scene: 2 }, 'en'), 'E1 scene 2', 'en 씬 표기는 그대로');
+}
+{
+  // zh / en 블로킹 문장은 이전과 한 글자도 다르지 않음
+  const zh = blockingLines(FIXTURE, 'zh');
+  eq(zh[0].label, '第 1 集第 1 场', 'zh 씬 표기');
+  eq(zh[0].blocking, '沈知微站在岸端土坡上，面朝北；老周坐在靠岸的渡船上，面朝南；其余座位空着，没有其他人。', 'zh 블로킹 문장 그대로');
+  eq(blockingLines(FIXTURE, 'en')[0].blocking, '沈知微 stands on the earth bank at the shore, facing north; 老周 sits on the moored ferry, facing south; every other seat is empty and nobody else is there.', 'en 블로킹 문장 그대로');
+  const ko = blockingLines(FIXTURE, 'ko');
+  eq(ko[0].label, '1화 1씬', 'ko 씬 표기');
+  eq(ko[0].blocking, '沈知微, 岸端土坡 위에 서서 북쪽을 향해 있다. 老周, 靠岸的渡船 위에 앉아 남쪽을 향해 있다. 나머지 자리는 비어 있고 다른 사람은 없다.', 'zh 문서를 ko로: 물건 이름은 원래 이름(alt 영어로 바꾸지 않음)');
+  const noLang = clone();
+  delete noLang.lang;
+  eq(blockingLines(noLang)[0].label, '1화 1씬', 'lang이 없으면 기본 한국어');
+  eq(seedFromScript(SCRIPT).lang, 'ko', 'seed: 대본에 lang이 없으면 ko');
+}
+{
+  // 검증 메시지와 품질 게이트 라벨
+  const d = clone();
+  delete d.lang;
+  d.scenes[0].places[0].item = '병풍';
+  const problems = validateStaging(d);
+  ok(problems.length === 1 && problems[0].startsWith('1화 1씬: 沈知微: ') && problems[0].includes('「병풍」'), 'ko 검증: 씬·인물이 앞에 붙음');
+  ok(validateStaging(d, { lang: 'zh' })[0].startsWith('第 1 集第 1 场：沈知微'), '--lang zh 검증 메시지는 중국어 그대로');
+  const live = sceneProblems(d.scenes[0], d.locations[0]);
+  ok(live[0].text.includes('판독한 물건 목록에 없는'), '페이지 실시간 검사의 기본값은 한국어');
+  const gates = gateReport(noLangDoc());
+  ok(gates.length === 8 && gates[3].label === '모든 씬의 출연 인물이 정확히 한 줄씩' && gates[3].detail.startsWith('script.json 없음'), 'ko 게이트 라벨 8개, script.json 없음을 밝힘');
+  ok(gateReport(FIXTURE, { lang: 'en' })[3].detail.startsWith('No script.json'), 'en 게이트 설명');
+}
+{
+  // 한국어 보고서
+  const html = renderHtml(noLangDoc());
+  ok(/<html lang="ko">/.test(html), 'ko 보고서: <html lang="ko">');
+  ok(html.includes('"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic"') && html.includes('"AppleMyungjo","Noto Serif KR"'), 'ko 보고서: 한국어 글꼴');
+  ok(['오프닝 배치', 'JSON 내보내기', '파일 버전으로 되돌리기', '✓ 품질 게이트 8/8', '씬별 오프닝 배치', '장소와 판독한 물건', '1화 1씬'].every((x) => html.includes(x)), 'ko 보고서: 화면 라벨');
+  ok(html.includes('"pickHint":"평면 위의 인물을') && html.includes('"facingNames":{"north":"북쪽"'), 'ko 보고서: 페이지 스크립트(끌기 UI) 문구도 한국어');
+  ok(html.includes('const WORK = "ko"'), 'lang 없는 문서의 작업 언어는 ko');
+  const zh = renderHtml(FIXTURE);
+  ok(/<html lang="zh">/.test(zh) && zh.includes('导出 JSON') && zh.includes('"Songti SC"') && !zh.includes('"Noto Sans KR"'), 'zh 보고서는 그대로(중국어 라벨, 원래 글꼴)');
+  ok(renderHtml(noLangDoc(), 'en').includes('Export JSON'), 'ko 문서도 --lang en이면 영어 화면');
+  ok(renderMarkdown(noLangDoc()).startsWith('# 渡口 · 오프닝 배치'), 'ko markdown 제목');
+  // 페이지에 넣은 알고리즘 사본도 한국어 문장을 같게 만든다
+  const rebuilt = new Function(`${stagingCore.toString()}\nreturn stagingCore();`)();
+  eq(rebuilt.stagingBlocking(FIXTURE.scenes[3], 'ko'), stagingBlocking(FIXTURE.scenes[3], 'ko'), '페이지의 한국어 블로킹 문장 = 명령줄');
+  eq(rebuilt.sceneProblems(FIXTURE.scenes[0], undefined, 'ko'), sceneProblems(FIXTURE.scenes[0], undefined, 'ko'), '페이지의 한국어 실시간 검사 = 명령줄');
+}
+
 /* ---------------- CLI 默认交付格式 ---------------- */
 {
   const cli = join(here, 'novel-staging.mjs');
@@ -318,6 +384,13 @@ const ROUND = { name: '红木圆桌', alt: 'round table', plan: [0.3, 0.3, 0.7, 
   ok(english.status === 0 && /<html lang="en">/.test(english.stdout), '默认 HTML 支持英文界面');
   const conflict = render('--html', '--md');
   ok(conflict.status !== 0 && conflict.stdout === '', '格式冲突时不输出混合产物');
+  ok(primary.stdout.includes('<html lang="zh">'), 'lang 없이 render: staging.json의 lang(zh)을 따름');
+  const korean = render('--lang', 'ko');
+  ok(korean.status === 0 && /<html lang="ko">/.test(korean.stdout) && korean.stdout.includes('JSON 내보내기'), '--lang ko HTML 보고서');
+  const blocking = (...args) => spawnSync(process.execPath, [cli, 'blocking', fixture, ...args], { encoding: 'utf8' });
+  const kb = blocking('--lang', 'ko');
+  ok(kb.status === 0 && kb.stdout.startsWith('1화 1씬\t沈知微, 岸端土坡 위에 서서 북쪽을 향해 있다.'), 'CLI blocking --lang ko');
+  ok(blocking().stdout.startsWith('第 1 集第 1 场\t沈知微站在岸端土坡上') && blocking('--lang', 'en').stdout.startsWith('E1 scene 1\t沈知微 stands'), 'CLI blocking zh / en 그대로');
 }
 
-console.log(`✓ ${passed} 项自测全部通过`);
+console.log(`✓ 자체 테스트 ${passed}개 모두 통과`);
