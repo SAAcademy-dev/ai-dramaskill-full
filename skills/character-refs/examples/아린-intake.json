@@ -1,0 +1,67 @@
+{
+  "name": "아린",
+  "lang": "ko",
+  "source": "예시 · 자갈치 시장",
+  "identity": {
+    "age": 17,
+    "gender": "female",
+    "en": "A petite seventeen-year-old Korean girl, the daughter of a fish-stall family at Jagalchi fish market in 1970s Busan",
+    "text": "열일곱 살, 1970년대 부산 자갈치 시장 생선 가게 집 딸",
+    "source": "stated"
+  },
+  "face": {
+    "en": "A sea-wind-tanned face, narrow monolid eyes, straight dark eyebrows, a small nose, and one slightly crooked canine tooth that shows when she smiles",
+    "text": "바닷바람에 그을린 얼굴, 쌍꺼풀 없는 가는 눈, 웃으면 보이는 덧니",
+    "source": "stated"
+  },
+  "hair": {
+    "en": "A chin-length straight black bob, with a small tuft above her right ear tied with a yellow rubber band",
+    "text": "턱선 길이 단발, 오른쪽 옆머리만 노란 고무줄로 조그맣게 묶음",
+    "source": "stated"
+  },
+  "build": {
+    "en": "Petite and wiry, with the quick, upright posture of someone who works on her feet all day",
+    "text": "작고 다부진 체격, 하루 종일 서서 일하는 사람의 꼿꼿한 자세",
+    "source": "inferred"
+  },
+  "outfit": {
+    "id": "default",
+    "label": "평상복 · 가게 일",
+    "top": {
+      "en": "a plain white cotton blouse with a rounded collar under a worn navy wool cardigan, the cardigan sleeves pushed up to the elbows",
+      "text": "흰 면 블라우스 위에 낡은 남색 카디건, 소매는 팔꿈치까지 걷음",
+      "source": "stated"
+    },
+    "bottom": {
+      "en": "a plain black knee-length A-line skirt, short white cotton socks and white canvas sneakers",
+      "text": "검정 무릎 길이 치마, 짧은 흰 양말, 흰 운동화",
+      "source": "stated"
+    },
+    "details": [
+      {
+        "slot": "hair",
+        "en": "the small tuft of black hair above her right ear, tied with a yellow rubber band",
+        "text": "오른쪽 옆머리를 묶은 노란 고무줄",
+        "source": "stated"
+      },
+      {
+        "slot": "neck",
+        "en": "the rounded white blouse collar lying over the neckline of the worn navy cardigan, with the cardigan's single top button",
+        "text": "카디건 위로 나온 흰 둥근 깃과 카디건 맨 위 단추 하나",
+        "source": "inferred"
+      },
+      {
+        "slot": "sleeve",
+        "en": "one navy wool cardigan sleeve pushed up to the elbow, its ribbed cuff frayed at the edge",
+        "text": "팔꿈치까지 걷어 올린 카디건 소매, 해진 소맷부리",
+        "source": "stated"
+      },
+      {
+        "slot": "feet",
+        "en": "slightly scuffed white canvas sneakers and short white cotton socks",
+        "text": "조금 닳은 흰 운동화와 짧은 흰 양말",
+        "source": "inferred"
+      }
+    ]
+  }
+}
