@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSyn
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { joinClips, probe } from './join-clips.mjs';
+import { advanceReference, compareToReference, findReferenceVideo } from './reference.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const stages = [
@@ -14,6 +15,22 @@ const stages = [
   ['staging.json', '장면마다 인물 위치와 동선을 정리하세요.'],
   ['storyboard.json', '첫 장면부터 컷별 구도, 행동, 대사와 길이를 정하세요.'],
 ];
+
+/** 제작요청.md의 「경로: …」 줄 → 'flow' | 'higgsfield' | 'other' | null */
+export function routeOf(text) {
+  const m = String(text ?? '').match(/^[\s>*-]*\**경로\**[^\S\r\n]*[:：][^\S\r\n]*(.*)$/m);
+  if (!m) return null;
+  const v = m[1].toLowerCase();
+  if (/^직접 생성/.test(v.trim())) return 'other';
+  if (/flow|플로우/.test(v) && !/higgs|힉스/.test(v)) return 'flow';
+  if (/higgs|힉스/.test(v) && !/flow|플로우/.test(v)) return 'higgsfield';
+  return null;
+}
+
+export const ROUTE_HANDOFF = {
+  flow: ['production/대본과-콘티.txt', 'production/flow/flow.md'],
+  higgsfield: ['production/higgsfield/README.md', 'production/higgsfield/script.txt', 'production/higgsfield/cast-world.md', 'production/higgsfield/checklist.md'],
+};
 
 function advance(project, done) {
   const path = name => join(project, name);
@@ -27,6 +44,31 @@ function advance(project, done) {
       throw new Error(error.stderr?.trim() || error.message);
     }
   };
+  // 작업 전에 경로부터: 수업 교안의 두 경로(Google Flow / Higgsfield) 중 무엇으로 만들지 사용자에게 한 번 묻는다.
+  const request = existsSync(path('제작요청.md')) ? read('제작요청.md') : '';
+  const route = routeOf(request);
+  if (!route) return {
+    stage: '경로 선택',
+    next: '작업을 시작하기 전에 사용자에게 한 번 물으세요: 「Google Flow로 만들까요, Higgsfield로 만들까요?」 '
+      + '답을 제작요청.md에 「경로: Google Flow」 또는 「경로: Higgsfield」로 적고 다시 실행하세요. '
+      + 'Seedance 등 다른 도구로 직접 생성하면 「경로: 직접 생성(도구 이름)」으로 적습니다.',
+    file: '제작요청.md',
+  };
+  if (ROUTE_HANDOFF[route] && existsSync(path('final.mp4'))) {
+    probe(path('final.mp4'));
+    done.push('final.mp4');
+    return { stage: '완성', route, next: 'final.mp4를 열어 장면 순서와 대사를 확인하세요.', file: 'final.mp4' };
+  }
+  // 레퍼런스 영상으로 만들기: 레퍼런스가 있으면 source.txt를 레퍼런스에서 만든다.
+  const fromReference = existsSync(path('reference.json')) || findReferenceVideo(project);
+  if (fromReference) {
+    const step = advanceReference(project);
+    if (step.stage !== '레퍼런스 완료') {
+      const { ref, ...rest } = step;
+      return rest;
+    }
+    done.push('reference.json');
+  }
   for (const [file, instruction] of stages) {
     if (!existsSync(path(file))) return { stage: '자료 준비', next: instruction, file };
     if (!read(file).trim()) throw new Error(`${file} 파일이 비어 있습니다.`);
@@ -39,6 +81,10 @@ function advance(project, done) {
   const board = 'skills/novel-storyboard/scripts/novel-storyboard.mjs';
   const context = ['storyboard.json', '--script', 'script.json', '--cast', 'cast.json', '--art', 'art.json', '--outline', 'outline.json'];
   run(board, ['validate', ...context, '--no-log']);
+  if (fromReference) {
+    const missing = compareToReference(JSON.parse(read('storyboard.json')), JSON.parse(read('reference.json')));
+    if (missing.length) throw new Error(`콘티가 레퍼런스 컷 순서를 따르지 않습니다. 콘티 컷의 referenceCut에 원본 컷 번호를 순서대로 지정하세요: ${missing.join(', ')}`);
+  }
   run('scripts/generate-images.mjs', ['.', '--reuse-only']);
   const images = JSON.parse(run('scripts/generate-images.mjs', ['.', '--plan']));
   const report = 'production-report.html';
@@ -49,14 +95,34 @@ function advance(project, done) {
   }
   done.push(report);
   run(board, ['export', ...context, '--protocol', 'seedance', '--out', 'production', '--images', 'images']);
+  // 사용자가 Google Flow나 Higgsfield에서 직접 만들 때 붙여넣을 넘김 자료
+  const handoffLog = run(board, ['export', ...context, '--protocol', 'handoff', '--out', 'production', '--images', 'images']);
+  // 대사가 있는 컷의 action에 말하는 행위가 적혀 있으면 넘김 자료가 대사를 되풀이하거나 동작을 잃는다. 고칠 때까지 멈춘다.
+  const speech = handoffLog.split('\n').find(line => line.includes('action이 말하는 행위를 적고 있습니다'));
+  if (speech) throw new Error(`storyboard.json을 고치세요. ${speech.replace(/^⚠️\s*/, '')}`);
   const manifest = JSON.parse(read('production/seedance-manifest.json'));
   if (!manifest.length) throw new Error('콘티에 영상으로 만들 구간이 없습니다.');
+  done.push('production/대본과-콘티.txt', 'production/flow/flow.md', 'production/higgsfield/README.md', 'production/higgsfield/script.txt', 'production/higgsfield/cast-world.md', 'production/higgsfield/checklist.md');
   done.push(...manifest.map(scene => scene.prompt), ...images.filter(i => i.ready).map(i => i.file));
   const missing = images.filter(i => !i.ready);
-  if (missing.length) return {
-    stage: '참조 이미지', next: '선택한 이미지 도구로 남은 기준 이미지를 생성하세요. 모델 선택이 필요하면 사용자에게 한 번 물으세요.',
-    images: missing,
+  const actors = missing.filter(i => i.kind === '인물');
+  const required = route === 'flow' ? actors : route === 'other' ? missing : [];
+  if (required.length) return {
+    stage: '참조 이미지', route, handoff: ROUTE_HANDOFF[route] ?? [], actors, images: required,
+    next: route === 'flow' ? 'Google Flow에 사용할 배우 사진을 준비하세요.'
+      : '선택한 이미지 도구로 남은 기준 이미지를 생성하세요.',
   };
+  // 교안 경로는 사용자가 서비스 화면에서 생성하고 완성본을 내려받는다(Flow: Scenebuilder 다운로드, Higgsfield: Export ZIP).
+  if (route === 'flow' || route === 'higgsfield') {
+    return {
+      stage: '넘김 자료',
+      route,
+      handoff: ROUTE_HANDOFF[route],
+      next: route === 'flow'
+        ? 'production/flow/flow.md를 전달하세요. 사용자가 Flow에서 카드 순서대로 만들고 Scenebuilder에서 장면 전체를 내려받으면 작품 폴더에 final.mp4로 저장하게 하세요.'
+        : 'production/higgsfield/README.md 순서대로 script.txt를 올리게 하세요. Export → Download ZIP으로 받은 회차 영상을 작품 폴더에 final.mp4로 저장하게 하세요.',
+    };
+  }
 
   mkdirSync(path('clips'), { recursive: true });
   const clips = [];

@@ -6,6 +6,11 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 
+const ROUTE_FILES = {
+  flow: ['production/대본과-콘티.txt', 'production/flow/flow.md'],
+  higgsfield: ['production/higgsfield/README.md', 'production/higgsfield/script.txt', 'production/higgsfield/cast-world.md', 'production/higgsfield/checklist.md'],
+};
+
 test('대본 접수부터 요청 재개와 합본 전달까지', t => {
   const root = fileURLToPath(new URL('../', import.meta.url));
   const project = mkdtempSync(join(tmpdir(), 'drama-workflow-'));
@@ -18,8 +23,16 @@ test('대본 접수부터 요청 재개와 합본 전달까지', t => {
     assert.deepEqual(status, JSON.parse(readFileSync(path('progress.json'), 'utf8')));
     return status;
   };
+  const first0 = advance();
+  assert.equal(first0.stage, '경로 선택', '작업 전에 Flow·Higgsfield 중 어느 경로인지 먼저 묻는다');
+  assert.ok(first0.next.includes('Google Flow로 만들까요, Higgsfield로 만들까요?'));
+  for (const request of ['경로: 미정', '경로: Google Flow / Higgsfield', '경로:\n영상: Higgsfield']) {
+    writeFileSync(path('제작요청.md'), request);
+    assert.equal(advance().stage, '경로 선택');
+  }
+  writeFileSync(path('제작요청.md'), '# 제작 요청\n\n- 경로: 직접 생성(Seedance)\n');
   assert.equal(advance().file, 'source.txt');
-  writeFileSync(path('source.txt'), '나루터');
+  writeFileSync(path('source.txt'), '나루터 두 자리');
   assert.equal(advance().file, 'outline.json');
   for (const name of ['outline', 'cast', 'art', 'script']) {
     copyFileSync(join(root, 'skills/novel-storyboard/references/test-fixtures/upstream', `나루터-${name}.json`), path(name + '.json'));
@@ -30,9 +43,34 @@ test('대본 접수부터 요청 재개와 합본 전달까지', t => {
   const pending = advance();
   assert.equal(pending.stage, '참조 이미지');
   assert.ok(pending.done.some(file => file.endsWith('seedance.md')));
+  assert.equal(pending.route, 'other');
+  assert.ok(pending.next.startsWith('선택한 이미지 도구로 남은 기준 이미지'), '직접 생성 경로는 기준 이미지를 모두 만든다');
+  for (const file of [...ROUTE_FILES.flow, ...ROUTE_FILES.higgsfield]) assert.ok(existsSync(path(file)), `${file} 넘김 자료`);
+  writeFileSync(path('제작요청.md'), '경로: Google Flow\n');
+  const flowImages = advance();
+  assert.equal(flowImages.stage, '참조 이미지');
+  assert.deepEqual(flowImages.images, flowImages.actors);
+  assert.deepEqual(flowImages.handoff, ROUTE_FILES.flow);
+  writeFileSync(path('제작요청.md'), '경로: Higgsfield\n');
+  assert.equal(advance().stage, '넘김 자료');
+  writeFileSync(path('제작요청.md'), '# 제작 요청\n\n- 경로: 직접 생성(Seedance)\n');
+  assert.ok(pending.actors.every(image => image.kind === '인물') && pending.actors.length <= pending.images.length, '배우 사진만 따로');
+  for (const file of ['production/대본과-콘티.txt', 'production/higgsfield/README.md', 'production/flow/flow.md', 'production/higgsfield/script.txt', 'production/higgsfield/cast-world.md', 'production/higgsfield/checklist.md']) {
+    assert.ok(pending.done.includes(file) && existsSync(path(file)), `${file} 넘김 자료`);
+  }
   mkdirSync(path('images'));
   const ffmpeg = args => execFileSync('ffmpeg', ['-v', 'error', ...args]);
   ffmpeg(['-f', 'lavfi', '-i', 'color=s=32x32', '-frames:v', '1', path('sample.png')]);
+  for (const image of pending.actors) copyFileSync(path('sample.png'), image.file);
+  writeFileSync(path('제작요청.md'), '경로: Google Flow');
+  assert.equal(advance().stage, '넘김 자료');
+  ffmpeg(['-f', 'lavfi', '-i', 'color=s=32x32:d=0.25', path('final.mp4')]);
+  for (const route of ['Google Flow', 'Higgsfield']) {
+    writeFileSync(path('제작요청.md'), '경로: ' + route);
+    assert.equal(advance().stage, '완성');
+  }
+  rmSync(path('final.mp4'));
+  writeFileSync(path('제작요청.md'), '경로: 직접 생성(Seedance)');
   for (const image of pending.images) copyFileSync(path('sample.png'), image.file);
   const first = advance();
   assert.equal(first.stage, '영상 생성');
@@ -49,4 +87,14 @@ test('대본 접수부터 요청 재개와 합본 전달까지', t => {
   for (const scene of manifest.slice(1)) copyFileSync(path(first.clip), path(`clips/${scene.segment}.mp4`));
   assert.equal(advance().file, 'final.mp4');
   assert.equal(advance().stage, '완성');
+
+  // 경로가 Google Flow면 모든 사진이 있어도 Seedance 클립 생성 대신 넘김 자료 단계에서 멈춘다
+  writeFileSync(path('제작요청.md'), '# 제작 요청\n\n- **경로**: Google Flow\n');
+  rmSync(path('final.mp4'));
+  const flow = advance();
+  assert.equal(flow.stage, '넘김 자료');
+  assert.equal(flow.route, 'flow');
+  assert.deepEqual(flow.handoff, ['production/대본과-콘티.txt', 'production/flow/flow.md']);
+  writeFileSync(path('제작요청.md'), '경로: 힉스필드\n');
+  assert.equal(advance().route, 'higgsfield', '한글 표기도 알아본다');
 });
