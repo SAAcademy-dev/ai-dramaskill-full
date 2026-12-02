@@ -52,6 +52,7 @@ test('대본 접수부터 요청 재개와 합본 전달까지', t => {
   for (const file of [...ROUTE_FILES.flow, ...ROUTE_FILES.higgsfield]) assert.ok(existsSync(path(file)), `${file} 넘김 자료`);
   writeFileSync(path('제작요청.md'), '경로: Google Flow\n');
   const flowImages = advance();
+  assert.match(flowImages.next, /https:\/\/flow\.google\.com.*Image/);
   assert.equal(flowImages.stage, '참조 이미지');
   assert.deepEqual(flowImages.images, flowImages.actors);
   assert.deepEqual(flowImages.handoff, ROUTE_FILES.flow);
@@ -98,7 +99,14 @@ test('대본 접수부터 요청 재개와 합본 전달까지', t => {
   const flow = advance();
   assert.equal(flow.stage, '넘김 자료');
   assert.equal(flow.route, 'flow');
+  assert.match(flow.next, /https:\/\/flow\.google\.com.*Video.*01번/);
+  assert.ok(readFileSync(path('production/flow/flow.md'), 'utf8').includes(flow.next));
   assert.deepEqual(flow.handoff, ['production/대본과-콘티.txt', 'production/flow/flow.md']);
   writeFileSync(path('제작요청.md'), '경로: 힉스필드\n');
-  assert.equal(advance().route, 'higgsfield', '한글 표기도 알아본다');
+  const hf = advance();
+  assert.equal(hf.route, 'higgsfield', '한글 표기도 알아본다');
+  assert.match(hf.next, /https:\/\/higgsfield\.ai\/short-drama.*Upload your script.*script\.txt/);
+  assert.ok(readFileSync(path('production/higgsfield/README.md'), 'utf8').includes(hf.next));
+  rmSync(path('outline.json'));
+  assert.equal(advance().destination, hf.next, '경로 선택 직후에도 입력 위치를 미리 안내한다');
 });

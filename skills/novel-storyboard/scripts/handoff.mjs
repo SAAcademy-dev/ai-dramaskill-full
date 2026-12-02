@@ -13,6 +13,12 @@
 import { CAMERA_MOVES_KO, SHOT_SIZES, expandScript, slug } from './novel-storyboard.mjs';
 
 /** Flow 영상 길이 선택지(초). */
+export const INPUT_GUIDE = {
+  flow: '[Google Flow 열기](https://flow.google.com/) → 프로젝트 → Video. 소재(Ingredients)에 카드에 적힌 배우 사진을 첨부하고, 영상 프롬프트 입력란에 flow.md의 01번 카드 문장을 붙여 넣으세요.',
+  flowPhoto: '[Google Flow 열기](https://flow.google.com/) → 프로젝트 → Image. 이미지 프롬프트 입력란에 flow.md의 해당 배우 영어 프롬프트를 붙여 넣으세요.',
+  higgsfield: '[Higgsfield Short Drama 열기](https://higgsfield.ai/short-drama) → Upload your script에 script.txt 파일을 올리세요.',
+};
+
 export const FLOW_LENGTHS = [4, 6, 8];
 
 const pad2 = (n) => String(n).padStart(2, '0');
@@ -234,6 +240,7 @@ export function flowHandoff(board, script, { names, ctx = {}, sheetExists = () =
   const md = [];
   md.push(`# ${title} · 경로 A / Google Flow`, '', '컷별로 만든 뒤 한 장면으로 잇기. 준비물은 [대본과 콘티](../대본과-콘티.txt)와 배우별 기준 사진입니다.', '');
   md.push('## 1 배우 사진 준비', '');
+  md.push(INPUT_GUIDE.flowPhoto, '', INPUT_GUIDE.flow, '');
   md.push('새 프로젝트를 열고 배우 사진을 한 명씩 추가하세요. 사진이 없으면 이미지 모드에서 배우마다 **영어 프롬프트 블록을 그대로** 붙여 넣어 기준 사진을 만든 뒤, 그 배우가 나올 때마다 같은 사진을 사용하세요.', '');
   md.push('한국어 설명은 확인용입니다. 한국어 설명만 넣으면 국적·나이·체형이 빠져 서양인 얼굴이나 다른 옷차림이 나오기 쉽습니다.', '');
   for (const a of actors) {
@@ -312,7 +319,7 @@ export function higgsfieldHandoff(board, script, { names, ctx = {}, sheetExists 
   }
   ck.push('', '**Export | 회차 영상 저장** — 모든 클립이 Ready인지 확인하고 Export → Download ZIP을 선택하세요. 압축을 풀어 회차 합본을 재생하고 얼굴과 의상, 대사, 장면 순서를 확인하세요.');
 
-  const guide = [`# ${title} · 경로 B / Higgsfield`, '', '대본을 올리고 한 회차로 완성하기. PC에서 Short Drama Studio를 엽니다.', ''];
+  const guide = [`# ${title} · 경로 B / Higgsfield`, '', INPUT_GUIDE.higgsfield, ''];
   guide.push('1. **Script | 대본 올리기** — [script.txt](script.txt)를 올리고 세로 화면과 실사 스타일을 선택하세요. Analyze script를 누르고 분석된 회차에 원래 대사와 장면 순서가 들어 있는지 확인하세요.');
   guide.push('2. **Cast & World | 배우와 장소 정하기** — [cast-world.md](cast-world.md)');
   guide.push('3. **Episodes | 장면 계획 확인 후 생성** — [checklist.md](checklist.md)');
