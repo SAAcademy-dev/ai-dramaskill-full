@@ -25,6 +25,7 @@ node scripts/generate-images.mjs "output/my-drama" --model codex
 - `--plan`은 모델을 호출하지 않습니다. 누락된 이미지의 프롬프트, 화면 비율, 저장 경로를 보여 줍니다. 현재 채팅의 이미지 도구나 연결된 Higgsfield 도구를 직접 쓰는 경우 이 목록에 맞춰 PNG를 저장합니다.
 - `--model`에는 로그인한 Codex CLI의 `codex`, 키가 설정된 `openai`, ComfyUI에 연결한 `qwen`, 또는 `custom:<이름>`을 지정할 수 있습니다. `--model`을 생략하면 기존 `character-refs` 기본 모델 설정을 사용합니다. [모델별 설정](skills/character-refs/references/models.md)
 - 인물은 한 사람의 기준 이미지, 장소와 소품은 설정화를 생성합니다. 결과는 `images/<이름>-sheet.png`에 저장합니다. 중간에 오류가 나서 다시 실행해도 완료한 PNG는 재사용합니다. 바꿀 이미지가 있으면 해당 PNG를 다른 이름으로 옮긴 뒤 다시 실행하세요.
+- 다른 작품의 캐릭터 폴더가 있으면 먼저 배역에 연결하세요. 일괄 생성 명령이 그 캐릭터의 기준 이미지를 가져오고 나머지 이미지만 생성합니다. [캐릭터 재사용 방법](WORKFLOW.md#다른-작품의-캐릭터-재사용)
 
 ## 장면 영상 만들기
 
