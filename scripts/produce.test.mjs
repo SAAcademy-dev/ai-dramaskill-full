@@ -37,6 +37,9 @@ test('대본 접수부터 요청 재개와 합본 전달까지', t => {
   for (const name of ['outline', 'cast', 'art', 'script']) {
     copyFileSync(join(root, 'skills/novel-storyboard/references/test-fixtures/upstream', `나루터-${name}.json`), path(name + '.json'));
   }
+  const afterScript = advance();
+  assert.equal(afterScript.actor, 'agent');
+  assert.equal(afterScript.file, 'staging.json');
   for (const name of ['staging', 'storyboard']) {
     copyFileSync(join(root, `skills/novel-${name}/examples/나루터-${name}.json`), path(name + '.json'));
   }

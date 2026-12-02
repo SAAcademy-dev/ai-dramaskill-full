@@ -140,8 +140,8 @@ const QUOTE_RE = /「|」|『|』|“|”/;
 const DIAG = {
   ko: {
     ep: (n) => `${n}화`,
-    under: (l, d, est, tgt) => `${l}: ${d}초 부족 (추정 ${est}s / 목표 ${tgt}s)`,
-    over: (l, d, est, tgt) => `${l}: ${d}초 초과 (추정 ${est}s / 목표 ${tgt}s)`,
+    under: (l, d, est, tgt) => `${l}: ${d}초 부족 (추정 ${est}s${tgt ? ` / 목표 ${tgt}s` : ''})`,
+    over: (l, d, est, tgt) => `${l}: ${d}초 초과 (추정 ${est}s${tgt ? ` / 목표 ${tgt}s` : ''})`,
     noHookBeat: (l) => `${l}: hookBeat 없음 ([씬, 비트] — 훅의 구체적 이미지가 나오는 위치 지정)`,
     badHookBeat: (l, a, b) => `${l}의 hookBeat [${a}, ${b}]가 존재하지 않는 비트를 가리킴`,
     lateHook: (l, pos, w) => `${l}의 훅이 회차 전체 ${pos}번째 비트에 있어 앞 ${w}비트를 벗어남 — 콜드 오픈에서 훅의 구체적 이미지부터 보여 줄 것`,
@@ -171,7 +171,7 @@ const DIAG = {
     noEpisodes: 'episodes가 비어 있음',
     badEp: (l) => `${l}의 ep는 양의 정수여야 함`,
     dupEp: (n) => `회차 번호 ${n} 중복`,
-    noTarget: (l) => `${l}: targetSeconds 없음 (목표 초 — 개요의 회당 분량에서 계산)`,
+    noTarget: (l) => `${l}: targetSeconds는 양수여야 함`,
     noBeatsClaimed: (l) => `${l}: beatsClaimed 없음 (지정한 사이다 포인트, 빈 배열 가능)`,
     noScenes: (l) => `${l}: 씬이 없음`,
     sceneLabel: (l, i) => `${l} ${i}씬`,
@@ -188,7 +188,7 @@ const DIAG = {
     failedN: (n) => `✗ ${n}개 미통과`,
     allPass: '✓ 모두 통과',
     nProblems: (n) => `✗ 위반 ${n}건:`,
-    okSummary: (e, s, l, est, tgt) => `✓ ${e}화 / ${s}씬 / 대사 ${l}줄 모두 검증 통과 (추정 ${est}s / 목표 ${tgt}s)`,
+    okSummary: (e, s, l, est, tgt) => `✓ ${e}화 / ${s}씬 / 대사 ${l}줄 모두 검증 통과 (추정 ${est}s${tgt ? ` / 목표 ${tgt}s` : ''})`,
     seedNote: (syn, sc, ch) => `개요 시놉시스: ${syn}  후보 장면: ${sc}  인물: ${ch}`,
     seedSep: ', ',
   },
@@ -335,7 +335,7 @@ export function validateScript(doc, ctx = {}) {
     if (!Number.isInteger(ep?.ep) || ep.ep < 1) p(D.badEp(label));
     if (seen.has(ep?.ep)) p(D.dupEp(ep.ep));
     seen.add(ep?.ep);
-    if (!(ep?.targetSeconds > 0)) p(D.noTarget(label));
+    if (ep?.targetSeconds !== undefined && !(Number.isFinite(ep.targetSeconds) && ep.targetSeconds > 0)) p(D.noTarget(label));
     if (!Array.isArray(ep?.beatsClaimed)) p(D.noBeatsClaimed(label));
     if (!Array.isArray(ep?.scenes) || ep.scenes.length === 0) {
       p(D.noScenes(label));
@@ -379,13 +379,13 @@ export function validateScript(doc, ctx = {}) {
 
 export function seedFromOutline(outline, epRange = null, lang = null) {
   const D = DIAG[lang ?? outline?.lang] ?? DIAG.ko;
-  const perEp = (outline?.params?.minutesPerEpisode ?? 3) * 60;
+  const minutes = outline?.params?.minutesPerEpisode;
   const inRange = (n) => !epRange || (n >= epRange[0] && n <= epRange[1]);
   const episodes = (outline?.episodes ?? [])
     .filter((e) => inRange(e.ep))
     .map((e) => ({
       ep: e.ep,
-      targetSeconds: perEp,
+      ...(minutes === undefined ? {} : { targetSeconds: minutes * 60 }),
       hook: e.hook ?? '',
       cliff: e.suspense ?? '',
       beatsClaimed: [...new Set((outline.beats ?? []).filter((b) => b.episode === e.ep).map((b) => b.type))],
@@ -484,7 +484,7 @@ const I18N = {
     voiceBtn: '보이스 프롬프트',
     cliffLabel: '엔딩 클리프행어',
     beatsLabel: '지정한 사이다 포인트',
-    estLabel: (est, target) => `예상 ${est}초 / 목표 ${target}초`,
+    estLabel: (est, target) => `예상 ${est}초${target ? ` / 목표 ${target}초` : ''}`,
     sceneHead: (i) => `${i}씬`,
     voLabel: '보이스오버',
     lightingLabel: '조명',
@@ -540,7 +540,7 @@ const I18N = {
     voiceBtn: 'Voice prompt',
     cliffLabel: 'Cliffhanger',
     beatsLabel: 'Beats claimed',
-    estLabel: (est, target) => `est. ${est}s / target ${target}s`,
+    estLabel: (est, target) => `est. ${est}s${target ? ` / target ${target}s` : ''}`,
     sceneHead: (i) => `Scene ${i}`,
     voLabel: 'V.O.',
     lightingLabel: 'Lighting',
@@ -674,15 +674,15 @@ export function renderHtml(doc, ctx = {}) {
       const hi = e.target * (1 + stats.params.tolerance);
       const inBand = e.est >= lo && e.est <= hi;
       const pct = (v) => `${r1((v / scaleMax) * 100)}%`;
-      const status = inBand ? '' : ` <b class="over">${esc(e.est > hi ? t.overBy(r1(e.est - hi)) : t.underBy(r1(lo - e.est)))}</b>`;
+      const status = !e.target || inBand ? '' : ` <b class="over">${esc(e.est > hi ? t.overBy(r1(e.est - hi)) : t.underBy(r1(lo - e.est)))}</b>`;
       return `<div class="trow">
   <span class="tep">E${String(e.ep).padStart(2, '0')}</span>
   <div class="track">
-    <span class="band" style="left:${pct(lo)};width:${pct(hi - lo)}"></span>
+    ${e.target ? `<span class="band" style="left:${pct(lo)};width:${pct(hi - lo)}"></span>` : ''}
     <span class="fill dlg" style="width:${pct(e.dialogueSeconds)}"></span>
     <span class="fill act" style="left:${pct(e.dialogueSeconds)};width:${pct(e.actionSeconds)}"></span>
   </div>
-  <span class="tval${inBand ? ' okc' : ''}">${e.est}s / ${e.target}s${status}</span>
+  <span class="tval${inBand ? ' okc' : ''}">${e.est}s${e.target ? ` / ${e.target}s` : ''}${status}</span>
 </div>`;
     })
     .join('\n');
@@ -941,7 +941,7 @@ td:first-child{font-family:var(--mono);font-size:12px;color:var(--ink-2);white-s
 
 <div class="kpis">
   <div class="kpi accent"><div class="l">${esc(t.kpi.eps)}</div><div class="v">${stats.totals.episodes}</div><div class="d">${esc(t.kpi.epsSub(stats.totals.scenes))}</div></div>
-  <div class="kpi"><div class="l">${esc(t.kpi.time)}</div><div class="v">${esc(fmtMin(stats.totals.estSeconds))}</div><div class="d">${esc(t.kpi.timeSub(fmtMin(stats.totals.targetSeconds)))}</div></div>
+  <div class="kpi"><div class="l">${esc(t.kpi.time)}</div><div class="v">${esc(fmtMin(stats.totals.estSeconds))}</div><div class="d">${stats.totals.targetSeconds ? esc(t.kpi.timeSub(fmtMin(stats.totals.targetSeconds))) : ''}</div></div>
   <div class="kpi"><div class="l">${esc(t.kpi.lines)}</div><div class="v">${stats.totals.lines} <small>${esc(t.unitLines)}</small></div><div class="d">${esc(t.kpi.linesSub(stats.totals.dialogueSeconds))}</div></div>
   <div class="kpi"><div class="l">${esc(t.kpi.dlgRatio)}</div><div class="v">${dlgRatio}<small>%</small></div><div class="d">${esc(t.kpi.dlgRatioSub)}</div></div>
   <div class="kpi"><div class="l">${esc(t.kpi.avgScene)}</div><div class="v">${avgScene} <small>${esc(t.unitSec)}</small></div><div class="d">${esc(t.kpi.avgSceneSub)}</div></div>
