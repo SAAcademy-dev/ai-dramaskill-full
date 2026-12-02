@@ -196,7 +196,7 @@ ok(!('names' in lookSnapshot(findLook('anime'))), "명령줄 별칭이 없는 �
   eq(lookName(legacy, 'en'), "실사 사진 (Plan 4)", "기존 자산의 문자열 이름이 그대로 표시됩니다.");
 }
 eq(lookName(REAL, 'en'), 'Realistic photo', "기본 이름은 언어를 기반으로 합니다.");
-eq(lookName({ label: { zh: "잉크" } }, 'fr'), "잉크", "이 언어가 없다면 다른 언어를 사용하게 될 것입니다.");
+eq(lookName({ label: { ko: "먹화" } }, 'fr'), "먹화", "이 언어가 없다면 다른 언어를 사용하게 될 것입니다.");
 ok(lookProblems({ style: 's', clean: 'grey studio', neg: 'n' }).some((x) => x.includes('white')), "사용자 정의 페인팅 스타일은 흰색 배경이 없기 때문에 차단되었습니다.");
 {
   const a = assetFromIntake(INTAKE, lookSnapshot(findLook('anime')));

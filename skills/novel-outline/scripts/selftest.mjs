@@ -77,7 +77,7 @@ eq(capped.truncated, true, "한도를 초과하면 잘린 것으로 명확하게
 
 /* ---------------- slug ---------------- */
 
-eq(slug('나루터'), '나루터', "중국어 책 제목 유지");
+eq(slug('나루터'), '나루터', "한국어 작품 제목이 유지됨");
 eq(slug('a/b:c'), 'a-b-c', "위험한 캐릭터 교체");
 
 /* ---------------- 고정 장치 자체 ----------------*/
@@ -683,14 +683,14 @@ ok(html.includes('주연진 1–5명'), "ko 수채화 카드 태그");
 ok(html.includes('서스펜스 훅'), "ko 보고서의 사이다 포인트 유형은 데이터이므로 그대로 유지하세요.");
 
 
-ok(renderHtml(FIXTURE).includes('<html lang="ko">'), "샘플outline.lang=zh → 기본 중국어 인터페이스");
+ok(renderHtml(FIXTURE).includes('<html lang="ko">'), "샘플outline.lang=ko → 기본 중국어 인터페이스");
 {
   eq(fmtEps([1, 3, 5, 7, 9], undefined), '5화', "fmtEps 기본값 ko");
 }
 
 {
   const embedded = renderHtml(FIXTURE).match(/<script type="application\/json" id="outline-data">([\s\S]*?)<\/script>/)[1];
-  eq(JSON.stringify(JSON.parse(embedded.replace(/\\u003c/g, '<'))), JSON.stringify(FIXTURE), "zh 보고서 내보낸 데이터는 샘플과 바이트 단위로 일치합니다.");
+  eq(JSON.stringify(JSON.parse(embedded.replace(/\\u003c/g, '<'))), JSON.stringify(FIXTURE), "한국어 보고서 내보낸 데이터는 샘플과 바이트 단위로 일치합니다.");
 }
 
 const enHtml = renderHtml(KO, 'en');

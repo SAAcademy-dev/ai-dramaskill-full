@@ -610,7 +610,7 @@ export function gateReport(doc, opts = {}) {
 
 /**
  * 사물의 이름을 다른 언어로 변경합니다(그림을 인식하면 Alt를 입력하세요). Alt를 쓰지 않으면 원래 이름이 사용됩니다. alt는 영어 위치 문장에 사용됩니다.
- * 영어와 비영어 사이에서만 변경됩니다. 중국어와 한국어는 바꾸지 말고(alt는 대부분 영어인데 바꾸면 중국어와 한국어가 영어로 섞이게 됩니다), 원래 이름을 사용하세요.
+ * 영어 출력에는 alt를 우선 사용하고 한국어 출력에는 원래 이름을 사용한다.
  */
 export function nameInFor(doc, scene, lang) {
   const work = doc.lang ?? DEFAULT_LANG;

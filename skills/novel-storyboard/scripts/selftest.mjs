@@ -96,7 +96,7 @@ eq(h3AlignmentLine([{ seconds: 5 }]), H3_I2VA_LINE, "기본 영어: 싱글샷 �
   ok(slices[0].includes('aa') && !slices[0].includes('bb'), "[Shot k] 슬라이스가 서로의 경계를 넘지 않음");
   ok(slices[1].includes('bb') && !slices[1].includes('x'), "슬라이싱은 사운드스케이프 필드를 잠식하지 않습니다.");
   const koSlices = h3CutSlices('통합 시청각 묘사:\n[숏 1] aa\n[숏 2] bb\n\n전체 사운드스케이프: x', 2, 'ko');
-  ok(koSlices[0].includes('aa') && koSlices[1].includes('bb'), "zh 모드에서 [숏 k]를 눌러 슬라이스하세요.");
+  ok(koSlices[0].includes('aa') && koSlices[1].includes('bb'), "한국어 모드에서 [숏 k]를 눌러 슬라이스하세요.");
 }
 eq(segSeconds({ cuts: [{ seconds: 3 }, { seconds: 4.5 }] }), 7.5, "세그먼트 초 = 샷의 합계");
 
@@ -296,7 +296,7 @@ eq(gateReport(FIXTURE, CTX).length, 18, "18개의 문");
   doc.episodes[0].segments[0].h3Prompt += "주 노인은 뱃머리에 섰다.";
   ok(!gate(doc, 'prompt-no-names').ok, "중국어 모드 H3는 개인 이름도 금지합니다. 공식 표준이며 언어에 따라 변경되지 않습니다.");
 }
-eq(h3Remainder("a <d>[중국어] 안녕하세요</d> b \"열어요\" c"), 'a   b   c', "h3Remainder는 <d> 블록과 화면 텍스트를 제거합니다.");
+eq(h3Remainder("a <d>[Korean] 안녕하세요</d> b \"열어요\" c"), 'a   b   c', "h3Remainder는 <d> 블록과 화면 텍스트를 제거합니다.");
 // frame-prompt
 {
   const doc = clone(FIXTURE);
@@ -474,7 +474,7 @@ const withRecipe = () => {
   const g = gate(bare, 'shot-recipe', SHOTS);
   ok(g.ok, "카쿠에 실패했지만 전체 기사에서 레시피를 인용하지 않은 경우에도 합격으로 간주됩니다.");
   eq(g.detail, '이번 배치의 컷은 레시피를 참조하지 않음', "인용이 없더라도 명확하게 명시하고, 침묵하지 않습니다.");
-  eq(gate(bare, 'shot-recipe', { ...SHOTS, lang: 'ko' }).detail, '이번 배치의 컷은 레시피를 참조하지 않음', 'zh 메시지 원문 유지');
+  eq(gate(bare, 'shot-recipe', { ...SHOTS, lang: 'ko' }).detail, '이번 배치의 컷은 레시피를 참조하지 않음', '레시피 미사용 안내');
 }
 {
   // 예는 표준입니다. 공식은 실제로 고정 장치에 걸려 있으며, 문은 걸어 놓은 후 통과할 수 있습니다.
@@ -741,7 +741,7 @@ eq(seedFromScript({}).episodes.length, 0, "빈 스크립트는 축소되지 않�
 
 /* ---------------- 슬러그/열거 ----------------*/
 
-eq(slug('나루터'), '나루터', "중국어 그대로");
+eq(slug('나루터'), '나루터', "한국어 그대로");
 eq(slug('  '), 'storyboard', "빈 이름");
 ok(Object.values(SHOT_SIZES).every((s) => s.ko && s.phrase), "중국어 이름과 영어 문구가 포함된 풍경 열거");
 ok(Object.keys(CAMERA_MOVES_KO).length >= 18, "동작 어휘는 H3의 모든 동작 유형을 다룹니다.");
@@ -765,7 +765,7 @@ ok(renderMarkdown(FIXTURE, { script: SCRIPT }).includes('C03'), "윤곽선 없�
   ok(koMd.includes('# 나루터 · 콘티(1화)'), 'ko md 제목(기본 화면 언어)');
   ok(koMd.includes('### E01-01 · 나루터 잔교(짙은 안개가 낀 새벽)') && koMd.includes('**H3 영상 프롬프트**'), 'ko md 세그먼트 머리와 H3 절 제목');
   ok(koMd.includes('## 생성 배치표') && koMd.includes('## 더빙 정렬표'), 'ko md 작업표 제목');
-  ok(koMd.includes('카메라 무빙: 고정 숏'), '중국어 보드의 Seedance 뼈대는 감지된 zh 그대로');
+  ok(koMd.includes('카메라 무빙: 고정 숏'), 'Seedance 프롬프트의 카메라 무빙은 한국어');
 }
 
 /* ---------------- render html ---------------- */
@@ -991,12 +991,12 @@ non_diegetic_music: N/A`;
   const kg = (doc, id, ctx = KCTX) => gateReport(doc, ctx).find((g) => g.id === id);
 
   eq(speechLangOf(KS), 'ko', '대사 언어 자동 감지: 한국어 대본');
-  eq(speechLangOf(SCRIPT), 'ko', '대사 언어 자동 감지: 나루터 는 중국어');
+  eq(speechLangOf(SCRIPT), 'ko', '나루터의 대본은 한국어');
   eq(expandScript(KS).get(1).scenes[0].beats[1].seconds, 1.8, '한국어 대사는 6.5음절/초(공백 제외 12자 → 1.8초)');
-  eq(expandScript({ ...KS, lang: 'ko' }).get(1).scenes[0].beats[1].seconds, 1.8, "lang=zh 뒷면 4.5 단어/초");
+  eq(expandScript({ ...KS, lang: 'ko' }).get(1).scenes[0].beats[1].seconds, 1.8, "lang=ko 뒷면 6.5음절/초");
   eq(expandScript({ ...KS, params: { charsPerSecond: 4 } }).get(1).scenes[0].beats[1].seconds, 3, 'params.charsPerSecond 덮어쓰기 유지');
   eq(contentLangOf(KB), 'ko', '내용 언어 감지: 한국어 보드');
-  eq(contentLangOf(FIXTURE), 'ko', '내용 언어 감지: lang 없는 나루터 는 zh');
+  eq(contentLangOf(FIXTURE), 'ko', '나루터의 콘티 본문은 한국어');
   eq(contentLangOf({ episodes: [] }), 'ko', '내용이 없으면 ko');
   eq(contentLangOf({ ...FIXTURE, lang: 'ko' }), 'ko', '최상위 lang 이 감지보다 우선');
   eq(dialogueTag('잠깐만요!'), 'Korean', '한국어 대사 태그');
@@ -1102,7 +1102,7 @@ non_diegetic_music: N/A`;
     ok(renderHtml(KB, { ...KCTX, lang: 'en' }).includes('Quality gates 18 / 18'), 'ko 보드도 --lang en 렌더');
   }
   ok(validateStoryboard({}).some((x) => x.includes('source(작품명)가 없음')), '구조 검사 메시지 기본 한국어');
-  ok(GATE_MSG.ko, '메시지 표 zh / ko');
+  ok(GATE_MSG.ko, '한국어 검증 메시지 표');
 }
 
 console.log(`✓ ${passed}개 자체 테스트 모두 통과`);

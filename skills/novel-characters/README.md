@@ -154,7 +154,7 @@ node scripts/novel-characters.mjs slug "호 영감"                  # 안전한
 SKILL.md                 에이전트가 읽는 작업 흐름
 scripts/
   novel-characters.mjs   chunk / merge / assemble / validate / render / slug
-  selftest.mjs           369개 단언, 모델 호출 없음
+  selftest.mjs           364개 단언, 모델 호출 없음
 references/
   roster-pass.md         1차 패스: 인물 스캔
   profile-pass.md        2차 패스: 캐릭터 카드 생성(강제 규칙 8개)
@@ -175,6 +175,6 @@ examples/
 node scripts/selftest.mjs
 ```
 
-369개 단언으로 분할 / 별명 병합 / 합성 / 다국어(한국어 기본 + ko/en/ja) / 검증 / 렌더링을 다룹니다. 모델을 부르지 않고 크레딧도 쓰지 않으며 1초면 끝납니다. 스크립트를 고쳤으면 먼저 이것을 돌리세요.
+364개 단언으로 분할 / 별명 병합 / 합성 / 다국어(한국어 기본 + ko/en/ja) / 검증 / 렌더링을 다룹니다. 모델을 부르지 않고 크레딧도 쓰지 않으며 1초면 끝납니다. 스크립트를 고쳤으면 먼저 이것을 돌리세요.
 
 **macOS + Node 24 에서만 실측했습니다.** 코드에 플랫폼 의존 호출은 없어 Linux 와 낮은 버전 Node 에서도 이론상 문제없지만 **검증하지는 않았습니다.**

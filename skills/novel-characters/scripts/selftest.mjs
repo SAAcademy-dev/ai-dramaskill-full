@@ -332,7 +332,7 @@ ok(validateCast(bad, SOURCE, 'ko').some((p) => p.includes('한국어여야')), "
 ok(hits(bad, '한국어여야') > 0, 'ko 기본: 한국어여야 할 필드를 영어로 쓰면 걸린다');
 
 bad = clone();
-bad[0].image.sheet = "중국어 설정 지도 설명";
+bad[0].image.sheet = "인물 설정화 설명";
 ok(hits(bad, '반드시 영어') > 0, "영어로 되어 있지만 한자가 포함된 필드를 캡처합니다.");
 
 bad = clone();
@@ -362,10 +362,10 @@ ok(md.includes(`등장인물 ${CAST.length}명: ${CAST.map((c) => c.name).join('
   ok(md.includes(`## ${withAka.name} (${withAka.aliases.join(', ')})`), 'ko Markdown 별명 괄호는 반각');
 }
 ok(md.includes('- **성별**: '), 'ko Markdown 항목은 반각 콜론');
-const mdZh = renderMarkdown(CAST, '나루터', '', 'ko');
-ok(mdZh.includes('# 나루터 — 등장인물표'), "--lang zh 마크다운 제목이 여전히 중국어로 되어 있습니다.");
-ok(mdZh.includes('설정화'), "--lang zh Markdown에는 설정 다이어그램 프롬프트 단어가 포함되어 있습니다.");
-ok(mdZh.includes('- **성별**:'), "zh Markdown은 여전히 전각 콜론을 사용합니다.");
+const mdKorean = renderMarkdown(CAST, '나루터', '', 'ko');
+ok(mdKorean.includes('# 나루터 — 등장인물표'), "--lang ko 마크다운 제목이 여전히 중국어로 되어 있습니다.");
+ok(mdKorean.includes('설정화'), "--lang ko Markdown에는 설정 다이어그램 프롬프트 단어가 포함되어 있습니다.");
+ok(mdKorean.includes('- **성별**:'), "한국어 Markdown은 여전히 전각 콜론을 사용합니다.");
 ok(renderMarkdown(CAST, 'Ferry', '', 'en').includes('# Ferry — Cast'), "마크다운은 언어 매개변수를 따릅니다.");
 
 const html = renderHtml(CAST, '나루터');
@@ -486,7 +486,7 @@ ok(DOC.summary && DOC.summary.trim(), "샘플 테이프 요약");
 ok(renderHtml(CAST, '나루터', DOC.summary).includes('class="synopsis'), "HTML 상단 렌더링 요약");
 ok(!renderHtml(CAST, '나루터', '').includes('class="synopsis'), "요약이 없을 때 빈 쉘을 남겨두지 마십시오");
 ok(renderMarkdown(CAST, '나루터', DOC.summary).includes('## 줄거리 요약'), "Markdown에는 요약도 함께 제공됩니다(ko)");
-ok(renderMarkdown(CAST, '나루터', DOC.summary, 'ko').includes('## 줄거리 요약'), "zh Markdown에는 초록도 있습니다");
+ok(renderMarkdown(CAST, '나루터', DOC.summary, 'ko').includes('## 줄거리 요약'), "한국어 Markdown에는 초록도 있습니다");
 ok(renderHtml(CAST, '나루터', '<b>x</b>').includes('&lt;b&gt;'), "스니펫의 HTML이 이스케이프되었습니다.");
 // 초록의 기본값은 세 줄 + 페이드입니다. 클릭하여 펼치세요.
 const synHtml = renderHtml(CAST, '나루터', DOC.summary);
@@ -622,7 +622,7 @@ ok(en.includes('>Copy<'), "en의 복사 버튼이 번역되었습니다.");
 const fr = renderHtml(CAST, 'Bac', '', 'fr');
 ok(fr.includes('lang="fr"'), "알 수 없는 언어 코드가 여전히 html lang에 기록되어 있습니다.");
 ok(fr.includes('Synopsis') || !fr.includes('줄거리 요약'), "알 수 없는 언어 코드에 대한 영어 인터페이스 뼈대");
-eq(strings('ko').synopsis, '줄거리 요약', 'strings(zh)');
+eq(strings('ko').synopsis, '줄거리 요약', 'strings(ko)');
 eq(strings('nope').synopsis, strings('en').synopsis, "문자열 알 수 없는 코드 반환 en");
 for (const l of ['ko', 'ko', 'en', 'ja']) ok(SUPPORTED_UI_LANGS.includes(l), `내장 ${l} 인터페이스`);
 
@@ -688,7 +688,7 @@ ok(
 );
 ok(
   validateCast(enCast, SOURCE, 'ko').filter((p) => p.includes('한국어여야')).length > 0,
-  "lang=zh인 경우 영어 음성 필드 위반",
+  "lang=ko인 경우 영어 음성 필드 위반",
 );
 ok(
   validateCast(CAST, SOURCE, 'en').filter((p) => p.includes('영어여야')).length > 0,
@@ -726,7 +726,7 @@ ok(
 }
 // 기계 필드는 lang의 영향을 받지 않으며 항상 영어여야 합니다.
 const cjkMachine = clone();
-cjkMachine[0].image.prompt = "중국어 그림 프롬프트 단어";
+cjkMachine[0].image.prompt = "그림을 위한 한국어 설명";
 for (const l of ['ko', 'ko', 'en', 'fr']) {
   ok(
     validateCast(cjkMachine, SOURCE, l).filter((p) => p.includes('반드시 영어')).length > 0,
