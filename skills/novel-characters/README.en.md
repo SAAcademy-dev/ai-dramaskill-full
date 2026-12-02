@@ -76,7 +76,7 @@ A three-column workbench: search on top, synopsis plus a prominence-ordered cast
 
 The **relationship map** sits at the top of the left rail and takes over the main area. Its edges come straight from each character's `relationships` — no extra model pass:
 
-- Edge는 **이름 *및* 별칭**으로 확인되므로 "주 어르신"으로 작성된 관계는 여전히 주 떠의 노드에 있습니다.
+- Relationship edges resolve names and aliases to the same character.
 - Two one-directional accounts of the same pair collapse into one edge, keeping both wordings
 - Each chord carries a short label (6 characters, full text in the tooltip and the side list). Labels get noisy on a large cast, so they are on by default up to 14 edges and off above that, with a toggle in the header
 - Hover a character to light up every link they are part of, hover a row to isolate one link, click either to open that character
@@ -88,7 +88,7 @@ The circular layout is computed in Node and written straight into inline SVG —
 The **Export JSON** button in the top bar downloads exactly the `cast.json` shape — not some separate export format:
 
 ```json
-{ "source": "…", "lang": "ko", "summary": "…", "characters": [ … ] }
+{ "source": "Ferry Crossing", "lang": "ko", "summary": "…", "characters": [] }
 ```
 
 So an external tool can edit it and **feed it straight back into `render`**, and it still passes `validate`. Each character keeps its `sheetImage` path, so you know which sheet belongs to whom — point `render --images <dir>` at wherever the generated sheets live and it picks them up (without the flag it looks in `images/` next to cast.json).
@@ -103,7 +103,7 @@ Feeding a long text into one context window loses characters, so it runs in two 
 The text is split on paragraph boundaries into overlapping 40k-character chunks. Each chunk is scanned in parallel for character names, aliases, concrete description, and verbatim quotes. The overlap is what keeps a character introduced right at a chunk seam visible to both sides.
 
 **Merge**
-이름과 별칭은 함께 색인화되므로 여러 청크에 걸쳐 다양한 형태의 주소가 한 사람으로 수렴됩니다. 정확한 일치에 도달할 수 없는 경우(「육」 및 「육행원」은 키를 공유하지 않음) 스크립트는 검토할 모델에 대한 포함 기반 `mergeCandidates`를 나열합니다. 확인된 병합은 merges.json에서 결정론적으로 적용됩니다. 캐릭터는 언급된 청크 수에 따라 순위가 매겨집니다. 순위는 화면 시간의 프록시입니다.
+Names and aliases are indexed together across chunks. The script proposes uncertain matches in `mergeCandidates`. Review them and use `merges.json` to apply confirmed merges. Within a tier, the cast order reflects how often a character appears in the source chunks.
 
 **Pass 2 — profile**
 Only the top N characters (**30 by default**) get a full sheet, built from every observation merged for them. Each one is told the names of its siblings in the same cast, so their looks and voices don't collapse into each other. Ethnicity, era and region are inferred from the source and written explicitly into the image prompts — **they do not follow `--lang`**. Rendering the report in Japanese does not turn a Republican-era Chinese ferryman into a Japanese man.
@@ -148,7 +148,7 @@ node scripts/novel-characters.mjs slug "호 영감"                  # filesyste
 SKILL.md                 the workflow the agent reads
 scripts/
   novel-characters.mjs   chunk / merge / assemble / validate / render / slug
-  selftest.mjs           329 assertions, never calls a model
+  selftest.mjs           364 assertions, never calls a model
 references/
   roster-pass.md         pass 1: scanning for characters
   profile-pass.md        pass 2: building a character sheet (8 hard rules)
@@ -169,6 +169,6 @@ In `examples/나루터.txt` the peddler is only ever referred to by a nickname a
 node scripts/selftest.mjs
 ```
 
-329 assertions across chunking, alias merging, assembly, localization, validation, and rendering. No model calls, no quota, runs in about a second. Run it before anything else after touching the scripts.
+364 assertions across chunking, alias merging, assembly, localization, validation, and rendering. No model calls, no quota, runs in about a second. Run it before anything else after touching the scripts.
 
 **Only tested on macOS with Node 24.** There is no platform-specific code, so Linux and older Node releases should be fine, but that is **unverified**.

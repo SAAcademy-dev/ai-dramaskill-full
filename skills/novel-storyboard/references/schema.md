@@ -13,7 +13,7 @@
   "aspectRatio": "16:9",
   "promptLang": "en",
   "params": { "maxSegmentSeconds": 15, "minCutSeconds": 2, "maxCutSeconds": 5, "maxOnScreen": 3, "tolerance": 0.15 },
-  "episodes": [ { "ep": 1, "segments": [ ... ] } ]
+  "episodes": [{ "ep": 1, "segments": [] }]
 }
 ```
 
@@ -22,7 +22,7 @@
 - **화면 언어**(보고서, 검증 메시지): `--lang` > `lang` > `ko`
 - 콘티 이미지 프롬프트와 숏 본문은 한국어로 씁니다.
 
-`aspectRatio` 는 콘티와 하류 이미지 생성이 함께 지키는 정식 화면비 계약이며 `"16:9"` 또는 `"9:16"` 만 받는다. 생략 가능하고 기본은 `"16:9"`. 보고서의 메인 콘티 이미지와 서브 콘티 띠가 이것에 따라 배치되고, 하류가 생성하는 모든 콘티 이미지도 같은 화면비를 써야 한다. 예전 데이터의 `_meta.orientation` 과 `frame` 끝의 화면비 태그는 호환용일 뿐이니 새 데이터에는 쓰지 않는다.
+`aspectRatio`는 콘티와 이미지의 공통 화면비입니다. `16:9`와 `9:16`을 지원하며 생략하면 `16:9`입니다. `_meta.orientation`과 예전 `frame` 끝의 태그는 기존 자료를 읽기 위한 호환 형식입니다.
 
 H3 프롬프트 언어는 `promptLang`으로 정합니다. 영어가 기본이며 `ko`로 한국어를 선택할 수 있습니다. 대사는 `<d>[Korean] …</d>`에 원문 그대로 넣습니다.
 
@@ -89,11 +89,11 @@ H3 프롬프트 언어는 `promptLang`으로 정합니다. 영어가 기본이�
 | `Roll Clockwise` | 시계 방향 롤 |
 | `Roll Counterclockwise` | 반시계 방향 롤 |
 
-`recipe` 는 **선택 마운트**다: `--shots` 를 안 주면 게이트 전체를 건너뛴다. 주면 세 가지를 본다 — id 가 카드 라이브러리에 있는지, 카드의 모든 `must_phrases` 가 그 컷의 `frame` 에 있는지(양쪽 소문자화 후 `includes`), 카드 `cuts` 하한이 2 이상이면 같은 id 연속 컷 수가 그 하한 이상인지. 카드의 **권장 숏 사이즈와 카메라 무빙은 게이트를 두지 않고** 보고서에서 차이만 안내한다: 레시피는 어휘이지 법조문이 아니다.
+`recipe`는 컷에 지정하는 선택 항목입니다. `--shots <폴더>`를 주면 카드 ID, `frame`의 필수 문구와 연속 컷 수를 확인합니다. 권장 숏 사이즈와 카메라 무빙이 다르면 보고서에 표시합니다.
 
 ## h3Prompt 의 구조(게이트 세 개가 지켜보고, 두 곳은 글자 단위로 대조)
 
-작성법은 `references/h3-prompt.md`(공식 방법론의 내장판, 이 skill 은 자체 완결이며 외부 skill 에 의존하지 않음). 뼈대:
+자세한 구조와 언어별 표현은 [H3 프롬프트 작성법](h3-prompt.md)을 따릅니다.
 
 ```text
 How the reference pictures align with the target video — Picture 1 (from Shot 1) aligns with the 0.00-second mark of the target video; Picture 2 (from Shot 2) aligns with the 3.00-second mark of the target video; ….

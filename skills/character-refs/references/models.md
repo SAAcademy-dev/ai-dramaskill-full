@@ -1,9 +1,9 @@
 # 이미지 생성 모델
 
-네 가지이며 `config`에서 고릅니다. 앵커와 파생 이미지를 따로 정할 수 있고, 한 장을 다시 뽑을 때는 `gen --model`로 임시로 바꿀 수 있습니다.
+모델은 `config`에서 선택합니다. 기준 이미지와 파생 이미지에 다른 모델을 지정하거나 `gen --model`로 한 번의 요청만 변경할 수 있습니다.
 어댑터는 모두 `scripts/models.mjs`에 있고 인터페이스가 같습니다: `{text, negative, ratio, refs[파일 경로], seed}`를 주면 PNG 바이트를 돌려줍니다.
 
-크기 세 가지(네 모델 공통, 모두 gpt-image-2의 크기 규칙을 만족하고 영상 모델 참고 이미지 조건의 교집합 안에 들어감):
+기본 이미지 크기는 화면비에 따라 다음과 같이 정해집니다.
 
 | 비율 | 크기 | 쓰이는 곳 |
 | --- | --- | --- |
@@ -22,22 +22,21 @@
 - 앵커는 `CLIPTextEncode`로 텍스트 생성, 파생 이미지는 `TextEncodeQwenImageEditPlus`로 참고 이미지를 `image1..3`에 연결(최대 3장, 이 skill은 최대 2장 연결)
 - 참고 이미지를 먼저 `POST /upload/image`, 그다음 `POST /prompt`, `/history/<id>`를 폴링, `/view`에서 이미지를 받음
 - 서버의 모델 파일 이름이 다르면 `config.local.json`의 `models.qwen` 안 `unet` / `clip` / `vae`를 고칩니다
-- 실측: 장당 25–50초, 크기 정확, 인물 일관성 좋음. 각도와 구도는 전적으로 프롬프트 첫 문장에 달림(`prompting.md` 참고)
+- 기존 생성 실험에서는 장당 약 25–50초가 걸렸습니다. 프롬프트의 첫 문장으로 각도와 구도를 지정합니다.
 
 ## codex — codex 내장 이미지 생성(GPT)
 
 - 로컬 `codex exec`를 호출하고 참고 이미지는 `-i`로, 프롬프트는 표준 입력으로 넘깁니다. 버전이 가장 높은 codex를 자동으로 찾으며 `--codex-bin`으로 지정할 수도 있습니다
-- **API key는 필요 없지만 ChatGPT 구독 한도를 씁니다**: Plus는 약 25장이면 한도에 걸리고(`usage_limit_reached`) 몇 시간 뒤 풀립니다. 한 작품에 캐릭터가 많으면 모자라므로
-  앵커나 한 장 보완에 쓰고, 대량 파생은 qwen / openai에 맡깁니다
+- API 키 대신 로그인한 계정의 이미지 생성 사용량을 사용합니다. 이미지가 많으면 사용할 모델과 예상 요청 수를 먼저 확인합니다.
 - 내장 도구는 크기 인수를 받지 않아 비율을 프롬프트에 씁니다. 실측에서 2:3과 4:5를 정확히 지켰습니다
 - 장당 80–160초. 로그인이 만료되면 401이 나오며 `codex logout && codex login`
-- **투명 배경 PNG가 나옵니다**(이미지 뷰어에서는 흰 배경으로 보이지만 실제로는 투명한 검정). 저장하기 전에 자동으로 흰 배경을 깔고 기록에 메모를 남깁니다. 영상 모델이 투명 이미지의 배경을 어떻게 처리할지 알 수 없기 때문입니다
+- 투명 배경 PNG는 저장 전에 흰색으로 합성하고 변환 내역을 기록합니다.
 - 실측: 각도가 가장 정확하고(45°가 45°에 더 가까움) 세부 컷 재질이 가장 좋음
 
 ## openai — OpenAI Images API(GPT Image 2)
 
-- key: `OPENAI_API_KEY`, 환경 변수에 두거나 `config --openai-env-file <.env>`. API 주소 기본값은 `https://api.openai.com/v1`,
-  OpenAI 형식 호환 중계 서버는 `--openai-base-url`(또는 `.env`의 `OPENAI_BASE_URL`)
+- API 키는 `OPENAI_API_KEY` 환경 변수에 두거나 `config --openai-env-file <.env>`로 설정합니다. 기본 API 주소는 `https://api.openai.com/v1`입니다.
+  호환 서버는 `--openai-base-url` 또는 `.env`의 `OPENAI_BASE_URL`로 지정합니다.
 - 앵커는 `POST /images/generations`, 파생 이미지는 `POST /images/edits`(multipart, 참고 이미지는 `image[]`)
 - 기본 `gpt-image-2`, `quality: high`. gpt-image-2는 크기가 자유롭고(양 변이 16의 배수, 총 픽셀 655,360–8,294,400),
   참고 이미지는 항상 고충실도라 `input_fidelity`를 받지 않습니다. 네거티브 인수가 없어서 네거티브는 프롬프트 끝의 `Avoid: …`로 붙입니다
@@ -52,7 +51,7 @@ node scripts/character-refs.mjs config --custom 'mine=mytool --prompt-file {prom
 node scripts/character-refs.mjs config --model custom:mine
 ```
 
-자리표시자(모두 자동으로 따옴표 처리, 모르는 것은 그대로 둠):
+아래 자리표시자는 명령을 실행할 때 실제 값으로 바뀝니다.
 
 | 자리표시자 | 값 |
 | --- | --- |
@@ -68,7 +67,7 @@ node scripts/character-refs.mjs config --model custom:mine
 
 ## 모델 바꾸기
 
-일관성은 같은 앵커에서 나오지 같은 모델에서 나오지 않습니다. 실측 조합(심지유, 조합마다 시드 1개):
+다른 모델을 섞어 쓸 때는 같은 기준 이미지를 사용하고 밝기와 재질이 서로 맞는지 확인합니다. 아래 결과는 기존 예제에서 관찰한 값입니다.
 
 | 앵커 | 파생 | 결과 |
 | --- | --- | --- |
