@@ -1265,7 +1265,7 @@ const I18N = {
     segmentsNote: '세그먼트 하나 = 생성 한 번: 메인 콘티 이미지는 0.00초, 서브 콘티 이미지는 각자의 컷 시점에 고정',
     batchesNote: '자동 집계 · 같은 배치의 세그먼트는 같은 환경 참조 이미지를 씀',
     dialogueNote: '자동 집계 · TTS 오디오가 어느 세그먼트의 몇 번째 컷에 붙는지',
-    epHead: (nSeg, nCut, total, target) => `${nSeg}세그먼트 ${nCut}컷 · 총 ${total}초 / 목표 ${target}초`,
+    epHead: (nSeg, nCut, total, target) => `${nSeg}세그먼트 ${nCut}컷 · 총 ${total}초${target ? ` / 목표 ${target}초` : ''}`,
     segHead: (total, n) => `${total}초 · 컷 ${n}개`,
     secBadge: (secs, n) => `${secs}s · ${n}컷`,
     rhythmVal: (nSeg, nCut, secs) => `${nSeg}세그먼트 ${nCut}컷 · ${secs}s`,
@@ -1330,7 +1330,7 @@ const I18N = {
     segmentsNote: 'one segment = one generation: the master frame pins 0.00s, sub-frames pin their own cut marks',
     batchesNote: 'auto-computed · segments in a batch share one environment reference image',
     dialogueNote: 'auto-computed · which segment and cut each TTS clip lands on',
-    epHead: (nSeg, nCut, total, target) => `${nSeg} segments ${nCut} cuts · ${total}s total / ${target}s target`,
+    epHead: (nSeg, nCut, total, target) => `${nSeg} segments ${nCut} cuts · ${total}s total${target ? ` / ${target}s target` : ''}`,
     segHead: (total, n) => `${total}s · ${n} cuts`,
     secBadge: (secs, n) => `${secs}s · ${n} cuts`,
     rhythmVal: (nSeg, nCut, secs) => `${nSeg} seg ${nCut} cuts · ${secs}s`,
@@ -1927,7 +1927,7 @@ td.serif{font-family:var(--serif)}
 <div class="kpis">
   <div class="kpi accent"><div class="l">${esc(t.kpi.segments)}</div><div class="v">${stats.totals.segments} <small>${esc(t.unitSeg)}</small></div><div class="d">${esc(t.kpi.segmentsSub(params.maxSegmentSeconds))}</div></div>
   <div class="kpi"><div class="l">${esc(t.kpi.cuts)}</div><div class="v">${stats.totals.cuts} <small>${esc(t.unitCut)}</small></div><div class="d">${esc(t.kpi.cutsSub(stats.totals.avgCutSeconds))}</div></div>
-  <div class="kpi"><div class="l">${esc(t.kpi.time)}</div><div class="v">${esc(fmtMin(stats.totals.seconds))}</div><div class="d">${esc(t.kpi.timeSub(fmtMin(stats.totals.targetSeconds)))}</div></div>
+  <div class="kpi"><div class="l">${esc(t.kpi.time)}</div><div class="v">${esc(fmtMin(stats.totals.seconds))}</div><div class="d">${stats.totals.targetSeconds ? esc(t.kpi.timeSub(fmtMin(stats.totals.targetSeconds))) : ''}</div></div>
   <div class="kpi"><div class="l">${esc(t.kpi.batches)}</div><div class="v">${stats.batches.length}</div><div class="d">${esc(t.kpi.batchesSub)}</div></div>
   <div class="kpi"><div class="l">${esc(t.kpi.lines)}</div><div class="v">${stats.totals.withLines} <small>${esc(t.unitSeg)}</small></div><div class="d">${esc(t.kpi.linesSub)}</div></div>
 </div>

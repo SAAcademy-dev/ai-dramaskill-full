@@ -70,7 +70,10 @@ function advance(project, done) {
     done.push('reference.json');
   }
   for (const [file, instruction] of stages) {
-    if (!existsSync(path(file))) return { stage: '자료 준비', next: instruction, file };
+    if (!existsSync(path(file))) return {
+      stage: '자료 준비', actor: 'agent', route, file,
+      next: `${instruction} ${file}을 저장한 뒤 같은 작품 폴더에 produce.mjs를 다시 실행해 다음 단계를 진행하세요.`,
+    };
     if (!read(file).trim()) throw new Error(`${file} 파일이 비어 있습니다.`);
     if (file.endsWith('.json')) {
       try { JSON.parse(read(file)); }

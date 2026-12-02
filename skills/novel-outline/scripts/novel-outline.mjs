@@ -490,7 +490,7 @@ export function validateOutline(outline, stage = 'full', lang) {
     p(m.noParams);
   } else {
     if (!Number.isInteger(params.episodes) || params.episodes < 1) p(m.badEpisodes);
-    if (!(params.minutesPerEpisode > 0)) p(m.badMinutes);
+    if (params.minutesPerEpisode !== undefined && !(Number.isFinite(params.minutesPerEpisode) && params.minutesPerEpisode > 0)) p(m.badMinutes);
     if (!thText(params.genre)) p(m.noGenre);
     if (!ADAPT_MODES.includes(params.adaptMode)) {
       p(m.badMode(ADAPT_MODES.join('/'), JSON.stringify(params.adaptMode)));
@@ -750,7 +750,7 @@ const I18N = {
     kicker: '숏드라마 각색 아웃라인',
     docTitle: (s) => `${s} · 숏드라마 각색 아웃라인`,
     paramsLine: (p) =>
-      `${p.episodes}화 × ${p.minutesPerEpisode}분 · ${p.genre} · ${I18N.ko.modeName[p.adaptMode] ?? p.adaptMode} 각색`,
+      `${p.episodes}화${p.minutesPerEpisode ? ` × ${p.minutesPerEpisode}분` : ''} · ${p.genre} · ${I18N.ko.modeName[p.adaptMode] ?? p.adaptMode} 각색`,
     exportJson: 'JSON 내보내기',
     gates: '품질 게이트',
     gatesPass: '모두 통과',
@@ -849,7 +849,7 @@ const I18N = {
     kicker: 'Short-drama adaptation outline',
     docTitle: (s) => `${s} · Short-Drama Adaptation Outline`,
     paramsLine: (p) =>
-      `${p.episodes} eps × ${p.minutesPerEpisode} min · ${p.genre} · ${p.adaptMode} adaptation`,
+      `${p.episodes} eps${p.minutesPerEpisode ? ` × ${p.minutesPerEpisode} min` : ''} · ${p.genre} · ${p.adaptMode} adaptation`,
     exportJson: 'Export JSON',
     gates: 'Quality gates',
     gatesPass: 'All passed',
@@ -1202,7 +1202,7 @@ export function renderHtml(outline, lang) {
   const majors = beats.filter((b) => (b.weight ?? 'minor') === 'major').length;
 
   const kpis = `<div class="kpis">
-  <div class="kpi accent"><div class="l">${esc(t.kpi.episodes)}</div><div class="v">${total} <small>${esc(t.kpi.perEp(params.minutesPerEpisode))}</small></div><div class="d">${esc(t.kpi.runtime(total * params.minutesPerEpisode))}</div></div>
+  <div class="kpi accent"><div class="l">${esc(t.kpi.episodes)}</div><div class="v">${total} <small>${params.minutesPerEpisode ? esc(t.kpi.perEp(params.minutesPerEpisode)) : ''}</small></div><div class="d">${params.minutesPerEpisode ? esc(t.kpi.runtime(total * params.minutesPerEpisode)) : ''}</div></div>
   <div class="kpi"><div class="l">${esc(t.kpi.beats)}</div><div class="v">${beats.length}</div><div class="d">${esc(t.kpi.beatsSub(majors, maxGap))}</div></div>
   <div class="kpi"><div class="l">${esc(t.kpi.cast)}</div><div class="v">${characters.length}</div><div class="d">${esc(t.kpi.castSub(tierN.lead ?? 0, tierN.support ?? 0, tierN.functional ?? 0))}</div></div>
   <div class="kpi"><div class="l">${esc(t.kpi.scenes)}</div><div class="v">${primaryScenes.length}${assets.scenes.length > primaryScenes.length ? ` <small>+${assets.scenes.length - primaryScenes.length}</small>` : ''}</div><div class="d">${esc(t.kpi.scenesOnce(onceScenes.length))}</div></div>

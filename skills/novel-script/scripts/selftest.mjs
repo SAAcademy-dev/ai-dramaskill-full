@@ -269,7 +269,9 @@ ok(validateScript({ source: 'x', episodes: [] }).some((p) => p.includes('episode
 {
   const doc = clone(FIXTURE);
   delete doc.episodes[0].targetSeconds;
-  ok(validateScript(doc).some((p) => p.includes('targetSeconds')), "누락된 목표 시간(초)이 보고됩니다.");
+  ok(!validateScript(doc).some((p) => p.includes('targetSeconds')), "분량을 지정하지 않아도 검증합니다.");
+  doc.episodes[0].targetSeconds = -1;
+  ok(validateScript(doc).some((p) => p.includes('targetSeconds')), "지정한 목표 시간은 양수여야 합니다.");
 }
 {
   const doc = clone(FIXTURE);
@@ -316,6 +318,7 @@ ok(validateScript(clone(FIXTURE)).length === 0, "업스트림 검증 없이 통�
 /* ---------------- seed ---------------- */
 
 const seeded = seedFromOutline(OUTLINE);
+ok(!('targetSeconds' in seedFromOutline({ episodes: [{ ep: 1 }] }).episodes[0]), "목표를 생략한 대본에는 기본 분량이 없습니다.");
 eq(seeded.source, '나루터', "책 제목이 있는 씨앗");
 eq(seeded.lang, 'ko', '개요의 lang을 seed가 넘겨줌(나루터 = zh → 4.5)');
 ok(seedFromOutline(OUTLINE, null, 'ko').episodes[0].seedNote.includes('후보 장면'), 'seed --lang ko seedNote');
