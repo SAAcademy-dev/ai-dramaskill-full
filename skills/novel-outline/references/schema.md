@@ -8,7 +8,7 @@
 {
   "source": "작품명",
   "lang": "ko",
-  "params": { "episodes": 60, "minutesPerEpisode": 2, "genre": "여성향 역전극", "adaptMode": "抽核", "preferences": [] },
+  "params": { "episodes": 60, "minutesPerEpisode": 2, "genre": "여성향 역전극", "adaptMode": "core", "preferences": [] },
   "adaptation": { "core": "…", "keep": [], "cut": [], "merge": [], "risks": [] },
   "characters": [ { "id": "C01", "name": "…", "role": "…", "arc": "…", "from": ["원작 …", "합침: …"] } ],
   "scenes": [ { "id": "S01", "name": "…", "primary": true, "reusePlan": "…" } ],
@@ -17,7 +17,7 @@
 }
 ```
 
-`lang`은 선택입니다(`ko` / `zh` / `en`, 없으면 `ko`). 보고서 화면 언어와 검증기 진단 문구 언어를 정하며, CLI의 `--lang`이 우선합니다.
+`lang`은 선택입니다(`ko` / `en`, 없으면 `ko`). 보고서 화면 언어와 검증기 진단 문구 언어를 정하며, CLI의 `--lang`이 우선합니다.
 
 ## params
 
@@ -26,7 +26,7 @@
 | `episodes` | 예 | 총 화수, 양의 정수. 회차 수가 이것과 같아야 함 |
 | `minutesPerEpisode` | 예 | 회당 분량(분) |
 | `genre` | 예 | 장르, **사이다 포인트 유형을 결정**하므로 빠지면 안 됨. 플랫폼 차이는 따로 필드를 두지 않고 `thresholds`에 반영 |
-| `adaptMode` | 예 | `忠实`(충실) / `抽核`(핵심 추출) / `借壳`(설정 차용), 이 셋만 가능. **값은 중국어 enum 그대로 씀**, 보고서 화면에서만 한국어로 표시 |
+| `adaptMode` | 예 | `faithful`(충실) / `core`(핵심 추출) / `borrow`(설정 차용), 이 셋만 가능. 보고서 화면에는 한국어 이름으로 표시 |
 | `preferences` | 아니요 | 사용자가 꼭 살리라고 지목한 인물, 장면 |
 | `thresholds` | 아니요 | 품질 게이트 기준을 항목별로 덮어씀: `maxLeads`(5) / `maxSupport`(10) / `maxFunctional`(10) / `maxBeatGap`(3) / `maxPrimaryScenes`(기본값은 상수가 아니라 **화수 연동**: 4 + ⌈화수/10⌉을 5–15로 고정, 60화 → 10. AI 숏드라마 기준 — 장소는 생성하는 것이라 상한이 지키는 건 세트 제작비가 아니라 일관성 에셋). 단편은 배역 등급을 조이기를 권장 |
 
@@ -96,12 +96,12 @@
 - `sceneIds` / `characterIds` 필수이며 등록된 id를 가리켜야 함. 모든 인물은 최소 한 화에 등장하고, 모든 장소는 최소 한 번 쓰여야 함
 - `propIds` 선택(`props`를 썼을 때만 의미 있음), 등록된 소품 id를 가리켜야 함. 모든 소품은 최소 한 화에 등장
 - `characterIds` ≥ 3인 회차는 `crowdPlan`(동시 등장 분해 방안) 필수. **검사는 인원수로 판단하는 대리 지표** — 이 회차에서 세 사람이 실제로는 한 화면에 없다면(다른 장면에 나뉨) 그 사실을 방안으로 쓰면 됩니다: 「세 사람은 두 장면에 나뉘어 있어 동시 등장 없음, 장면별 촬영」, 그대로 통과
-- `warnings`: 시놉시스에서 생성 난점 키워드가 잡히면 반드시 적어야 하고, 넉넉하게 보고합니다. 표준 값은 `雨戏 / 肢体接触 / 人群 / 手部特写`, 한국어 별칭 `비 장면 / 신체 접촉 / 군중 / 손 클로즈업`도 인정됩니다. 키워드 검사는 중국어와 한국어(빗속·폭우, 포옹·껴안·키스, 군중·인파·구경꾼, 손끝·손가락 등)를 함께 봅니다
+- `warnings`의 허용 값은 `비 장면`, `신체 접촉`, `군중`, `손 클로즈업`입니다.
 
 ## 검증
 
 ```bash
-node scripts/novel-outline.mjs validate outline.json --stage skeleton|beats|full [--lang ko|zh]
+node scripts/novel-outline.mjs validate outline.json --stage skeleton|beats|full [--lang ko]
 node scripts/novel-outline.mjs checkup outline.json   # 품질 게이트 14개 ✓/✗만 출력
 ```
 

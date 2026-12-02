@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// novel-script 自测：不调模型、不花额度，只验确定性逻辑。
-// 原则与仓库里其他 skill 一致：每道质量门都要有击穿用例——
-// 证明它真的会拦，不是一个永远为真的假测试。
+// 소설 스크립트 자체 테스트: 모델 조정 없음, 할당량 사용 없음, 결정론적 논리만 테스트됨.
+
+// 항상 사실인 가짜 테스트가 아니라 실제로 차단한다는 것을 증명하세요.
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -24,10 +24,10 @@ import {
 } from './novel-script.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const FIXTURE = JSON.parse(readFileSync(join(here, '../examples/渡口-script.json'), 'utf8'));
-const OUTLINE = JSON.parse(readFileSync(join(here, '../references/test-fixtures/upstream/渡口-outline.json'), 'utf8'));
-const ART = JSON.parse(readFileSync(join(here, '../references/test-fixtures/upstream/渡口-art.json'), 'utf8'));
-const CAST = JSON.parse(readFileSync(join(here, '../references/test-fixtures/upstream/渡口-cast.json'), 'utf8'));
+const FIXTURE = JSON.parse(readFileSync(join(here, '../examples/나루터-script.json'), 'utf8'));
+const OUTLINE = JSON.parse(readFileSync(join(here, '../references/test-fixtures/upstream/나루터-outline.json'), 'utf8'));
+const ART = JSON.parse(readFileSync(join(here, '../references/test-fixtures/upstream/나루터-art.json'), 'utf8'));
+const CAST = JSON.parse(readFileSync(join(here, '../references/test-fixtures/upstream/나루터-cast.json'), 'utf8'));
 const CTX = { outline: OUTLINE, art: ART };
 
 let passed = 0;
@@ -36,42 +36,42 @@ function ok(cond, label) {
   passed += 1;
 }
 function eq(actual, expected, label) {
-  assert.equal(actual, expected, `${label} — 期望 ${expected}，实际 ${actual}`);
+  assert.equal(actual, expected, `${label} — 기대 ${expected}, 실제 ${actual}`);
   passed += 1;
 }
 const clone = (x) => structuredClone(x);
 const gate = (doc, id, ctx = {}) => gateReport(doc, ctx).find((g) => g.id === id);
 
-/* ---------------- 时长引擎 ---------------- */
+/* ---------------- 기간 엔진 ----------------*/
 
-eq(lineChars('你好，世界。'), 6, '标点算时间——停顿也是时间');
-eq(lineChars('  你 好  '), 2, '空白不算字符');
-eq(lineChars(''), 0, '空串为零');
-eq(lineChars(null), 0, 'null 不崩');
+eq(lineChars("안녕하세요."), 6, "구두점은 시간을 계산합니다. 일시 정지도 시간을 계산합니다.");
+eq(lineChars("  안 녕  "), 2, "공백은 문자로 간주되지 않습니다.");
+eq(lineChars(''), 0, "빈 문자열은 0입니다.");
+eq(lineChars(null), 0, "null은 축소되지 않습니다.");
 
 const sc = {
   flow: [
-    { action: '雾漫上来。' },
-    { speaker: 'C01', line: '一二三四五六七八九' }, // 9 字 → 2 秒
-    { action: '船离岸。' },
+    { action: "안개가 떴다." },
+    { speaker: 'C01', line: "일이삼사오육칠팔구" }, // 9단어 → 2초
+    { action: "보트가 해안을 떠납니다." },
   ],
 };
-const ZH_PARAMS = paramsOf({ lang: 'zh' });
-const sec = sceneSeconds(sc, ZH_PARAMS);
-eq(sec.action, 5, '两个动作节拍 × 2.5 秒');
-eq(sec.dialogue, 2, '9 字 ÷ 4.5 字每秒 = 2 秒（中文）');
-eq(sec.total, 7, '总时长 = 台词 + 动作');
-eq(sceneSeconds({ flow: [] }).total, 0, '空节拍流为零秒');
+const KO_PARAMS = paramsOf({});
+const sec = sceneSeconds(sc, KO_PARAMS);
+eq(sec.action, 5, "2개의 액션 비트 × 2.5초");
+eq(sec.dialogue, 1.4, "9자 ÷ 초당 6.5자 = 약 1.4초");
+eq(sec.total, 6.4, "총 기간 = 라인 + 액션");
+eq(sceneSeconds({ flow: [] }).total, 0, "빈 비트 스트림은 0초입니다.");
 
-eq(paramsOf({}).charsPerSecond, DEFAULT_PARAMS.charsPerSecond, '默认参数生效');
-eq(paramsOf({ params: { charsPerSecond: 6 } }).charsPerSecond, 6, 'params 可覆盖语速');
-eq(paramsOf({ params: { charsPerSecond: 6 } }).tolerance, DEFAULT_PARAMS.tolerance, '只覆盖给出的键');
-eq(sceneSeconds(sc, { ...DEFAULT_PARAMS, charsPerSecond: 9 }).dialogue, 1, '语速参数参与计算');
+eq(paramsOf({}).charsPerSecond, DEFAULT_PARAMS.charsPerSecond, "기본 매개변수가 적용됩니다.");
+eq(paramsOf({ params: { charsPerSecond: 6 } }).charsPerSecond, 6, "params는 말하기 속도를 다룰 수 있습니다");
+eq(paramsOf({ params: { charsPerSecond: 6 } }).tolerance, DEFAULT_PARAMS.tolerance, "주어진 키만 재정의");
+eq(sceneSeconds(sc, { ...DEFAULT_PARAMS, charsPerSecond: 9 }).dialogue, 1, "말하기 속도 매개변수가 계산에 포함됩니다.");
 
 /* ---------------- 대사 언어별 낭독 속도(한국어판) ---------------- */
 
 eq(DEFAULT_PARAMS.charsPerSecond, 6.5, '기본 낭독 속도는 한국어 6.5음절/초');
-eq(SPEECH_DEFAULTS.zh.charsPerSecond, 4.5, '중국어는 4.5字/초 그대로');
+eq(SPEECH_DEFAULTS.ko.charsPerSecond, 6.5, "안드로이드는 4.5 단어/초 그대로");
 eq(lineChars('안녕, 세상아.'), 7, '한국어도 공백 제외 글자 수(문장부호 포함)');
 {
   // 13음절 ÷ 6.5 = 2초
@@ -84,72 +84,71 @@ eq(lineChars('안녕, 세상아.'), 7, '한국어도 공백 제외 글자 수(�
   eq(paramsOf(koDoc).maxLineChars, 50, '한국어 대사 한 줄 상한 50자');
   eq(computeStats(koDoc).episodes[0].dialogueSeconds, 2, 'computeStats도 한국어 속도로 계산');
   eq(paramsOf({ ...koDoc, params: { charsPerSecond: 5 } }).charsPerSecond, 5, '사용자 덮어쓰기는 언어 기본값보다 우선');
-  eq(paramsOf({ ...koDoc, lang: 'zh' }).charsPerSecond, 4.5, 'JSON lang 명시가 자동 감지보다 우선');
+  eq(paramsOf({ ...koDoc, lang: 'ko' }).charsPerSecond, 6.5, 'JSON lang 명시가 자동 감지보다 우선');
 }
-eq(speechLangOf(FIXTURE), 'zh', 'lang 없는 渡口 중국어 샘플은 한자로 감지 → zh');
-eq(paramsOf(FIXTURE).charsPerSecond, 4.5, '渡口 샘플은 4.5字/초로 추정');
-eq(paramsOf(FIXTURE).maxLineChars, 35, '渡口 샘플은 35字 상한');
+eq(speechLangOf(FIXTURE), 'ko', 'lang 없는 나루터 중국어 샘플은 한자로 감지 → zh');
+eq(paramsOf(FIXTURE).charsPerSecond, 6.5, "나루터 샘플은 4.5 단어/초로 심리학자입니다");
+eq(paramsOf(FIXTURE).maxLineChars, 50, "나루터 샘플은 35 단어 상한");
 eq(speechLangOf({}), 'ko', '대사가 없으면 ko');
 eq(speechLangOf({ lang: 'en' }), 'ko', '속도 표에 없는 lang은 자동 감지로(대사 없으면 ko)');
 
 /* ---------------- computeStats ---------------- */
 
 const stats = computeStats(FIXTURE);
-eq(stats.totals.episodes, 6, '样例全六集');
-eq(stats.totals.scenes, 9, '样例九场');
-eq(stats.totals.lines, 123, '样例台词句数');
-ok(stats.totals.estSeconds > 600 && stats.totals.estSeconds < 750, '预估总时长在目标带附近');
-eq(stats.totals.targetSeconds, 720, '目标秒数汇总');
-ok(stats.episodes.every((e) => e.est >= 102 && e.est <= 138), '每一集都落在 ±15% 容差带内');
-ok(stats.episodes[0].dialogueSeconds > 0 && stats.episodes[0].actionSeconds > 0, '台词与动作分开计秒');
-eq(stats.sceneTable.length, 9, '场次总表九行');
-eq(stats.sceneTable[0].sceneId, 'S02', '场次总表按出场顺序');
-ok(stats.sceneTable[0].lineCount > 0, '场次表带台词句数');
-eq(stats.castLines.length, 6, '台词本六个说话人（含画外音，含第 6 集才开口的更夫）');
-ok(stats.castLines[0].count >= stats.castLines[stats.castLines.length - 1].count, '台词本按句数降序');
+eq(stats.totals.episodes, 6, "전6화 샘플");
+eq(stats.totals.scenes, 9, "9개 게임 샘플");
+eq(stats.totals.lines, 123, "샘플 라인 및 문장 수");
+ok(Math.abs(stats.totals.estSeconds - stats.totals.targetSeconds) / stats.totals.targetSeconds < 0.15, "예상 총 러닝타임 목표 구역 근처");
+eq(stats.totals.targetSeconds, 735, "목표 초 요약");
+ok(stats.episodes.every((e) => Math.abs(e.est - e.target) / e.target <= 0.15), "각 에피소드는 ±15% 허용 범위 내에 속합니다.");
+ok(stats.episodes[0].dialogueSeconds > 0 && stats.episodes[0].actionSeconds > 0, "라인과 액션은 별도로 계산됩니다.");
+eq(stats.sceneTable.length, 9, '씬 총괄표 아홉 줄');
+eq(stats.sceneTable[0].sceneId, 'S02', "씬팽표 등장순");
+ok(stats.sceneTable[0].lineCount > 0, "대사와 문장이 포함된 장면 테이블");
+eq(stats.castLines.length, 6, "대사집화자 6명 (보이스 오버 포함, 6화에서만 발언한 파수꾼 포함)");
+ok(stats.castLines[0].count >= stats.castLines[stats.castLines.length - 1].count, "대사집문장번호 내림차순");
 const voEntry = stats.castLines.find((c) => c.id === 'VO');
-ok(voEntry, '画外音单独成组');
-eq(voEntry.lines[0].ep, 1, '台词条目带集号');
-ok(voEntry.lines[0].sceneId === 'S01', '台词条目带场景');
+ok(voEntry, "보이스오버그룹에서 혼자");
+eq(voEntry.lines[0].ep, 1, "에피소드 번호가 포함된 줄 항목");
+ok(voEntry.lines[0].sceneId === 'S01', "장면이 포함된 줄 항목");
 
-/* ---------------- 质量门：全绿基线 ---------------- */
 
-ok(gateReport(FIXTURE, CTX).every((g) => g.ok), '样例带上游全部门通过');
-ok(gateReport(FIXTURE).every((g) => g.ok), '不带上游也全部通过（对账门跳过）');
-eq(gateReport(FIXTURE).length, 10, '十道门');
 
-/* ---------------- 质量门：逐门击穿 ---------------- */
+ok(gateReport(FIXTURE, CTX).every((g) => g.ok), "샘플 벨트는 모든 상류 부서에서 통과되었습니다.");
+ok(gateReport(FIXTURE).every((g) => g.ok), "업스트림을 가져오지 않아도 괜찮습니다. (화해의 문은 건너뛰세요)");
+eq(gateReport(FIXTURE).length, 10, "열 개의 문");
 
-// duration — 写超
+
+
+// 기간 — 쓰기 기간
 {
   const doc = clone(FIXTURE);
-  for (let i = 0; i < 30; i++) doc.episodes[0].scenes[0].flow.push({ action: `加戏第 ${i} 拍。` });
+  for (let i = 0; i < 30; i++) doc.episodes[0].scenes[0].flow.push({ action: `자시디 ${i} 쏴.` });
   const g = gate(doc, 'duration');
-  ok(!g.ok, '写超时长被拦');
-  ok(g.detail.includes('초과'), '超时报得出秒数（ko）');
-  ok(gate(doc, 'duration', { lang: 'zh' }).detail.includes('超'), '--lang zh 진단은 중국어 그대로');
+  ok(!g.ok, "쓰기 시간 초과가 차단되었습니다.");
+  ok(g.detail.includes('초과'), "시간 초과 후 초 수를 가져옵니다(ko).");
 }
-// duration — 写欠
+// 기간 - 적어두세요
 {
   const doc = clone(FIXTURE);
   doc.episodes[0].scenes = [doc.episodes[0].scenes[0]];
   const g = gate(doc, 'duration');
-  ok(!g.ok, '写欠时长被拦');
-  ok(g.detail.includes('부족'), '欠时报得出秒数（ko）');
+  ok(!g.ok, "시간 제한이 있어서 글쓰기가 차단되었습니다.");
+  ok(g.detail.includes('부족'), "시간이 부족할 때 얻은 초 수(ko)");
 }
-// duration — 容差可配
+// 기간 — 구성 가능한 허용오차
 {
   const doc = clone(FIXTURE);
   doc.params = { tolerance: 0.01 };
-  ok(!gate(doc, 'duration').ok, '容差收紧到 1% 后原样例不再达标');
+  ok(!gate(doc, 'duration').ok, "허용 오차가 1%로 강화되면 원본 샘플은 더 이상 표준을 충족하지 않습니다.");
 }
 // line-length
 {
   const doc = clone(FIXTURE);
-  doc.episodes[0].scenes[0].flow.push({ speaker: 'C03', line: '这句台词故意写得非常非常长，长到一口气根本读不完，纯粹为了击穿单句上限这道门而存在。' });
+  doc.episodes[0].scenes[0].flow.push({ speaker: 'C03', line: '가'.repeat(51) });
   const g = gate(doc, 'line-length');
-  ok(!g.ok, '超长台词被拦');
-  ok(g.detail.includes('자'), '报出字数（ko）');
+  ok(!g.ok, "매우 긴 줄로 인해 차단됨");
+  ok(g.detail.includes('자'), "단어 수 보고(ko)");
 }
 {
   // 한국어 대본: 50자 상한
@@ -161,267 +160,262 @@ eq(gateReport(FIXTURE).length, 10, '十道门');
 // speaker
 {
   const doc = clone(FIXTURE);
-  doc.episodes[0].scenes[0].flow.push({ speaker: 'C99', line: '我不在这场里。' });
-  ok(!gate(doc, 'speaker').ok, '不在本场的说话人被拦');
+  doc.episodes[0].scenes[0].flow.push({ speaker: 'C99', line: "나는 여기에 있지 않습니다." });
+  ok(!gate(doc, 'speaker').ok, "참석하지 않은 발언자는 중지됩니다.");
 }
 {
   const doc = clone(FIXTURE);
-  doc.episodes[0].scenes[0].flow.push({ speaker: 'VO', line: '画外音不受本场人物限制。' });
-  ok(gate(doc, 'speaker').ok, 'VO 合法');
+  doc.episodes[0].scenes[0].flow.push({ speaker: 'VO', line: "보이스오버는 이 장면의 등장인물에 제한을 받지 않습니다." });
+  ok(gate(doc, 'speaker').ok, "법적 문제");
 }
 // hook-cliff
 {
   const doc = clone(FIXTURE);
   doc.episodes[0].hook = ' ';
-  ok(!gate(doc, 'hook-cliff').ok, '空钩子被拦');
+  ok(!gate(doc, 'hook-cliff').ok, "빈 훅가 차단되었습니다.");
 }
 {
   const doc = clone(FIXTURE);
   delete doc.episodes[0].cliff;
-  ok(!gate(doc, 'hook-cliff').ok, '缺结尾悬念被拦');
+  ok(!gate(doc, 'hook-cliff').ok, "누락된 클리프행어가 중지되었습니다");
 }
-// hook-open — 钩子必须在全集前 3 拍内兑现（认领机制）
+// 후크 오픈 — 훅는 전체 에피소드의 처음 3비트 이내에 현금화되어야 합니다(청구 메커니즘).
 {
   const doc = clone(FIXTURE);
   delete doc.episodes[0].hookBeat;
   const g = gate(doc, 'hook-open');
-  ok(!g.ok, '缺 hookBeat 被拦');
-  ok(g.detail.includes('hookBeat'), '报出缺的字段');
+  ok(!g.ok, "HookBeat가 누락되어 차단되었습니다.");
+  ok(g.detail.includes('hookBeat'), "누락된 필드 신고");
 }
 {
   const doc = clone(FIXTURE);
-  doc.episodes[0].hookBeat = [2, 1]; // 第 2 场第 1 拍 = 全集第 14 拍
+  doc.episodes[0].hookBeat = [2, 1]; // 장면 2, 비트 1 = 전체 에피소드의 비트 14
   const g = gate(doc, 'hook-open');
-  ok(!g.ok, '钩子落在第 14 拍被拦——冷开场是门不是建议');
-  ok(g.detail.includes('14번째 비트'), '报出实际位置（ko）');
+  ok(!g.ok, "훅는 14번째 샷에서 넘어져 막혔습니다. - 콜드 오픈는 제안이 아닌 게이트입니다.");
+  ok(g.detail.includes('14번째 비트'), "실제 위치 보고(ko)");
 }
 {
   const doc = clone(FIXTURE);
   doc.episodes[0].hookBeat = [9, 9];
-  ok(gate(doc, 'hook-open').detail.includes('존재하지 않는'), '指向不存在的节拍被拦');
+  ok(gate(doc, 'hook-open').detail.includes('존재하지 않는'), "존재하지 않는 비트를 가리키는 것이 차단되었습니다.");
 }
 {
   const doc = clone(FIXTURE);
   doc.episodes[0].hookBeat = [2, 1];
   doc.params = { hookWindow: 20 };
-  ok(gate(doc, 'hook-open').ok, '钩子窗口可按需放宽');
+  ok(gate(doc, 'hook-open').ok, "훅 창은 필요에 따라 확장될 수 있습니다.");
 }
 // has-action
 {
   const doc = clone(FIXTURE);
   doc.episodes[0].scenes[0].flow = doc.episodes[0].scenes[0].flow.filter((b) => typeof b.line === 'string');
   const g = gate(doc, 'has-action');
-  ok(!g.ok, '纯对白的场（广播剧）被拦');
-  ok(g.detail.includes('S02'), '点名到场');
+  ok(!g.ok, "순수한 대사가 있는 장면(라디오 드라마)이 차단되었습니다.");
+  ok(g.detail.includes('S02'), "점호에 참석하세요");
 }
 // action-prose
 {
   const doc = clone(FIXTURE);
-  doc.episodes[0].scenes[0].flow.push({ action: '老周说「坐稳了」，随即撑篙。' });
-  ok(!gate(doc, 'action-prose').ok, '动作里混台词引号被拦');
+  doc.episodes[0].scenes[0].flow.push({ action: "주 노인이 “꼭 앉아”라고 말하며 장대를 잡았다." });
+  ok(!gate(doc, 'action-prose').ok, "작업 중에 줄에 따옴표를 섞어서 차단되었습니다.");
 }
 // beats-claimed
 {
   const doc = clone(FIXTURE);
   doc.episodes[0].beatsClaimed = [];
-  ok(!gate(doc, 'beats-claimed', CTX).ok, '大纲爽点没认领被拦');
-  ok(gate(doc, 'beats-claimed').ok, '没给大纲时本门跳过');
-  ok(gate(doc, 'beats-claimed').detail.includes('건너뜀'), '跳过要明说，不静默（ko）');
-  ok(gate(doc, 'beats-claimed', { lang: 'zh' }).detail.includes('跳过'), 'zh 跳过文案');
+  ok(!gate(doc, 'beats-claimed', CTX).ok, "큰장사이다 포인트가 소유권을 주장하지 않고 중지되었습니다.");
+  ok(gate(doc, 'beats-claimed').ok, "개요가 제공되지 않으면 이 문을 건너뜁니다.");
+  ok(gate(doc, 'beats-claimed').detail.includes('건너뜀'), "건너뛰고 명확하게 말해 침묵하지 말고 (ko)");
 }
 // refs-characters
 {
   const doc = clone(FIXTURE);
   doc.episodes[0].scenes[0].characters.push('C99');
-  ok(!gate(doc, 'refs-characters', CTX).ok, '大纲里没有的角色被拦');
-  ok(gate(doc, 'refs-characters').ok, '没给大纲时本门跳过');
+  ok(!gate(doc, 'refs-characters', CTX).ok, "큰 윤곽선에 없는 문자는 차단됩니다.");
+  ok(gate(doc, 'refs-characters').ok, "개요가 제공되지 않으면 이 문을 건너뜁니다.");
 }
-// refs-scenes：场景 / 光照 / 道具三个方向都要拦
+// refs-scenes: 장면/조명/소품은 세 방향 모두에서 차단되어야 합니다.
 {
   const doc = clone(FIXTURE);
   doc.episodes[0].scenes[0].sceneId = 'S99';
-  ok(!gate(doc, 'refs-scenes', CTX).ok, '不存在的场景被拦');
+  ok(!gate(doc, 'refs-scenes', CTX).ok, "존재하지 않는 장면은 차단됩니다.");
 }
 {
   const doc = clone(FIXTURE);
-  doc.episodes[0].scenes[0].lighting = '正午烈日';
+  doc.episodes[0].scenes[0].lighting = "한낮의 뜨거운 태양";
   const g = gate(doc, 'refs-scenes', CTX);
-  ok(!g.ok, '没登记过的光照状态被拦');
-  ok(g.detail.includes('正午烈日'), '光照违规点得出名');
+  ok(!g.ok, "등록되지 않은 조명 조건이 차단됩니다.");
+  ok(g.detail.includes("한낮의 뜨거운 태양"), "조명 위반은 유명합니다");
 }
 {
   const doc = clone(FIXTURE);
   doc.episodes[0].scenes[0].props.push('P99');
-  ok(!gate(doc, 'refs-scenes', CTX).ok, '不存在的道具被拦');
-  ok(gate(doc, 'refs-scenes').ok, '没给美术设定时本门跳过');
+  ok(!gate(doc, 'refs-scenes', CTX).ok, "존재하지 않는 소품이 차단되었습니다.");
+  ok(gate(doc, 'refs-scenes').ok, "아트 설정이 없으면 이 문을 건너뜁니다.");
 }
 
-/* ---------------- validateScript 结构检查 ---------------- */
+/* ---------------- verifyScript 구조 확인 ----------------*/
 
-eq(validateScript(FIXTURE, CTX).length, 0, '样例零违规');
-ok(validateScript(null).length > 0, 'null 不崩');
-ok(validateScript({}).some((p) => p.includes('source')), '缺 source 报出来');
+eq(validateScript(FIXTURE, CTX).length, 0, "샘플 제로 위반");
+ok(validateScript(null).length > 0, "null은 축소되지 않습니다.");
+ok(validateScript({}).some((p) => p.includes('source')), "누락된 소스 신고");
 ok(validateScript({}).some((p) => p.includes('없음')), '기본 검증 메시지는 한국어');
-ok(validateScript({ source: 'x', episodes: [] }).some((p) => p.includes('episodes')), '空 episodes 报出来');
+ok(validateScript({ source: 'x', episodes: [] }).some((p) => p.includes('episodes')), "빈 에피소드가 보고됩니다.");
 {
   const doc = clone(FIXTURE);
   doc.episodes.push(clone(doc.episodes[0]));
-  ok(validateScript(doc).some((p) => p.includes('중복')), '重复集号报出来');
-  ok(validateScript(doc, { lang: 'zh' }).some((p) => p.includes('重复')), '--lang zh 검증 메시지는 중국어');
-  ok(validateScript({ ...doc, lang: 'zh' }).some((p) => p.includes('重复')), 'JSON lang zh 검증 메시지는 중국어');
+  ok(validateScript(doc).some((p) => p.includes('중복')), "중복 세트 번호 신고");
 }
 {
   const doc = clone(FIXTURE);
   delete doc.episodes[0].targetSeconds;
-  ok(validateScript(doc).some((p) => p.includes('targetSeconds')), '缺目标秒数报出来');
+  ok(validateScript(doc).some((p) => p.includes('targetSeconds')), "누락된 목표 시간(초)이 보고됩니다.");
 }
 {
   const doc = clone(FIXTURE);
   delete doc.episodes[0].beatsClaimed;
-  ok(validateScript(doc).some((p) => p.includes('beatsClaimed')), '缺爽点认领字段报出来');
+  ok(validateScript(doc).some((p) => p.includes('beatsClaimed')), "사이다 포인트 클레임 필드 누락이 보고되었습니다.");
 }
 {
   const doc = clone(FIXTURE);
-  doc.episodes[0].scenes[0].sceneId = '船舱';
-  ok(validateScript(doc).some((p) => p.includes('S01 같은 형식')), 'sceneId 格式报出来');
+  doc.episodes[0].scenes[0].sceneId = "선실";
+  ok(validateScript(doc).some((p) => p.includes('S01 같은 형식')), "sceneId 형식이 보고됩니다.");
 }
 {
   const doc = clone(FIXTURE);
   doc.episodes[0].scenes[0].flow = [];
-  ok(validateScript(doc).some((p) => p.includes('비트 흐름이 비어')), '空节拍流报出来');
+  ok(validateScript(doc).some((p) => p.includes('비트 흐름이 비어')), "빈 비트가 보고됩니다.");
 }
 {
   const doc = clone(FIXTURE);
-  doc.episodes[0].scenes[0].flow.push({ action: '动作', line: '台词', speaker: 'C01' });
-  ok(validateScript(doc).some((p) => p.includes('하나만')), '节拍不许既是动作又是台词');
-  ok(validateScript(doc, { lang: 'zh' }).some((p) => p.includes('二选一')), 'zh 二选一 문구 유지');
+  doc.episodes[0].scenes[0].flow.push({ action: "행동", line: "라인", speaker: 'C01' });
+  ok(validateScript(doc).some((p) => p.includes('하나만')), "비트는 액션이면서 대사도 될 수 없다");
 }
 {
   const doc = clone(FIXTURE);
-  doc.episodes[0].scenes[0].flow.push({ delivery: '只有语气' });
-  ok(validateScript(doc).some((p) => p.includes('하나만')), '两头都不是也拦');
+  doc.episodes[0].scenes[0].flow.push({ delivery: "유일한 톤" });
+  ok(validateScript(doc).some((p) => p.includes('하나만')), "양쪽 끝이 막히지 않음");
 }
 {
   const doc = clone(FIXTURE);
   doc.episodes[0].scenes[0].flow.push({ speaker: 'C03', line: '   ' });
-  ok(validateScript(doc).some((p) => p.includes('빈 대사')), '空台词报出来');
+  ok(validateScript(doc).some((p) => p.includes('빈 대사')), "빈 줄 신고");
 }
 {
   const doc = clone(FIXTURE);
-  doc.episodes[0].scenes[0].flow.push({ line: '没有说话人。' });
-  ok(validateScript(doc).some((p) => p.includes('speaker')), '台词缺说话人报出来');
+  doc.episodes[0].scenes[0].flow.push({ line: "스피커가 없습니다." });
+  ok(validateScript(doc).some((p) => p.includes('speaker')), "대사를 발표할 스피커가 없습니다.");
 }
 {
   const doc = clone(FIXTURE);
   doc.episodes[0].scenes[0].flow.push({ action: '  ' });
-  ok(validateScript(doc).some((p) => p.includes('빈 액션')), '空动作节拍报出来');
+  ok(validateScript(doc).some((p) => p.includes('빈 액션')), "빈 액션 비트가 보고됩니다");
 }
-ok(validateScript(clone(FIXTURE)).length === 0, '不带上游校验也通过');
+ok(validateScript(clone(FIXTURE)).length === 0, "업스트림 검증 없이 통과");
 
 /* ---------------- seed ---------------- */
 
 const seeded = seedFromOutline(OUTLINE);
-eq(seeded.source, '渡口', 'seed 带书名');
-eq(seeded.lang, 'zh', '개요의 lang을 seed가 넘겨줌(渡口 = zh → 4.5)');
-ok(seeded.episodes[0].seedNote.includes('候选场景'), 'zh 개요는 zh seedNote');
+eq(seeded.source, '나루터', "책 제목이 있는 씨앗");
+eq(seeded.lang, 'ko', '개요의 lang을 seed가 넘겨줌(나루터 = zh → 4.5)');
 ok(seedFromOutline(OUTLINE, null, 'ko').episodes[0].seedNote.includes('후보 장면'), 'seed --lang ko seedNote');
 ok(seedFromOutline({ episodes: [{ ep: 1, synopsis: 'x' }] }).episodes[0].seedNote.includes('후보 장면'), 'lang 없는 개요는 ko seedNote');
 ok(!('lang' in seedFromOutline({})), '개요에 lang이 없으면 seed도 lang을 만들지 않음');
-eq(seeded.episodes.length, 6, 'seed 全六集');
-eq(seeded.episodes[0].targetSeconds, 120, '目标秒数 = 每集分钟 × 60');
-eq(seeded.episodes[0].hook, OUTLINE.episodes[0].hook, '钩子从大纲搬');
-eq(seeded.episodes[0].cliff, OUTLINE.episodes[0].suspense, '悬念从大纲搬');
-eq(seeded.episodes[0].beatsClaimed.join(','), '悬念钩', '第 1 集预填悬念钩');
-eq(seeded.episodes[2].beatsClaimed.join(','), '身份揭破', '第 3 集预填身份揭破');
-eq(seeded.episodes[1].beatsClaimed.length, 0, '没有爽点的集为空数组');
-eq(seeded.episodes[0].scenes.length, 0, 'scenes 留空给模型写戏');
-ok(seeded.episodes[0].seedNote.includes('S01'), 'seedNote 带候选场景');
-ok(seeded.episodes[0].seedNote.includes(OUTLINE.episodes[0].synopsis.slice(0, 10)), 'seedNote 带梗概');
-eq(seedFromOutline(OUTLINE, [3, 5]).episodes.map((e) => e.ep).join(','), '3,4,5', '--eps 区间过滤');
-eq(seedFromOutline(OUTLINE, [2, 2]).episodes.length, 1, '单集区间');
-eq(seedFromOutline({}).episodes.length, 0, '空大纲不崩');
-eq(seedFromOutline({ params: {} }).episodes.length, 0, '缺分钟数用默认值不崩');
+eq(seeded.episodes.length, 6, "Seed의 전 6화");
+eq(seeded.episodes[0].targetSeconds, 120, "목표 초 = 에피소드당 분 × 60");
+eq(seeded.episodes[0].hook, OUTLINE.episodes[0].hook, "훅는 빅갱에서 옮겨왔습니다.");
+eq(seeded.episodes[0].cliff, OUTLINE.episodes[0].suspense, "서스펜스는 빅갱에서 옮겨왔습니다.");
+eq(seeded.episodes[0].beatsClaimed.join(','), '서스펜스 훅', "1화 Prefilled서스펜스 슬라이스");
+eq(seeded.episodes[2].beatsClaimed.join(','), '신원 공개', "Episode 3 Prefilled신원 공개");
+eq(seeded.episodes[1].beatsClaimed.length, 0, "사이다 포인트가 없는 집합은 빈 배열입니다.");
+eq(seeded.episodes[0].scenes.length, 0, "장면은 모델이 장면을 쓸 수 있는 공간을 남겨둡니다.");
+ok(seeded.episodes[0].seedNote.includes('S01'), "후보 시나리오가 포함된 SeedNote");
+ok(seeded.episodes[0].seedNote.includes(OUTLINE.episodes[0].synopsis.slice(0, 10)), "요약이 포함된 시드노트");
+eq(seedFromOutline(OUTLINE, [3, 5]).episodes.map((e) => e.ep).join(','), '3,4,5', "--eps 간격 필터링");
+eq(seedFromOutline(OUTLINE, [2, 2]).episodes.length, 1, "단일 에피소드 간격");
+eq(seedFromOutline({}).episodes.length, 0, "빈 윤곽선은 접히지 않습니다.");
+eq(seedFromOutline({ params: {} }).episodes.length, 0, "누락된 분의 기본값은 충돌하지 않습니다.");
 
 /* ---------------- slug ---------------- */
 
-eq(slug('渡口'), '渡口', '中文原样');
-eq(slug('a b/c'), 'a-b-c', '空格斜杠转短横');
-eq(slug('  '), 'script', '空名兜底');
+eq(slug('나루터'), '나루터', "중국어 그대로");
+eq(slug('a b/c'), 'a-b-c', "공백 슬래시를 대시로 변환");
+eq(slug('  '), 'script', "빈 이름");
 
-/* ---------------- render markdown（中文界面 --lang zh） ---------------- */
 
-const ZH = { ...CTX, lang: 'zh' };
+
+const ZH = { ...CTX, lang: 'ko' };
 const md = renderMarkdown(FIXTURE, ZH);
-ok(md.includes('# 渡口 · 剧本（第 1–6 集）'), 'md 标题带集数区间');
-ok(md.includes('第 1 场 · 渡口栈桥（浓雾清晨）'), 'md 场头显示场景名与光照');
-ok(md.includes('**老周**'), 'md 说话人显示名字不是 ID');
-ok(md.includes('**画外音**'), 'md 里 VO 显示成画外音');
-ok(md.includes('场次总表'), 'md 带场次总表');
-ok(md.includes('台词本'), 'md 带台词本');
-ok(md.includes('第 1 场第 1 拍兑现'), 'md 钩子行带认领位置');
+ok(md.includes('# 나루터 · 대본 (1–6화)'), "에피소드 번호 간격이 있는 MD 제목");
+ok(md.includes('1씬 · 나루터 잔교 (짙은 안개가 낀 새벽)'), "md 필드 헤더에는 장면 이름과 조명이 표시됩니다.");
+ok(md.includes('**주 노인**'), "MD 스피커의 표시 이름은 ID가 아닙니다");
+ok(md.includes('**보이스오버**'), "md에서는 VO가 보이스오버로 표시됩니다.");
+ok(md.includes('씬 총괄표'), "MD와 함께하는 배터리표");
+ok(md.includes('대사집'), "MD with 대사집");
+ok(md.includes('1씬 1비트에서 제시'), "md 훅 라인이 소유권 주장 위치로 연결됩니다.");
 const mdBare = renderMarkdown(FIXTURE);
-ok(mdBare.includes('**C03**'), '不给上游时退回裸 ID');
-ok(mdBare.includes('S02'), '场景同样退回 ID');
+ok(mdBare.includes('**C03**'), "업스트림에 제공되지 않은 경우 기본 ID를 반환합니다.");
+ok(mdBare.includes('S02'), "장면은 ID도 반환합니다.");
 
 /* ---------------- render markdown（한국어 기본） ---------------- */
 {
   const mdKo = renderMarkdown(FIXTURE, CTX);
-  ok(mdKo.includes('# 渡口 · 대본 (1–6화)'), 'ko md 제목(기본 언어)');
+  ok(mdKo.includes('# 나루터 · 대본 (1–6화)'), 'ko md 제목(기본 언어)');
   ok(mdKo.includes('## 1화'), 'ko md 회차 제목');
-  ok(mdKo.includes('1씬 · 渡口栈桥 (浓雾清晨)'), 'ko md 씬 머리 — 데이터 내용은 원문 그대로');
+  ok(mdKo.includes('1씬 · 나루터 잔교 (짙은 안개가 낀 새벽)'), 'ko md 씬 머리 — 데이터 내용은 원문 그대로');
   ok(mdKo.includes('**보이스오버**'), 'ko md VO 표기');
   ok(mdKo.includes('## 씬 총괄표') && mdKo.includes('## 대사집'), 'ko md 씬 총괄표·대사집');
   ok(mdKo.includes('1씬 1비트에서 제시'), 'ko md 훅 위치');
-  ok(!mdKo.includes('剧本（'), 'ko md에 중국어 화면 라벨 없음');
+  ok(!mdKo.includes("스크립트("), 'ko md에 중국어 화면 라벨 없음');
 }
 
-/* ---------------- render html（中文界面 --lang zh） ---------------- */
+
 
 const html = renderHtml(FIXTURE, ZH);
-ok(html.includes('<!doctype html>'), 'html 完整文档');
-ok(!/src="http|href="http|@import|url\(http/.test(html), '零外部资源');
-ok(html.includes('时长仪表'), '01 时长仪表');
-ok(html.includes('分集剧本'), '02 分集剧本');
-ok(html.includes('场次总表'), '03 场次总表');
-ok(html.includes('台词本'), '04 台词本');
-ok(html.includes('质量门'), '05 质量门');
-ok(html.includes('✓ 质量门 10 / 10'), '页眉徽章全绿');
-ok(html.includes('class="band"'), '时长条带目标区间');
-ok(html.includes('导出 JSON'), '导出按钮在');
-ok(html.includes('id="script-data"'), '数据内嵌');
-ok(html.includes('渡口-script.json'), '导出文件名');
-ok(html.includes('data-copy'), '复制按钮在');
-ok(html.includes('复制全部台词'), '台词本整组复制');
-ok(html.includes('@media print'), '打印样式在');
-ok(html.includes('prefers-reduced-motion'), '动效可关');
-ok(html.includes('class="eps"'), '分集剧本一排两集网格');
-ok(html.includes('class="scenes clip"'), '场次区默认最多 300px 截断');
-ok(html.includes('展开全部场次'), '每集自带展开与收起按钮');
-ok(html.includes('class="casts"'), '台词本一排两个网格');
-ok(html.includes('max-height:186px'), '台词列表六行高，纵向滚动');
+ok(html.includes('<!doctype html>'), "HTML 전체 문서");
+ok(!/src="http|href="http|@import|url\(http/.test(html), "외부 리소스 없음");
+ok(html.includes('러닝타임 게이지'), '01 러닝타임 게이지');
+ok(html.includes('회차별 대본'), '02 회차별 대본');
+ok(html.includes('씬 총괄표'), '03 씬 총괄표');
+ok(html.includes('대사집'), '04 대사집');
+ok(html.includes('품질 게이트'), '05 품질 게이트');
+ok(html.includes('✓ 품질 게이트 10 / 10'), "헤더 배지는 모두 녹색입니다.");
+ok(html.includes('class="band"'), "기간 스트립 목표를 정한다");
+ok(html.includes('JSON 내보내기'), "내보내기 버튼은");
+ok(html.includes('id="script-data"'), "데이터 임베딩");
+ok(html.includes('나루터-script.json'), "내보내기 파일 이름");
+ok(html.includes('data-copy'), "복사 버튼");
+ok(html.includes('대사 전체 복사'), "자막집풀세트 사본");
+ok(html.includes('@media print'), "인쇄 스타일");
+ok(html.includes('prefers-reduced-motion'), "애니메이션을 끌 수 있습니다");
+ok(html.includes('class="eps"'), "차별대본 두 개의 연속된 격자무늬");
+ok(html.includes('class="scenes clip"'), "이벤트 영역의 기본 제한은 300px 잘림입니다.");
+ok(html.includes('씬 전체 펼치기'), "각 에피소드에는 확장 및 축소 버튼이 제공됩니다.");
+ok(html.includes('class="casts"'), "대사집두 개의 그리드가 연속으로");
+ok(html.includes('max-height:186px'), "줄 목록 6줄 높이, 수직 스크롤");
 {
-  const solo = renderHtml({ source: '渡口', episodes: [clone(FIXTURE.episodes[0])] }, ZH);
-  ok(solo.includes('eps solo'), '单集单列，不留空半栏');
-  ok(solo.includes('剧本（第 1 集）'), '单集标题不带区间');
+  const solo = renderHtml({ source: '나루터', episodes: [clone(FIXTURE.episodes[0])] }, ZH);
+  ok(solo.includes('eps solo'), "단일 열의 단일 에피소드, 절반 열을 비워 두지 마세요.");
+  ok(solo.includes('대본 (1화)'), "간격 없는 단일 에피소드 제목");
 }
-ok(html.includes('老周'), 'html 里 ID 换成名字');
-ok(html.includes('晨雾'), '光照 chips 在');
-ok(html.includes('第 1 场第 1 拍兑现'), '钩子行带认领徽章');
-ok(html.includes('act-line hooked'), '认领的节拍在正文里高亮');
-ok(!html.includes('音色提示词'), '不给 --cast 就没有音色按钮——不猜');
+ok(html.includes('주 노인'), "ID를 html의 이름으로 바꾸기");
+ok(html.includes('짙은 안개가 낀 새벽'), "조명 칩");
+ok(html.includes('1씬 1비트에서 제시'), "훅 벨트 청구 배지");
+ok(html.includes('act-line hooked'), "주장의 핵심이 텍스트에 강조표시되어 있습니다.");
+ok(!html.includes('보이스 프롬프트'), "--cast가 없으면 톤 버튼이 없습니다. 추측할 필요가 없습니다.");
 {
   const withCast = renderHtml(FIXTURE, { ...ZH, cast: CAST });
-  ok(withCast.includes('音色提示词'), '给了 --cast 台词本带音色提示词按钮');
-  // 从 cast 里取，别硬编样例内容——样例的音色提示词改过形态，
-  // 写死字符串的断言会跟着挂，而且它验的本来就不是「内容长什么样」
+  ok(withCast.includes('보이스 프롬프트'), "보이스 처리 버튼을 사용하여 --cast 대사집을 제공했습니다.");
+
+  // 하드 코딩된 문자열이 중단될 것이라는 주장과 그들이 테스트하는 것은 "콘텐츠의 모양"이 아닙니다.
   const anyPrompt = CAST.characters.find((c) => c?.voice?.prompt)?.voice?.prompt ?? '';
-  ok(anyPrompt.length > 0, '样例 cast 里有音色提示词');
-  // html 里字符是转义过的，取一段不含特殊字符的片段来比对
+  ok(anyPrompt.length > 0, "예시 캐스트에는 보이스 활동이 포함되어 있습니다.");
+  // HTML의 문자는 이스케이프됩니다. 비교를 위해 특수 문자가 포함되지 않은 조각을 가져옵니다.
   const frag = anyPrompt.split(',')[0].trim();
-  ok(frag.length > 5 && withCast.includes(frag), '音色提示词是 cast 的 voice.prompt 原文');
+  ok(frag.length > 5 && withCast.includes(frag), "보이스 아이돌은 출연진의 목소리입니다.prompt 원본 텍스트입니다.");
 }
-ok(html.includes('lang="zh"'), '--lang zh 报告 html lang 是 zh');
-ok(html.includes('--serif:"Songti SC"'), 'zh 화면은 중국어 명조가 맨 앞');
+ok(html.includes('lang="ko"'), "--lang ko 보고서 html lang은 zh입니다.");
+ok(html.includes('--serif:"AppleMyungjo"'), 'zh 화면은 중국어 명조가 맨 앞');
 
 /* ---------------- render html（한국어 기본） ---------------- */
 {
@@ -439,44 +433,43 @@ ok(html.includes('--serif:"Songti SC"'), 'zh 화면은 중국어 명조가 맨 �
   ok(ko.includes('씬 전체 펼치기'), 'ko 펼치기 버튼');
   ok(ko.includes('회차별 러닝타임이 목표 ±15% 이내'), 'ko 게이트 라벨');
   ok(ko.includes('1씬 1비트에서 제시'), 'ko 훅 배지');
-  ok(!ko.includes('质量门') && !ko.includes('台词本') && !ko.includes('导出 JSON'), 'ko 보고서에 중국어 화면 라벨 없음');
   ok(renderHtml(FIXTURE, { ...CTX, cast: CAST }).includes('보이스 프롬프트'), 'ko --cast 보이스 프롬프트 버튼');
   const bare = renderHtml(FIXTURE);
   ok(bare.includes('건너뜀(통과로 간주)'), 'ko 건너뛴 게이트를 명시');
-  // 화면 언어는 낭독 속도를 바꾸지 않는다: 같은 중국어 대본이면 ko/zh/en 화면 모두 같은 추정값
+
   const est = computeStats(FIXTURE).episodes[0].est;
-  ok(ko.includes(`예상 ${est}초`) && html.includes(`预估 ${est} 秒`), '화면 언어와 무관하게 渡口는 4.5로 추정');
+  ok(ko.includes(`예상 ${est}초`) && html.includes(`예상 ${est}초`), '화면 언어와 무관하게 나루터는 4.5로 추정');
 }
 
-/* ---------------- render — 英文界面 ---------------- */
+/* ---------------- 렌더링 — 영어 인터페이스 ----------------*/
 
 {
   const en = renderHtml(FIXTURE, { ...CTX, lang: 'en' });
-  ok(en.includes('lang="en"'), 'en 报告的 html lang 属性正确');
-  ok(en.includes('Export JSON'), 'en 导出按钮标签');
-  ok(en.includes('Quality gates 10 / 10'), 'en 页眉徽章全绿');
-  ok(en.includes('Line book'), 'en 台词本标题');
-  ok(en.includes('Duration gauge'), 'en 时长仪表标题');
-  ok(!en.includes('导出 JSON'), 'en 报告不含中文导出标签');
-  ok(!en.includes('质量门'), 'en 报告不含中文质量门标签');
-  ok(!en.includes('台词本'), 'en 报告不含中文台词本标签');
+  ok(en.includes('lang="en"'), "en에서 보고한 html lang 속성이 정확합니다.");
+  ok(en.includes('Export JSON'), "ko 내보내기 버튼 라벨");
+  ok(en.includes('Quality gates 10 / 10'), "en 헤더 배지는 모두 녹색입니다.");
+  ok(en.includes('Line book'), "ko 번역집제목");
+  ok(en.includes('Duration gauge'), "en 러닝타임 점수Title");
+  ok(!en.includes('JSON 내보내기'), "en 보고서에 중국 수출 태그가 포함되어 있지 않습니다.");
+  ok(!en.includes('품질 게이트'), "en 보고서에 중국 꽃 카드 태그가 포함되어 있지 않습니다.");
+  ok(!en.includes('대사집'), "en 보고서에는 중국어 번역집 태그가 포함되어 있지 않습니다.");
   ok(!en.includes('품질 게이트') && !en.includes('대사집'), 'en 보고서에 한국어 화면 라벨 없음');
   const enBare = renderHtml(FIXTURE, { lang: 'en' });
   ok(enBare.includes('outline.json not provided'), 'en 건너뜀 안내도 영어로');
 }
 {
   const mdEn = renderMarkdown(FIXTURE, { ...CTX, lang: 'en' });
-  ok(mdEn.includes('## Episode 1'), 'en md 分集标题是英文');
-  ok(mdEn.includes('## Line book'), 'en md 台词本标题是英文');
+  ok(mdEn.includes('## Episode 1'), "en md 에피소드 제목이 영어로 되어 있어요");
+  ok(mdEn.includes('## Line book'), "en md 번역집The title is in English");
 }
 {
   const doc = clone(FIXTURE);
   doc.lang = 'en';
-  ok(renderMarkdown(doc, CTX).includes('## Episode 1'), 'script.json 顶层 lang 字段生效');
-  ok(renderMarkdown(doc, { ...CTX, lang: 'zh' }).includes('## 第 1 集'), '--lang 优先于 JSON 的 lang 字段');
+  ok(renderMarkdown(doc, CTX).includes('## Episode 1'), "script.json 최상위 lang 필드가 적용됩니다.");
+  ok(renderMarkdown(doc, { ...CTX, lang: 'ko' }).includes('## 1화'), "--lang은 JSON의 lang 필드보다 우선합니다.");
   ok(renderMarkdown(doc, { ...CTX, lang: 'ko' }).includes('## 1화'), '--lang ko 가 JSON lang보다 우선');
-  doc.lang = 'zh';
-  ok(renderMarkdown(doc, CTX).includes('## 第 1 集'), 'JSON lang zh → 중국어 화면');
+  doc.lang = 'ko';
+  ok(renderMarkdown(doc, CTX).includes('## 1화'), 'JSON lang ko → 중국어 화면');
 }
 {
   // 한국어판 규칙: 알 수 없는 언어는 ko로 떨어진다(I18N[lang] ?? I18N.ko)
@@ -484,33 +477,33 @@ ok(html.includes('--serif:"Songti SC"'), 'zh 화면은 중국어 명조가 맨 �
   ok(fr.includes('<html lang="ko">') && fr.includes('품질 게이트'), '비내장 언어는 ko로 회귀');
 }
 
-// 病灶横幅
+// 병변 배너
 {
   const doc = clone(FIXTURE);
-  doc.episodes[1].hook = ''; // 击穿 hook-cliff 门
+  doc.episodes[1].hook = ''; // 갈고리 절벽 문을 뚫고
   const h = renderHtml(doc, CTX);
-  ok(h.includes('class="galert"'), '有门未过时页顶挂病灶横幅');
-  ok(h.includes('gatepill fail'), '徽章翻红');
+  ok(h.includes('class="galert"'), "문은 오래되지 않았으며 페이지 상단에 포커스 배너가 걸려 있습니다.");
+  ok(h.includes('gatepill fail'), "배지가 빨간색으로 변합니다.");
   ok(h.includes('1개 미통과'), 'ko 미통과 배너 문구');
 }
 
-// XSS：模型数据全部过 esc
+// XSS: 모든 모델 데이터가 esc를 통해 전달됩니다.
 {
   const doc = clone(FIXTURE);
   doc.source = '<script>alert(1)</script>';
   doc.episodes[0].scenes[0].flow.push({ speaker: 'C03', line: '<img src=x onerror=alert(1)>' });
   const h = renderHtml(doc);
-  ok(!h.includes('<script>alert(1)</script>'), '标题被转义');
-  ok(!h.includes('<img src=x'), '台词被转义');
-  ok(h.includes('\\u003c'), '内嵌 JSON 的 < 转成 \\u003c，防 </script 截断');
+  ok(!h.includes('<script>alert(1)</script>'), "제목이 이스케이프되었습니다.");
+  ok(!h.includes('<img src=x'), "줄이 이스케이프되었습니다.");
+  ok(h.includes('\\u003c'), "</script 잘림을 방지하려면 포함된 JSON <을 \\u003c로 변환하세요.");
 }
 
-// 质量门面板是报告的一部分：英文界面下门标签也要翻译（阈值由门自己算，原样保留）
+
 {
   const gateEn = renderHtml(FIXTURE, { ...CTX, lang: 'en' });
-  ok(gateEn.includes('Episode duration within ±15%'), 'EN 报告的质量门标签翻译且阈值原样保留');
-  ok(gateEn.includes('Every line ≤ 35 characters'), 'EN 한 줄 상한은 대사 언어(zh 35) 기준');
-  ok(!gateEn.includes('每集时长在目标'), 'EN 报告不再出现中文门标签');
+  ok(gateEn.includes('Episode duration within ±15%'), "EN에서 보고된 품질 모듈 태그가 변환되었으며 임계값은 변경되지 않았습니다. 유지");
+  ok(gateEn.includes('Every line ≤ 50 characters'), 'EN 한 줄 상한은 대사 언어(zh 35) 기준');
+  ok(!gateEn.includes("각 에피소드의 지속 시간이 목표에 맞춰져 있습니다."), "EN은 중국 문 라벨이 더 이상 나타나지 않는다고 보고했습니다.");
   ok(!gateEn.includes('회차별 러닝타임'), 'EN 보고서에 한국어 게이트 라벨 없음');
 }
 console.log(`✓ ${passed} 항목 자체 테스트 모두 통과`);

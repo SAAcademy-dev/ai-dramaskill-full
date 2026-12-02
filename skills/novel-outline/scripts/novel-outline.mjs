@@ -8,34 +8,33 @@ import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /* ------------------------------------------------------------------ */
-/* 常量与阈值                                                           */
+/* 상수 및 임계값*/
 /* ------------------------------------------------------------------ */
 /*
- * 阈值参数化：「爽点间隔 ≤ 3 集」在不同平台不是一个数。
- * outline.json 的 params.thresholds 可以逐项覆盖，不改代码。
+ * 임계값 매개변수화: "사이다 포인트 간격 ≤ 3개 에피소드"는 플랫폼마다 동일하지 않습니다.
+ * 개요.json의 params.thresholds는 코드를 변경하지 않고도 항목별로 재정의할 수 있습니다.
  */
 
-export const ADAPT_MODES = ['忠实', '抽核', '借壳'];
+export const ADAPT_MODES = ['faithful', 'core', 'borrow'];
 export const BEAT_WEIGHTS = ['major', 'minor'];
 
 /*
- * 角色分档。一刀切的「有名字角色 ≤ 6」混淆了两件事：观众要记住谁、
- * 制作要维护多少张脸。分档把它拆开——每一档的一致性投入完全不同。
- * 无名背景人不进表、不追踪、不限量。
+ * 역할 분류. 모든 것에 적용되는 '이름이 지정된 캐릭터 ≤ 6'은 관객이 누구를 기억하고 싶어하는지와 두 가지를 혼동합니다.
+ * 얼마나 많은 얼굴을 유지해야 합니까? 이를 기어로 나누십시오. 각 기어의 일관성 입력은 완전히 다릅니다.
+ * 배경을 알 수 없는 사람은 나열, 추적 또는 제한되지 않습니다.
  *
- * 从 novel-characters 的 cast.json 喂进来时按 importance 映射：
+ * 소설 캐릭터의 Cast.json에서 입력될 때 중요도별 매핑:
  * protagonist/major → lead，supporting → support，minor → functional。
  */
 export const CHARACTER_TIERS = ['lead', 'support', 'functional'];
-export const TIER_LABELS = { lead: '主角组', support: '重要配角', functional: '功能性角色' };
-/** AI 短剧的角色资产量折算——资产清单按这个自动汇总，不让模型写。 */
+/** AI 단편 드라마의 캐릭터 자산 변환 - 모델 작성을 허용하지 않고 이에 따라 자산 목록이 자동으로 요약됩니다.*/
 export const TIER_ASSET_SPEC = {
-  lead: '全套角色设定图 + 逐镜一致性核对',
-  support: '半身参考图，关键戏核对',
-  functional: '提示词直出，松散一致即可',
+  lead: '전체 인물 설정화와 컷별 일관성 검토',
+  support: '상반신 참조 이미지와 주요 장면 검토',
+  functional: '프롬프트로 생성하고 기본 일관성 확인',
 };
 /** 한국어 표시용 분급 이름·에셋 물량. tier 값(lead/support/functional)은 그대로. */
-export const TIER_LABELS_KO = { lead: '주연진', support: '주요 조연', functional: '기능 배역' };
+export const TIER_LABELS = { lead: '주연진', support: '주요 조연', functional: '기능 배역' };
 export const TIER_ASSET_SPEC_KO = {
   lead: '전체 캐릭터 설정화 + 컷별 일관성 대조',
   support: '상반신 레퍼런스, 핵심 장면에서 대조',
@@ -43,66 +42,65 @@ export const TIER_ASSET_SPEC_KO = {
 };
 
 export const DEFAULT_THRESHOLDS = {
-  maxLeads: 5,          // 主角组上限（男女主 + 主反派）
-  maxSupport: 10,       // 有名字的重要配角上限
-  maxFunctional: 10,    // 功能性角色上限（占脸不占名，name 用称呼标签）
-  maxBeatGap: 3,        // 相邻爽点最大间隔（集）
-  maxProps: 8,          // 叙事道具上限。跟主角数量一个量级——收多了就不是叙事道具，
-                        //   是场景陈设，那归 novel-art 的场景锚点管
-  // maxPrimaryScenes 不在这里——它随集数动态，见 primarySceneCap()
+  maxLeads: 5,          // 주인공 그룹의 상한 (남녀 주인공 + 주요 악역)
+  maxSupport: 10,       // 이름이 포함된 중요한 지원 문자의 최대 수
+  maxFunctional: 10,    // 기능적 역할의 상한 (얼굴은 취하고 이름은 안함, 제목표를 이름으로 사용함)
+  maxBeatGap: 3,        // 인접한 사이다 포인트 사이의 최대 거리(세트)
+  maxProps: 8,          // 서술형 아이템 제한. 주인공의 수와 같은 크기입니다. 너무 많이 수집하면 서사적 소품이 되지 않습니다.
+                        //   소설예술의 장면 앵커포인트인 장면 디스플레이이다.
+  // maxPrimaryScenes는 여기에 없습니다. 에피소드 수에 따라 동적입니다. PrimarySceneCap()을 참조하세요.
 };
 
 /**
- * 主场景上限随集数走。
+ * 에피소드 수에 따라 메인 장면의 상한선이 증가합니다.
  *
- * 这是给 **AI 短剧**定的数，不是实景剧组的数——场景是生成的，没有搭景钱，
- * 「≤ 5」那种实景经济学在这里不成立。上限守的只剩两件事：每个主场景的
- * **跨集一致性资产**（环境参考图、光照基调），以及观众的空间认知负担。
- * 所以放得宽：观赏性直接吃场景多样性，别为省不存在的钱把戏憋在一个屋里。
+ * 실제 제작진의 수가 아닌 **AI 단편드라마**에 부여된 숫자입니다. 장면이 생성되며, 장면 설정에 대한 비용은 없습니다.
+ * 여기서는 "≤ 5"라는 실제 경제학이 적용되지 않습니다. 상한선을 유지하려면 두 가지만 남았습니다. 각 주요 장면의
+ * **세트 전반에 걸쳐 일관된 자산**(환경 참조 맵, 조명 톤) 및 뷰어의 공간 인지 부하.
+ * 그러므로 넓은 마음을 가지십시오. 장면의 다양성은 시청 품질에 직접적으로 좌우됩니다. 존재하지 않는 비용을 절약하기 위해 한 방에 보관하지 마십시오.
  *
- *   上限 = clamp(4 + ⌈集数 / 10⌉, 5, 15)
+ *   상한 = 클램프(4 + ⌈에피소드 수 / 10⌉, 5, 15)
  *
- * 锚点：6 集微型剧 5 个；60 集 10 个；110 集以上封顶 15。
- * `params.thresholds.maxPrimaryScenes` 显式给了就用给的，动态值只是缺省。
+ * 기준점: 6부작 미니시리즈의 경우 5점; 60개 에피소드에 10개; 110개 이상의 에피소드는 15개입니다.
+ * 명시적으로 지정하면 `params.thresholds.maxPrimaryScenes`가 사용되며 동적 값은 기본값일 뿐입니다.
  */
 export function primarySceneCap(episodes) {
-  if (!Number.isInteger(episodes) || episodes < 1) return 8; // 没有集数信息给个居中值
+  if (!Number.isInteger(episodes) || episodes < 1) return 8; // 중간값을 줄 수 있는 에피소드 번호 정보가 없습니다.
   return Math.max(5, Math.min(15, 4 + Math.ceil(episodes / 10)));
 }
 
 /**
- * 生成难点关键词表：梗概里扫到就必须进该集的 warnings。
- * 宁可多报不可漏报——预警清单的意义就是拍摄前有人看过一眼。
+ * 어려운 키워드 목록 생성: 요약을 스캔하면 에피소드의 경고를 입력해야 합니다.
+ * 과소보고하는 것보다 과잉보고하는 것이 더 좋습니다. 경고 목록의 의미는 누군가가 촬영하기 전에 살펴봤다는 것입니다.
  */
 /*
- * 키(雨戏 등)는 warnings 에 적는 표준 enum 값이라 바꾸지 않는다. 한국어 아웃라인은
+ * 키(Rain play 등)는 warnings 에 적에는 표준 열거형 값이라든지 있다. 영어로 아웃라인은
  * RISK_ALIASES_KO 의 한국어 이름으로 적어도 같은 것으로 인정한다.
  * 정규식은 중국어 + 한국어 키워드를 함께 본다. 한국어 「비」는 비밀·준비 등과 겹쳐
  * 단독으로 쓰지 않고 빗속·빗물·폭우 같은 복합어로만 잡는다.
  */
 export const RISK_PATTERNS = {
-  雨戏: /雨|빗속|빗물|빗줄기|빗소리|빗방울|폭우|소나기|장대비|이슬비|비가 (?:내|오|쏟|퍼붓)|비를 맞/,
-  肢体接触: /吻|拥抱|相拥|牵手|贴身|扭打|搂|포옹|껴안|끌어안|키스|입맞춤|손을 (?:잡|맞잡)|손잡|몸싸움|드잡이|멱살/,
-  人群: /人群|围观|众人|满堂|满座|集市|人山|군중|인파|구경꾼|사람들이 (?:몰|모여)|장터|북적|만원/,
-  手部特写: /手部|指尖|十指|特写.{0,4}手|손끝|손가락|손 클로즈업|클로즈업.{0,4}손/,
+  '비 장면': /빗속|빗물|빗줄기|빗소리|빗방울|폭우|소나기|장대비|이슬비|비가 (?:내|오|쏟|퍼붓)|비를 맞/,
+  '신체 접촉': /포옹|껴안|끌어안|키스|입맞춤|손을 (?:잡|맞잡)|손잡|몸싸움|드잡이|멱살/,
+  '군중': /군중|인파|구경꾼|사람들이 (?:몰|모여)|장터|북적|만원/,
+  '손 클로즈업': /손끝|손가락|손 클로즈업|클로즈업.{0,4}손/,
 };
-export const RISK_ALIASES_KO = { 雨戏: '비 장면', 肢体接触: '신체 접촉', 人群: '군중', 手部特写: '손 클로즈업' };
 
-/** 梗概必须是叙述体——出现引号对白就是在写剧本，越界。
+/** 시놉시스는 서술적이어야 합니다. 인용 부호 안에 대화가 있으면 대본을 작성하고 선을 넘는 것입니다.
  *  한국어 대사는 흔히 ASCII 큰따옴표("…")로 쓰므로 함께 잡는다. */
 const DIALOGUE_RE = /「|」|『|』|“|”|"/;
 
 /* ------------------------------------------------------------------ */
-/* chunk — 按章节分卷                                                   */
+/* 청크 — 볼륨을 장으로 나눕니다*/
 /* ------------------------------------------------------------------ */
 /*
- * 长篇（80 万字级）塞不进上下文，两层 map-reduce：
- * 章 → 卷（每卷 N 章出一份中间摘要）→ 全书。
- * 识别不出章节标题就退回按字数切。
+ * 긴 기사(800,000단어)는 두 개의 맵 축소 레이어인 컨텍스트에 맞지 않습니다.
+ * 장 → 권(각 권의 N 장에 대해 중간 요약이 게시됨) → 전체 책.
+ * 장 제목을 인식할 수 없는 경우 반환되어 단어 수에 따라 잘립니다.
  */
 
 export const CHAPTER_RE =
-  /^[ \t　]*(第[0-9零一二三四五六七八九十百千两]+[章回节卷部][^\n]*|楔子[^\n]*|序章[^\n]*|尾声[^\n]*|番外[^\n]*|Chapter\s+\d+[^\n]*|제\s*[0-9]+\s*[장화편권부][^\n]*|프롤로그[^\n]*|에필로그[^\n]*|외전[^\n]*|[0-9]+[화장](?=[ \t　]|$)[^\n]*)$/gm;
+  /^[ \t　]*(Chapter\s+\d+[^\n]*|제\s*[0-9]+\s*[장화편권부][^\n]*|프롤로그[^\n]*|에필로그[^\n]*|외전[^\n]*|[0-9]+[화장](?=[ \t　]|$)[^\n]*)$/gm;
 
 export const DEFAULT_PER_VOLUME = 15;
 export const MAX_VOLUMES = 60;
@@ -126,7 +124,7 @@ export function chunkVolumes(text, perVolume = DEFAULT_PER_VOLUME) {
 
   const chapters = detectChapters(clean);
 
-  // 章节太少：按字数切（带重叠，让卡在切口上的情节两边都看得见）
+  // 챕터가 너무 적음: 단어 수에 따라 자르기(컷에 붙은 줄거리의 양쪽이 보이도록 겹치도록)
   if (chapters.length < 2) {
     const volumes = [];
     let cursor = 0;
@@ -140,7 +138,7 @@ export function chunkVolumes(text, perVolume = DEFAULT_PER_VOLUME) {
     return { volumes, chapters: 0, truncated, mode: 'size' };
   }
 
-  // 章前的引子归进第一卷
+  // 장 앞의 소개는 첫 번째 권에 포함되어 있습니다.
   const starts = chapters.map((c) => c.start);
   if (starts[0] > 0) starts.unshift(0);
 
@@ -168,14 +166,14 @@ export function slug(name) {
 }
 
 /* ------------------------------------------------------------------ */
-/* 质量门                                                               */
+/* 품질 게이트*/
 /* ------------------------------------------------------------------ */
 /*
- * checklist 的每一项都是代码，不是给模型读的文字——
- * 交给模型自觉的清单，输出质量全看它当天心情。
+ * 체크리스트의 각 항목은 모델이 읽을 텍스트가 아닌 코드입니다.
+ * 모델에 의식적인 목록을 제공하면 출력 품질은 전적으로 그날의 기분에 따라 달라집니다.
  *
- * gateReport 产出带 ✓/✗ 的结构化结果（渲染进报告的「质量门」面板），
- * validateOutline 把失败项合并进违规列表（CLI 用，exit 1）。
+ * GateReport는 ✓/✗(보고서의 "Quality Gate" 패널로 렌더링됨)로 구조화된 결과를 생성합니다.
+ * verifyOutline은 실패한 항목 병합를 위반 목록에 넣습니다(CLI의 경우 종료 1).
  */
 
 const thText = (s) => typeof s === 'string' && s.trim();
@@ -187,11 +185,10 @@ function thresholdsOf(outline) {
   return th;
 }
 
-/** 每集的正文字段，关键词扫描和对白检查都扫这三栏。 */
+/** 각 에피소드의 텍스트 필드, 키워드 스캔 및 대화 확인을 위해 이 세 개의 열을 스캔하세요.*/
 const EP_TEXT_FIELDS = ['synopsis', 'hook', 'suspense'];
 
 /*
- * 품질 게이트·검증기 진단 문구 (ko 기본 / zh 원문).
  * 언어 우선순위: 명시 lang > outline.json 최상위 lang > ko.
  * en 은 진단 문구 표가 없어 ko 로 떨어진다(게이트 label 은 렌더 단계에서 GATE_LABELS_EN 으로 번역).
  * 게이트 id·개수·판정 로직은 언어와 무관하다.
@@ -200,7 +197,7 @@ const MSG = {
   ko: {
     sep: ', ',
     semi: '; ',
-    tierCapLabel: (tier, range) => `${TIER_LABELS_KO[tier]} ${range}명`,
+    tierCapLabel: (tier, range) => `${TIER_LABELS[tier]} ${range}명`,
     persons: (n) => `${n}명`,
     sceneCapLabel: (n) => `메인 장소 ≤ ${n}`,
     sceneCount: (n) => `${n}곳`,
@@ -221,7 +218,7 @@ const MSG = {
     fieldsMissing: (list) => `칸 누락: ${list}화`,
     crowdLabel: '3인 이상 동시 등장에 분해 방안 표기됨',
     epsMissing: (list) => `누락: ${list}화`,
-    riskMissing: (ep, risk) => `${ep}화에 「${RISK_ALIASES_KO[risk] ?? risk}」(${risk}) 누락`,
+    riskMissing: (ep, risk) => `${ep}화에 「${risk}」 누락`,
     riskLabel: '생성 난점이 경고 목록에 들어감',
     refScene: (ep, id) => `${ep}화: 존재하지 않는 장소 ${id} 참조`,
     refChar: (ep, id) => `${ep}화: 존재하지 않는 인물 ${id} 참조`,
@@ -250,7 +247,7 @@ const MSG = {
     itemMissing: (key, f) => `adaptation.${key} 항목 중 ${f} 누락`,
     emptyNote: (f) => `adaptation.${f}가 있지만 비어 있음 — 결론을 쓰거나 이 키를 지우세요`,
     noChars: 'characters가 비어 있음',
-    tierOver: (tier, n, cap) => `${TIER_LABELS_KO[tier]} ${n}명, 상한 ${cap} 초과`,
+    tierOver: (tier, n, cap) => `${TIER_LABELS[tier]} ${n}명, 상한 ${cap} 초과`,
     noLead: '주연진(tier=lead) 인물이 없음',
     unnamed: '(이름 없음)',
     noId: '(id 없음)',
@@ -286,108 +283,20 @@ const MSG = {
     epNoChars: (ep) => `${ep}화 characterIds 누락`,
     epWarnings: (ep) => `${ep}화 warnings는 배열이어야 함`,
   },
-  zh: {
-    sep: '、',
-    semi: '；',
-    tierCapLabel: (tier, range) => `${TIER_LABELS[tier]} ${range} 人`,
-    persons: (n) => `${n} 位`,
-    sceneCapLabel: (n) => `主场景 ≤ ${n}`,
-    sceneCount: (n) => `${n} 个`,
-    propCapLabel: (n) => `叙事道具 ≤ ${n} 件`,
-    propCount: (n) => `${n} 件`,
-    propSkip: '大纲没有 props 字段，跳过',
-    onceLabel: '一次性场景已标注规避方案',
-    missing: (list) => `缺：${list}`,
-    gapHead: (n) => `开头 ${n} 集真空`,
-    gapMid: (a, b) => `第 ${a}–${b} 集之间断档`,
-    gapTail: (n) => `结尾 ${n} 集真空`,
-    gapLabel: (n) => `爽点间隔 ≤ ${n} 集，无真空区`,
-    ep1Hook: '第 1 集有钩子',
-    majorLabel: '大爆点不在最后一集才首次出现',
-    majorEarliest: (n) => `最早在第 ${n} 集`,
-    noMajor: '没有 major 爽点',
-    fieldsLabel: '每集梗概三栏齐全（含【钩子】【悬念】）',
-    fieldsMissing: (list) => `缺栏：第 ${list} 集`,
-    crowdLabel: '三人以上同框已标注拆解方案',
-    epsMissing: (list) => `缺：第 ${list} 集`,
-    riskMissing: (ep, risk) => `第 ${ep} 集缺「${risk}」`,
-    riskLabel: '生成难点已进预警清单',
-    refScene: (ep, id) => `第 ${ep} 集引用了不存在的场景 ${id}`,
-    refChar: (ep, id) => `第 ${ep} 集引用了不存在的角色 ${id}`,
-    refProp: (ep, id) => `第 ${ep} 集引用了不存在的道具 ${id}`,
-    refBeatEp: (id, n) => `爽点 ${id} 落在不存在的第 ${n} 集`,
-    idleChar: (id) => `角色 ${id} 从未在任何一集出现`,
-    idleScene: (id) => `场景 ${id} 从未被用到`,
-    idleProp: (id) => `道具 ${id} 从未在任何一集出现`,
-    propBadBeat: (pid, bid) => `道具 ${pid} 关联了不存在的爽点 ${bid}`,
-    refsLabelProps: '场景/角色/道具引用完整，无失业角色、无空转场景、无零集道具',
-    refsLabel: '场景/角色引用完整，无失业角色、无空转场景',
-    dlgLabel: '梗概是叙述体，无引号对白',
-    dlgBad: (list) => `第 ${list} 集出现引号`,
-    notObject: 'outline 不是对象',
-    noParams: '缺少 params（总集数/单集时长/题材/改编幅度）',
-    badEpisodes: 'params.episodes 必须是正整数',
-    badMinutes: 'params.minutesPerEpisode 必须大于 0',
-    noGenre: 'params.genre 缺失——题材决定爽点类型，不能缺',
-    badMode: (modes, got) => `params.adaptMode 必须是 ${modes}，实际是 ${got}`,
-    noAdaptation: '缺少 adaptation（改编说明）',
-    noCore: 'adaptation.core 缺失——一句话核心是整份大纲的锚',
-    notArray: (path) => `${path} 必须是数组`,
-    emptyKeep: 'adaptation.keep 至少要有一条——什么都不保还改编什么',
-    noCut: (mode) => `adaptMode=${mode} 却一条线都没砍，说不过去`,
-    itemMissing: (key, f) => `adaptation.${key} 里有条目缺 ${f}`,
-    emptyNote: (f) => `adaptation.${f} 给了但是空的——要么写结论，要么删掉这个键`,
-    noChars: 'characters 为空',
-    tierOver: (tier, n, cap) => `${TIER_LABELS[tier]} ${n} 位，超过上限 ${cap}`,
-    noLead: '没有主角组（tier=lead）角色',
-    unnamed: '(无名)',
-    noId: '(无 id)',
-    charId: (label) => `[${label}] 角色 id 必须是 C01 这种格式`,
-    charDup: (id) => `角色 id ${id} 重复`,
-    badTier: (label, tiers) => `[${label}] tier 必须是 ${tiers}（主角组/重要配角/功能性角色）`,
-    fieldMissing: (label, f) => `[${label}] 缺 ${f}`,
-    noArc: (label) => `[${label}] 缺 arc（主角组和重要配角必须有人物弧）`,
-    noFrom: (label) => `[${label}] 缺 from（← 改动记录：原著对应谁、合并了谁）`,
-    noScenes: 'scenes 为空',
-    sceneOver: (n, cap) => `主场景 ${n} 个，超过上限 ${cap}`,
-    sceneId: (label) => `[${label}] 场景 id 必须是 S01 这种格式`,
-    sceneDup: (id) => `场景 id ${id} 重复`,
-    sceneNoName: (id) => `[${id}] 场景缺 name`,
-    sceneNoPrimary: (label) => `[${label}] 场景缺 primary（是不是主场景）`,
-    propOver: (n, cap) => `叙事道具 ${n} 件，超过上限 ${cap}`,
-    propId: (label) => `[${label}] 道具 id 必须是 P01 这种格式`,
-    propDup: (id) => `道具 id ${id} 重复`,
-    propNoName: (id) => `[${id}] 道具缺 name`,
-    propNoFunction: (label) => `[${label}] 道具缺 function（它在戏里承载什么；填不出来就不该进这张表）`,
-    propBeatIds: (label) => `[${label}] beatIds 必须是数组`,
-    noBeats: 'beats 为空——爽点表是排片的骨架',
-    beatId: (label) => `[${label}] 爽点 id 必须是 B01 这种格式`,
-    beatDup: (id) => `爽点 id ${id} 重复`,
-    beatNoType: (label) => `[${label}] 缺 type（打脸/揭破/反转……）`,
-    beatWeight: (label, ws) => `[${label}] weight 只能是 ${ws}`,
-    beatEpisode: (label) => `[${label}] episode 必须是正整数`,
-    gateFail: (label, detail) => `质量门未过：${label}${detail ? `（${detail}）` : ''}`,
-    noEps: 'episodes 为空',
-    epCount: (n, want) => `分集写了 ${n} 集，params.episodes 说好 ${want} 集`,
-    epSeq: (i, ep) => `第 ${i} 个条目的 ep 是 ${ep}，编号必须从 1 连续`,
-    epNoScenes: (ep) => `第 ${ep} 集缺 sceneIds`,
-    epNoChars: (ep) => `第 ${ep} 集缺 characterIds`,
-    epWarnings: (ep) => `第 ${ep} 集 warnings 必须是数组`,
-  },
 };
 /** 진단 문구 표: 명시 lang > outline.lang > ko. 표에 없는 언어(en 등)는 ko 로. */
 const msgOf = (lang, outline) => MSG[lang] ?? MSG[outline?.lang] ?? MSG.ko;
 
 /** warnings 에 생성 난점이 올라갔는지: 중국어 표준 키 또는 한국어 별칭 어느 쪽이든 인정. */
 const hasRisk = (warnings, risk) =>
-  (warnings ?? []).includes(risk) || (warnings ?? []).includes(RISK_ALIASES_KO[risk]);
+  (warnings ?? []).includes(risk);
 
 export function gateReport(outline, lang) {
   const m = msgOf(lang, outline);
   const th = thresholdsOf(outline);
   const gates = [];
-  // enKey：中文标签会随条件变化的门（目前只有 refs），英文查表要另给一个键。
-  // 门 id 保持稳定不动——它是日志与下游对账的凭据。
+  // enKey: 조건에 따라 중국어 라벨이 변경되는 문(현재는 refs만 해당) 영어 조회 테이블에는 또 다른 키가 필요합니다.
+  // 게이트 ID는 안정적으로 유지됩니다. 이는 다운스트림과의 로그 조정 증거입니다.
   const add = (id, label, ok, detail = '', enKey = null) =>
     gates.push({ id, label, ok, detail, ...(enKey ? { enKey } : {}) });
 
@@ -396,12 +305,12 @@ export function gateReport(outline, lang) {
   const beats = Array.isArray(outline?.beats) ? outline.beats : [];
   const eps = Array.isArray(outline?.episodes) ? outline.episodes : [];
   const total = outline?.params?.episodes ?? eps.length;
-  // props 是后加的字段。**没有这个字段的旧大纲要照常通过**——两道相关的门
-  // 都明说跳过而不是报错，否则每一份存量 outline.json 一升级就全红。
+  // props는 나중에 추가된 필드입니다. **이 필드가 없는 이전 개요는 정상적으로 처리됩니다** - 두 개의 관련 문
+  // 오류를 보고하는 대신 건너뛰도록 명시되어 있습니다. 그렇지 않으면 모든 주식 개요.json이 업그레이드되는 즉시 빨간색으로 표시됩니다.
   const hasProps = Array.isArray(outline?.props);
   const props = hasProps ? outline.props : [];
 
-  // G1a–G1c 角色分档上限。主角组还要求至少 1 人——没有主角的剧不成立
+  // G1a~G1c 문자 분류의 상한입니다. 주인공 그룹에도 최소 1명이 필요합니다. 주인공이 없는 극은 성립될 수 없습니다.
   const tierCap = { lead: th.maxLeads, support: th.maxSupport, functional: th.maxFunctional };
   for (const tier of CHARACTER_TIERS) {
     const n = chars.filter((c) => c?.tier === tier).length;
@@ -414,12 +323,12 @@ export function gateReport(outline, lang) {
     );
   }
 
-  // G2 主场景上限
+  // G2 메인 씬 상한
   const primary = scenes.filter((s) => s?.primary);
   add('scene-cap', m.sceneCapLabel(th.maxPrimaryScenes), scenes.length > 0 && primary.length <= th.maxPrimaryScenes, m.sceneCount(primary.length));
 
-  // G2b 叙事道具上限。只收有特写、跨集、承载剧情的那几件；数量失控说明把场景
-  // 陈设也收进来了。没有 props 字段的旧大纲明说跳过，不判失败。
+  // G2b 내러티브 소품 캡. 클로즈업를 포함하고, 에피소드에 걸쳐 있고, 줄거리를 전달하는 항목만 포함됩니다. 통제 불능 수량은 장면이
+  // 가구도 가져왔습니다. 소품 필드가 없는 이전 윤곽선은 명시적으로 건너뛰어 실패하지 않습니다.
   add(
     'prop-cap',
     m.propCapLabel(th.maxProps),
@@ -427,8 +336,8 @@ export function gateReport(outline, lang) {
     hasProps ? m.propCount(props.length) : m.propSkip,
   );
 
-  // 场景/角色使用统计（G3、G10 共用）。
-  // 只给已登记的 id 计数——未知 id 塞进索引会让「引用不存在」那道门形同虚设。
+  // 장면/캐릭터 사용 통계(G3, G10에서 공유).
+  // 등록된 ID만 계산합니다. 알 수 없는 ID를 색인에 넣으면 "참조가 존재하지 않습니다" 문이 쓸모 없게 됩니다.
   const sceneUse = new Map(scenes.map((s) => [s?.id, 0]));
   const charUse = new Map(chars.map((c) => [c?.id, 0]));
   const propUse = new Map(props.map((pr) => [pr?.id, 0]));
@@ -438,7 +347,7 @@ export function gateReport(outline, lang) {
     for (const id of e?.propIds ?? []) if (propUse.has(id)) propUse.set(id, propUse.get(id) + 1);
   }
 
-  // G3 一次性场景要有规避方案
+  // G3 일회성 시나리오에는 회피 계획이 있어야 합니다.
   const onceNoPlan = scenes.filter((s) => sceneUse.get(s?.id) === 1 && !thText(s?.reusePlan));
   add(
     'once-scene',
@@ -447,7 +356,7 @@ export function gateReport(outline, lang) {
     onceNoPlan.length ? m.missing(onceNoPlan.map((s) => s.name ?? s.id).join(m.sep)) : '',
   );
 
-  // G4 爽点间隔 ≤ N，首尾无真空
+  // G4 사이다 포인트 간격 ≤ N, 시작과 끝 부분에 진공 없음
   const beatEps = [...new Set(beats.map((b) => b?.episode).filter((n) => Number.isInteger(n)))].sort((a, b) => a - b);
   let gapOk = beatEps.length > 0 && total > 0;
   let gapDetail = '';
@@ -469,10 +378,10 @@ export function gateReport(outline, lang) {
   }
   add('beat-gap', m.gapLabel(th.maxBeatGap), gapOk, gapDetail);
 
-  // G5 第 1 集有钩子
+  // G5 에피소드 1에는 훅가 있습니다.
   add('ep1-hook', m.ep1Hook, eps.length > 0 && thText(eps[0]?.hook), '');
 
-  // G6 大爆点不能到最后一集才第一次出现
+  // G6의 큰 한계점은 마지막회까지 처음으로 등장하지 않는다
   const majors = beats.filter((b) => (b?.weight ?? 'minor') === 'major').map((b) => b.episode);
   add(
     'major-early',
@@ -481,7 +390,7 @@ export function gateReport(outline, lang) {
     majors.length ? m.majorEarliest(Math.min(...majors)) : m.noMajor,
   );
 
-  // G7 每集三栏齐全（钩子/悬念必填）
+  // G7 각 에피소드에는 3개의 열이 있습니다(훅/서스펜스에 필수).
   const incomplete = eps.filter((e) => !EP_TEXT_FIELDS.every((f) => thText(e?.[f])));
   add(
     'ep-fields',
@@ -490,7 +399,7 @@ export function gateReport(outline, lang) {
     incomplete.length ? m.fieldsMissing(incomplete.map((e) => e.ep).join(m.sep)) : '',
   );
 
-  // G8 三人以上同框要有拆解方案
+  // G8 동일한 프레임에 3인 이상이 있을 경우 분해 계획이 있어야 합니다.
   const crowdBad = eps.filter((e) => (e?.characterIds?.length ?? 0) >= 3 && !thText(e?.crowdPlan));
   add(
     'crowd-plan',
@@ -499,7 +408,7 @@ export function gateReport(outline, lang) {
     crowdBad.length ? m.epsMissing(crowdBad.map((e) => e.ep).join(m.sep)) : '',
   );
 
-  // G9 生成难点进预警清单（关键词扫描，宁可多报）
+  // G9는 어려운 점에 대한 조기 경고 목록을 생성합니다(키워드 스캔, 더 많은 보고를 선호함)
   const riskBad = [];
   for (const e of eps) {
     const text = EP_TEXT_FIELDS.map((f) => e?.[f] ?? '').join(' ');
@@ -509,7 +418,7 @@ export function gateReport(outline, lang) {
   }
   add('risk-flag', m.riskLabel, eps.length > 0 && riskBad.length === 0, riskBad.join(m.semi));
 
-  // G10 引用完整：ID 都存在、没有失业角色、没有空转场景
+  // G10 전체 인용문: ID가 모두 존재하고, 실업자도 없고, 유휴 장면도 없습니다.
   const refBad = [];
   for (const e of eps) {
     for (const id of e?.sceneIds ?? []) if (!sceneUse.has(id)) refBad.push(m.refScene(e.ep, id));
@@ -527,7 +436,7 @@ export function gateReport(outline, lang) {
   for (const [id, n] of sceneUse) if (n === 0) refBad.push(m.idleScene(id));
   if (hasProps) {
     for (const [id, n] of propUse) if (n === 0) refBad.push(m.idleProp(id));
-    // 道具关联的爽点必须真的存在——beatIds 指错等于这件道具没有戏剧理由
+    // 소품과 연결된 사이다 포인트는 실제로 존재해야 합니다. beatIds가 잘못되었습니다. 이는 이 소품에 극적인 이유가 없음을 의미합니다.
     const beatIds = new Set(beats.map((b) => b?.id));
     for (const pr of props) {
       for (const bid of pr?.beatIds ?? []) {
@@ -543,7 +452,7 @@ export function gateReport(outline, lang) {
     hasProps ? 'refs-props' : null,
   );
 
-  // G11 梗概是叙述体
+  // G11 시놉시스는 서술형이다
   const dlgBad = eps.filter((e) => EP_TEXT_FIELDS.some((f) => DIALOGUE_RE.test(e?.[f] ?? '')));
   add(
     'no-dialogue',
@@ -559,11 +468,11 @@ export function gateReport(outline, lang) {
 /* validate                                                            */
 /* ------------------------------------------------------------------ */
 /*
- * 三档 stage 就是流程门：
- *   skeleton — 改编说明 + 人物 + 场景（快版拍板前）
- *   beats    — skeleton + 爽点表（写分集之前必须过这档）
- *   full     — 全部（默认）
- * 「步骤 4 完成前不允许写分集梗概」靠这个变成可执行的，而不是一句话。
+ * 세 번째 단계는 프로세스 게이트입니다.
+ *   스켈레톤 — 각색 설명 + 캐릭터 + 장면 (빠른 버전이 결정되기 전)
+ *   beats — 스켈레톤 + 사이다 포인트 테이블(이 파일은 에피소드를 작성하기 전에 전달되어야 함)
+ *   전체 - 모두 (기본값)
+ * "에피소드 시놉시스는 4단계가 완료될 때까지 작성할 수 없습니다."라는 문장이 아닌 이것으로 실행 가능해집니다.
  */
 
 export const STAGES = ['skeleton', 'beats', 'full'];
@@ -588,7 +497,7 @@ export function validateOutline(outline, stage = 'full', lang) {
     }
   }
 
-  // --- adaptation 改编说明 ---
+  // --- 적응 설명 ---
   const ad = outline.adaptation;
   if (!ad || typeof ad !== 'object') {
     p(m.noAdaptation);
@@ -598,7 +507,7 @@ export function validateOutline(outline, stage = 'full', lang) {
       if (!Array.isArray(ad[key])) p(m.notArray(`adaptation.${key}`));
     }
     if (Array.isArray(ad.keep) && ad.keep.length === 0) p(m.emptyKeep);
-    if (params?.adaptMode && params.adaptMode !== '忠实' && Array.isArray(ad.cut) && ad.cut.length === 0) {
+    if (params?.adaptMode && params.adaptMode !== 'faithful' && Array.isArray(ad.cut) && ad.cut.length === 0) {
       p(m.noCut(params.adaptMode));
     }
     for (const [key, fields] of [['keep', ['what', 'why']], ['cut', ['what', 'why']], ['merge', ['what', 'why']], ['risks', ['what', 'plan']]]) {
@@ -606,13 +515,13 @@ export function validateOutline(outline, stage = 'full', lang) {
         for (const f of fields) if (!thText(item?.[f])) p(m.itemMissing(key, f));
       }
     }
-    // 决策补注（可选）：给了就不能是空壳
+    // 의사결정 보충(선택): 준다면 빈껍데기가 될 수 없다.
     for (const f of ['cutNote', 'mergeNote']) {
       if (ad[f] !== undefined && !thText(ad[f])) p(m.emptyNote(f));
     }
   }
 
-  // --- characters 人物表 ---
+  // --- 캐릭터 캐릭터 목록 ---
   const chars = outline.characters;
   if (!Array.isArray(chars) || chars.length === 0) {
     p(m.noChars);
@@ -633,7 +542,7 @@ export function validateOutline(outline, stage = 'full', lang) {
         p(m.badTier(label, CHARACTER_TIERS.join('/')));
       }
       for (const f of ['name', 'role']) if (!thText(c?.[f])) p(m.fieldMissing(label, f));
-      // 功能性角色没有弧光是正常的——医生就是来缝针的
+      // 기능적 캐릭터에 호가 없는 것은 정상입니다. 의사가 꿰매기 위해 왔습니다.
       if (c?.tier !== 'functional' && !thText(c?.arc)) p(m.noArc(label));
       if (!Array.isArray(c?.from) || c.from.length === 0 || !c.from.every(thText)) {
         p(m.noFrom(label));
@@ -659,8 +568,8 @@ export function validateOutline(outline, stage = 'full', lang) {
     }
   }
 
-  // --- props 叙事道具 ---
-  // 可选字段：旧大纲没有 props 照常通过。写了就按结构查。
+  // --- 소품 이야기 소품 ---
+  // 선택 필드: 이전 개요는 소품 없이 평소대로 전달됩니다. 작성 후 구조를 확인하세요.
   if (Array.isArray(outline?.props)) {
     if (outline.props.length > th.maxProps) p(m.propOver(outline.props.length, th.maxProps));
     const seenP = new Set();
@@ -670,8 +579,8 @@ export function validateOutline(outline, stage = 'full', lang) {
       if (seenP.has(pr?.id)) p(m.propDup(pr.id));
       seenP.add(pr?.id);
       if (!thText(pr?.name)) p(m.propNoName(pr?.id));
-      // function 是这一层唯一要拍板的东西：这件物件在戏里承载什么。
-      // 填不出来说明它不是叙事道具，是场景陈设——那归 novel-art 的场景锚点管。
+      // 기능은 이 레이어에서 결정해야 할 유일한 것입니다. 즉, 극에서 이 개체가 무엇을 운반하는지입니다.
+      // 채울 수 없다면 그것은 서사적 소품이 아니라 장면 장식, 즉 소설예술의 장면 앵커튜브라는 뜻이다.
       if (!thText(pr?.function)) p(m.propNoFunction(label));
       if (pr?.beatIds !== undefined && !Array.isArray(pr.beatIds)) p(m.propBeatIds(label));
     }
@@ -679,7 +588,7 @@ export function validateOutline(outline, stage = 'full', lang) {
 
   if (stage === 'skeleton') return problems;
 
-  // --- beats 爽点表 ---
+  // --- 사이다 포인트 테이블을 능가합니다 ---
   const beats = outline.beats;
   if (!Array.isArray(beats) || beats.length === 0) {
     p(m.noBeats);
@@ -695,7 +604,7 @@ export function validateOutline(outline, stage = 'full', lang) {
       if (!Number.isInteger(b?.episode) || b.episode < 1) p(m.beatEpisode(label));
       for (const f of ['setup', 'payoff']) if (!thText(b?.[f])) p(m.fieldMissing(label, f));
     }
-    // 间隔与 major 时机在 beats 档就要卡住——这两条错了，分集写完全废
+    // 간격과 주요 타이밍은 비트 파일에 갇히게 됩니다. 이 두 가지는 잘못된 것이며 에피소드 작성은 완전히 쓸모가 없게 됩니다.
     for (const g of gateReport(outline, lang)) {
       if ((g.id === 'beat-gap' || g.id === 'major-early') && !g.ok) {
         p(m.gateFail(g.label, g.detail));
@@ -705,7 +614,7 @@ export function validateOutline(outline, stage = 'full', lang) {
 
   if (stage === 'beats') return problems;
 
-  // --- episodes 分集梗概 ---
+  // --- 에피소드 요약 ---
   const eps = outline.episodes;
   if (!Array.isArray(eps) || eps.length === 0) {
     p(m.noEps);
@@ -719,7 +628,7 @@ export function validateOutline(outline, stage = 'full', lang) {
       if (!Array.isArray(e?.characterIds) || e.characterIds.length === 0) p(m.epNoChars(e?.ep));
       if (e?.warnings !== undefined && !Array.isArray(e.warnings)) p(m.epWarnings(e?.ep));
     });
-    // 其余全部质量门（beats 档已报过的两条不再重复）
+    // 다른 모든 품질 게이트(beats 파일에 이미 보고된 두 개는 반복되지 않음)
     for (const g of gateReport(outline, lang)) {
       if (g.id === 'beat-gap' || g.id === 'major-early') continue;
       if (!g.ok) p(m.gateFail(g.label, g.detail));
@@ -730,17 +639,17 @@ export function validateOutline(outline, stage = 'full', lang) {
 }
 
 /* ------------------------------------------------------------------ */
-/* 资产清单 — 算出来的，不让模型写                                        */
+/* 자산 목록 - 모델에 의해 작성되지 않고 계산됨*/
 /* ------------------------------------------------------------------ */
 /*
- * 五件套的第五件。分集既然带了场景 ID + 角色 ID，
- * 资产清单就是纯汇总——让模型手写它一定会漏。
+ * 5종 세트의 다섯 번째 작품입니다. 에피소드에는 장면 ID + 캐릭터 ID가 있으므로
+ * 자산 목록은 순수한 요약입니다. 모델이 직접 작성하도록 하면 목표를 놓칠 수 있습니다.
  */
 
 export function computeAssets(outline, lang) {
-  // castPlan 의 label/spec 만 사람용 문구: 명시 lang > outline.lang > ko（zh/en 은 중국어 원문）
+
   const ko = (lang ?? outline?.lang ?? 'ko') === 'ko';
-  const tierLabels = ko ? TIER_LABELS_KO : TIER_LABELS;
+  const tierLabels = TIER_LABELS;
   const tierSpecs = ko ? TIER_ASSET_SPEC_KO : TIER_ASSET_SPEC;
   const eps = Array.isArray(outline?.episodes) ? outline.episodes : [];
 
@@ -754,8 +663,8 @@ export function computeAssets(outline, lang) {
     return { id: c.id, name: c.name, role: c.role, tier: c.tier, uses: episodes.length, episodes };
   });
 
-  // 道具跟场景同一个套路：分集既然带了 propIds，清单就是纯汇总。
-  // 没有 props 字段的旧大纲返回空数组，调用方按空处理即可。
+  // 소품은 장면과 동일한 루틴을 따릅니다. 에피소드에 propId가 있으므로 목록은 순수한 요약입니다.
+  // props 필드가 없는 이전 아웃라인은 빈 배열을 반환하며 호출자는 이를 빈 것으로 처리할 수 있습니다.
   const props = (outline?.props ?? []).map((pr) => {
     const episodes = eps.filter((e) => (e?.propIds ?? []).includes(pr.id)).map((e) => e.ep);
     return {
@@ -764,7 +673,7 @@ export function computeAssets(outline, lang) {
     };
   });
 
-  // 角色资产量折算：每档要备多少张脸、备到什么程度
+  // 캐릭터 자산의 변환 : 레벨별로 얼굴을 몇 개, 어느 정도 준비해야 하는지
   const castPlan = CHARACTER_TIERS.map((tier) => {
     const members = (outline?.characters ?? []).filter((c) => c?.tier === tier);
     return { tier, label: tierLabels[tier], count: members.length, names: members.map((c) => c.name), spec: tierSpecs[tier] };
@@ -786,18 +695,15 @@ export function computeAssets(outline, lang) {
 }
 
 /* ------------------------------------------------------------------ */
-/* render — 界面文案                                                    */
+/* 렌더링 — 인터페이스 카피라이팅*/
 /* ------------------------------------------------------------------ */
 /*
- * 내장 ko(기본) / zh / en 세 벌. 문구는 모두 이 표에 모으고 템플릿에 흩뿌리지 않는다 ——
  * 언어를 더하려면 키 하나를 더하면 된다.
  * 화면만 번역한다: outline.json 데이터(사이다 포인트 유형, 인명, 시놉시스)는 원문 그대로.
- * 품질 게이트 문구는 gateReport 가 ko/zh 로 직접 만들고, en 은 아래 매핑으로 label 만 번역한다.
  */
 
-/* 门标签与「跳过」提示的英文映射：质量门面板是报告的一部分，出英文报告时
- * 这里做展示层翻译——gateReport 的逻辑与诊断文案（ko/zh）一行不动。
- * 动态阈值由门自己算，映射里只写固定语义；未命中的 id 回落到原标签。 */
+/* 도어 라벨의 영어 매핑 및 "건너뛰기" 프롬프트: 품질 도어 패널은 보고서의 일부이며 영어 보고서가 발행될 때
+ * 동적 임계값은 게이트 자체에 의해 계산되며 고정된 의미 체계만 매핑에 기록됩니다. 적중되지 않은 ID는 원래 레이블로 돌아갑니다.*/
 const GATE_LABELS_EN = {
   'lead-cap': 'Leads {0}–{1}',
   'support-cap': 'Named supporting cast ≤ {0}',
@@ -816,18 +722,18 @@ const GATE_LABELS_EN = {
   'no-dialogue': 'Synopses in narrative prose, no quoted dialogue',
 };
 const GATE_SKIPS_EN = {
-    '未提供 outline.json，本门跳过（视为通过）': 'outline.json not provided — gate skipped (treated as passing)',
-    '未提供 art.json，本门跳过（视为通过）': 'art.json not provided — gate skipped (treated as passing)',
-    '未提供 script.json，本门跳过（视为通过）': 'script.json not provided — gate skipped (treated as passing)',
-    '未提供 outline/cast，本门跳过（视为通过）': 'outline/cast not provided — gate skipped (treated as passing)',
-    '未提供 cast.json，本门跳过（视为通过）': 'cast.json not provided — gate skipped (treated as passing)',
+    'outline.json 미제공으로 검사 생략(통과 처리)': 'outline.json not provided — gate skipped (treated as passing)',
+    'art.json 미제공으로 검사 생략(통과 처리)': 'art.json not provided — gate skipped (treated as passing)',
+    'script.json 미제공으로 검사 생략(통과 처리)': 'script.json not provided — gate skipped (treated as passing)',
+    'outline/cast 미제공으로 검사 생략(통과 처리)': 'outline/cast not provided — gate skipped (treated as passing)',
+    'cast.json 미제공으로 검사 생략(통과 처리)': 'cast.json not provided — gate skipped (treated as passing)',
 };
-/** 报告里的门文案：英文界面取映射，未命中或中文界面回落原文。 */
+
 const gateText = (g, lang) => {
-  // ko/zh 는 gateReport 가 이미 그 언어로 문구를 만들어 둔다
+
   if (lang !== 'en') return { label: g.label, detail: g.detail };
   const en = GATE_LABELS_EN[g.enKey ?? g.id];
-  // 阈值仍由门自己算：把中文标签里出现的数字按序填进 {0} {1}
+  // 임계값은 여전히 문 자체에 의해 계산됩니다. 중국어 라벨에 나타나는 숫자를 {0} {1}에 순서대로 입력하세요.
   const nums = String(g.label).match(/\d+(?:\.\d+)?/g) ?? [];
   const label = en ? en.replace(/\{(\d)\}/g, (m, i) => nums[Number(i)] ?? m) : g.label;
   return { label, detail: GATE_SKIPS_EN[g.detail] ?? g.detail };
@@ -839,8 +745,8 @@ const I18N = {
     htmlLang: 'ko',
     fontSerif: '"AppleMyungjo","Noto Serif KR",',
     fontSans: '"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",',
-    // adaptMode enum 값(忠实/抽核/借壳)은 그대로 두고 화면에만 한국어로 보여준다
-    modeName: { 忠实: '충실', 抽核: '핵심 추출', 借壳: '설정 차용' },
+    // adaptMode enum 값(faithful/core/borrow)은 그대로 두고 화면에만 한국어로 보여준다
+    modeName: { faithful: '충실', core: '핵심 추출', borrow: '설정 차용' },
     kicker: '숏드라마 각색 아웃라인',
     docTitle: (s) => `${s} · 숏드라마 각색 아웃라인`,
     paramsLine: (p) =>
@@ -888,7 +794,7 @@ const I18N = {
     keep: '유지', cut: '쳐내기', merge: '합치기', risks: '리스크와 대책',
     what: '내용', why: '이유', plan: '대책', evidence: '원문 근거',
     charCols: ['ID', '인물', '등급', '포지션', '인물 아크', '← 변경 기록'],
-    tier: TIER_LABELS_KO,
+    tier: TIER_LABELS,
     tierSpec: TIER_ASSET_SPEC_KO,
     castPlanTitle: '배역 에셋 물량 환산',
     castPlanCols: ['등급', '인원', '인물', '에셋 물량'],
@@ -934,105 +840,6 @@ const I18N = {
     brk: (s) => `【${s}】`,
     mdSec: (n, title) => `${n}. ${title}`,
     colophon: '아웃라인은 모델이 원문을 바탕으로 생성했고, 품질 게이트는 스크립트가 결정론적으로 검사했습니다.',
-  },
-  zh: {
-    langCode: 'zh',
-    htmlLang: 'zh',
-    fontSerif: '',
-    fontSans: '',
-    kicker: '短剧改编大纲',
-    docTitle: (s) => `${s} · 短剧改编大纲`,
-    paramsLine: (p) =>
-      `${p.episodes} 集 × ${p.minutesPerEpisode} 分钟 · ${p.genre} · ${p.adaptMode}改编`,
-    exportJson: '导出 JSON',
-    gates: '质量门',
-    gatesPass: '全部通过',
-    gatesFail: (n) => `${n} 项未过`,
-    gatePill: (okN, total) => `质量门 ${okN} / ${total}`,
-    sections: {
-      decisions: '关键决策', rhythm: '爽点节奏', episodes: '分集梗概',
-      episodesOverview: '分集概览', matrix: '每集调度矩阵',
-      sceneOverview: '场景概览', plan: '资产量折算', gates: '质量门',
-      adaptation: '改编说明', characters: '人物表', beats: '爽点表', assets: '资产清单',
-    },
-    dec: {
-      cut: '砍了哪条线', merge: '合了哪些人', majors: '大爆点落在第几集',
-      castSlots: (n, l, s, f) => `${n} 个角色位（主角组 ${l} · 重要配角 ${s} · 功能性 ${f}）`,
-      leads: '主角组', noCut: '未砍线（忠实改编）', noMajor: '没有 major 爽点',
-      first: '首个', final: '终局',
-    },
-    secNotes: {
-      decisions: '拍板过的三件事，落进纸面',
-      rhythm: (gap) => `间隔 ≤ ${gap} 集 · 无真空区`,
-      episodes: '核心交付 · 每集三栏齐全',
-      matrix: '一列 = 这一集要谁、在哪拍',
-      sceneOverview: '右上 = 出现集',
-      plan: '按档自动折算 · 不让模型写',
-      adaptation: '为什么这么改 · 附原文依据',
-    },
-    kpi: {
-      episodes: '总集数', perEp: (m) => `× ${m} 分钟`, runtime: (m) => `正片约 ${m} 分钟`,
-      beats: '爽点', beatsSub: (major, gap) => `${major} 大爆点${gap ? ` · 最大间隔 ${gap} 集` : ''}`,
-      cast: '角色', castSub: (l, s, f) => `主角 ${l} · 配角 ${s} · 功能 ${f}`,
-      scenes: '主场景', scenesOnce: (n) => (n ? `一次性场景 ${n}，需复用方案` : '无一次性场景'),
-      risks: '生成难点', risksNone: '预警清单为空',
-      mode: '改编幅度', modeSub: (cut, merge) => `砍 ${cut} 线 · 合 ${merge} 组`,
-    },
-    legendMajor: '大爆点', legendMinor: '常规爽点',
-    gapNote: (n) => `— ${n} 集空档 —`,
-    tabTimeline: '时间轴', tabTable: '明细表',
-    showAllEps: (n) => `展开全部 ${n} 集`,
-    assetsAuto: '（由分集数据自动汇总）',
-    core: '一句话核心',
-    keep: '保留', cut: '砍掉', merge: '合并', risks: '风险与对策',
-    what: '内容', why: '理由', plan: '对策', evidence: '原文依据',
-    charCols: ['ID', '角色', '层级', '定位', '人物弧', '← 改动记录'],
-    tier: TIER_LABELS,
-    tierSpec: TIER_ASSET_SPEC,
-    castPlanTitle: '角色资产量折算',
-    castPlanCols: ['层级', '人数', '角色', '资产量'],
-    planSceneRow: '场景环境',
-    planSceneSpec: '主场景各一套环境参考 + 光照基调',
-    planSceneReuse: (names) => `（+${names.join('、')}复用）`,
-    planPropRow: '叙事道具',
-    planPropSpec: '每件一套白底设定图 + 状态变体，跨集要长一样',
-    planRiskRow: '生成难点',
-    planRiskSpec: '拍摄前逐条过预警清单',
-    beatCols: ['ID', '类型', '量级', '集', '铺垫', '兑现'],
-    weight: { major: '大爆点', minor: '常规' },
-    rhythm: '爽点节奏',
-    rhythmLegend: '■ 大爆点　□ 常规　· 无爽点',
-    matrixHead: '角色 / 场景 / 道具',
-    matrixTier: '层级',
-    matrixTotal: '合计',
-    matrixScenes: '场　景',
-    matrixProps: '道　具',
-    onceScene: '一次性',
-    primaryScene: '主场景',
-    reusePlanLabel: '复用方案',
-    beatsCarried: '承载爽点',
-    castSeen: '出场角色',
-    crowdOk: '同框拆解 ✓',
-    epTitle: (n) => `第 ${n} 集`,
-    epHook: '钩子',
-    epSuspense: '悬念',
-    epScenes: '场景',
-    epCast: '人物',
-    epCrowd: '同框拆解',
-    epWarnings: '预警',
-    epsParen: (list) => `（第 ${list.join('、')} 集）`,
-    epsCount: (n) => `${n} 集`,
-    sceneCols: ['ID', '场景', '主场景', '出现集', '次数', '复用方案'],
-    propCols: ['ID', '道具', '承载什么', '出现集', '次数', '关联爽点'],
-    castCols: ['ID', '角色', '定位', '出现集', '次数'],
-    warnCols: ['难点', '涉及集'],
-    beatTypeCols: ['爽点类型', '落点（集）'],
-    yes: '是', no: '否',
-    none: '—',
-    sep: '、', semi: '；', colon: '：', pairSep: '　', tipSep: '｜',
-    brk: (s) => `【${s}】`,
-    mdSec: (n, title) => `${'一二三四五六七八九'[n - 1]}、${title}`,
-    colophon: '大纲由模型依据原文生成，质量门由脚本确定性检查。',
   },
   en: {
     langCode: 'en',
@@ -1142,7 +949,6 @@ const I18N = {
 // 언어 우선순위: --lang > outline.json 최상위 lang > ko.
 // 명시적으로 준 알 수 없는 언어는 조용히 넘기지 않고 오류로 알린다(오타 방지).
 const tOf = (lang) => {
-  if (lang && !I18N[lang]) throw new Error('보고서 화면 언어는 현재 ko / zh / en 만 내장되어 있습니다');
   return I18N[lang ?? 'ko'] ?? I18N.ko;
 };
 
@@ -1160,7 +966,7 @@ const esc = (s) =>
 const mdRow = (cells) => `| ${cells.map((c) => String(c ?? '').replace(/\|/g, '\\|')).join(' | ')} |`;
 const mdHead = (cols) => [mdRow(cols), mdRow(cols.map(() => '---'))].join('\n');
 
-/** 人物表按档排：主角组在前，功能性角色垫底。 */
+/** 캐릭터 목록은 단계별로 배열되어 있으며, 주인공 그룹이 맨 앞에 있고, 기능적인 캐릭터가 맨 아래에 있습니다.*/
 const byTier = (characters) =>
   [...characters].sort((a, b) => CHARACTER_TIERS.indexOf(a.tier) - CHARACTER_TIERS.indexOf(b.tier));
 
@@ -1173,7 +979,7 @@ export function renderMarkdown(outline, lang) {
 
   out.push(`# ${t.docTitle(source)}`, '', `> ${t.paramsLine(params)}`, '');
 
-  // 质量门放最前面——先看有没有病，再看内容
+  // 품질문을 전면에 배치 - 먼저 질병이 있는지 확인한 후 내용물을 살펴보세요.
   out.push(`## ${t.gates}`, '');
   for (const g of gates) out.push(`- ${g.ok ? '✅' : '❌'} ${gateText(g, t.langCode).label}${!g.ok && g.detail ? ` — ${gateText(g, t.langCode).detail}` : ''}`);
   out.push('');
@@ -1218,7 +1024,7 @@ export function renderMarkdown(outline, lang) {
   for (const s of assets.scenes) {
     out.push(mdRow([s.id, s.name, s.primary ? t.yes : t.no, s.episodes.join(t.sep), s.uses, s.reusePlan ?? '—']));
   }
-  // 道具表：没有 props 的旧大纲不出这张表，不留一张空表占位
+  // 소품 테이블: 소품이 없는 이전 아웃라인에는 이 테이블이 없으며 빈 테이블을 자리 표시자로 남겨두지 않습니다.
   if (assets.props.length) {
     out.push('', mdHead(t.propCols));
     for (const pr of assets.props) {
@@ -1249,31 +1055,31 @@ export function renderMarkdown(outline, lang) {
 /* render — html                                                       */
 /* ------------------------------------------------------------------ */
 /*
- * 业内评审用的单页报告：1600 宽，全部平铺可 Cmd+F。设计约定见
- * references/report-style.md。区块顺序按「先交付后存档」排：
- *   KPI 带 → 爽点节奏（时间轴）→ 分集梗概 → 调度矩阵 + 场景概览
- *   → 资产量折算 → 人物表 → 改编说明 → 质量门
- * 所有图形都是内联 SVG/CSS —— 不引任何库，报告离线双击能开。
- * 配色跑过 dataviz 验证器：大爆点 #8a3324 / 常规 #c56a4e，六项全过。
+ * 업계 검토를 위한 단일 페이지 보고서: 너비 1600, 모두 타일링 가능 Cmd+F. 디자인 계약 보기
+ * 참조/보고서 스타일.md. 블록은 "먼저 전달, 나중에 보관" 순서로 정렬됩니다.
+ *   KPI 벨트 → 사이다 포인트 리듬(타임라인) → 에피소드 요약 → 스케줄링 매트릭스 + 장면 개요
+ *   → 자산량 변환 → 캐릭터 테이블 → 적응 지침 → 품질 게이트
+ * 모든 그래픽은 인라인 SVG/CSS입니다. 라이브러리가 포함되어 있지 않으며 보고서를 두 번 클릭하여 오프라인으로 열 수 있습니다.
+ * 색상 일치는 dataviz 유효성 검사기(핫스팟 #8a3324 / 일반 #c56a4e)를 통과했으며 6개 범주를 모두 통과했습니다.
  */
 
-/** 报告里内嵌的数据就是 outline.json 原样——编辑完能直接喂回 render。 */
+/** 보고서에 포함된 데이터는 있는 그대로의 outlook.json입니다. 편집 후 렌더링을 위해 직접 피드백할 수 있습니다.*/
 function embedOutline(outline) {
   return JSON.stringify(outline).replace(/</g, '\\u003c');
 }
 
-/** SVG 坐标保留一位小数，别把浮点尾巴写进产物。 */
+/** SVG 좌표 유지에는 소수점 이하 한 자리가 있으므로 제품에 부동 소수점 꼬리를 쓰지 마십시오.*/
 const r1 = (n) => Math.round(n * 10) / 10;
 
-/** 截断到 n 个字，超出加省略号。按码点数，中英混排不劈字。 */
+/** n 단어로 자르고 그 뒤에 줄임표를 추가합니다. 코드 포인트 수에 따라 중국어와 영어가 문자 분리 없이 혼합됩니다.*/
 const snip = (s, n) => {
   const a = [...String(s ?? '')];
   return a.length > n ? `${a.slice(0, n).join('')}…` : String(s ?? '');
 };
 
 /**
- * 出现集列表 → 幽灵编号：连续区间合写（1,2,3 → 1–3），
- * 离散且不超过 4 个用间隔点（1 · 6），再多只报数量。
+ * 발생 설정 목록 → 고스트 번호 : 연속 간격 공동 작성(1,2,3 → 1~3),
+ * 이산형 및 4개 이하의 간격이 사용됩니다(1 · 6). 그 이상은 수량만 보고됩니다.
  */
 export function fmtEps(eps, t = I18N.ko) {
   if (!eps?.length) return '—';
@@ -1285,11 +1091,11 @@ export function fmtEps(eps, t = I18N.ko) {
   return t.epsCount(a.length);
 }
 
-/* ---------- 爽点节奏：剧情时间轴 ---------- */
+/* ---------- 사이다 포인트 리듬: 플롯 타임라인 ----------*/
 /*
- * 一条地平线贯穿全剧，爽点是轴上的节点，标签上下交替防撞。
- * 60 集以上按每行 20 集折行，同一条轴的延续。
- * 空档直接标在轴上；超过 maxBeatGap 的空档标成铁锈红——违规在图上自己喊。
+ * 수평선은 연극 전체를 관통하며 사이다 포인트는 축의 노드이며 충돌을 방지하기 위해 레이블이 위아래로 교대로 표시됩니다.
+ * 60개가 넘는 에피소드가 한 줄에 20개의 에피소드로 접혀 있으며, 같은 축의 연속이다.
+ * 중립 기어는 축에 직접 표시됩니다. maxBeatGap을 초과하는 중립 기어는 붉은색으로 표시됩니다. 위반 사항은 지도에 표시됩니다.
  */
 
 const RH = { W: 1520, PADX: 30, ROWH: 176, AXIS: 92, PER_ROW: 20 };
@@ -1305,9 +1111,9 @@ function renderRhythm(outline, t) {
   const x = (ep) => r1(RH.PADX + (((ep - 1) % cols) + 0.5) * colW);
   const axisY = (ep) => rowOf(ep) * RH.ROWH + RH.AXIS;
   const parts = [];
-  const tickParts = []; // 刻度最后画——自带底衬，压在节点竖线上仍可读；反过来会被竖线盖住
+  const tickParts = []; // 눈금은 마지막에 그려집니다. 자체 뒷면이 있으며 노드의 수직선을 누르면 계속 읽을 수 있습니다. 그러면 수직선으로 덮이게 됩니다.
 
-  // 每行一条轴线 + 集刻度
+  // 한 줄에 하나의 축 + 스케일 설정
   for (let r = 0; r < rows; r++) {
     const epsInRow = Math.min(total - r * cols, cols);
     const y = r * RH.ROWH + RH.AXIS;
@@ -1321,7 +1127,7 @@ function renderRhythm(outline, t) {
     }
   }
 
-  // 空档标注：同一行内、间距够宽才画；超阈值的标成铁锈红
+  // 간격 표시: 간격이 충분히 넓은 경우에만 같은 선 안에 그립니다. 임계값을 초과하는 항목은 적갈색으로 표시됩니다.
   const beatEps = [...new Set(beats.map((b) => b.episode))].sort((a, b) => a - b);
   for (let i = 1; i < beatEps.length; i++) {
     const [e1, e2] = [beatEps[i - 1], beatEps[i]];
@@ -1332,7 +1138,7 @@ function renderRhythm(outline, t) {
     parts.push(`<text class="gapnote${bad ? ' bad' : ''}" x="${mx}" y="${axisY(e1) - 12}" text-anchor="middle">${esc(t.gapNote(gap))}</text>`);
   }
 
-  // 节点：标签上下交替；同一集多个爽点时后来的翻到对面
+  // 노드: 레이블이 위 아래로 번갈아 나타납니다. 같은 에피소드에 사이다 포인트가 여러 개 있으면 나중에 나온 것이 반대쪽으로 향합니다.
   const sideUsed = new Map(); // `${ep}:up` / `${ep}:down`
   beats.forEach((b, i) => {
     let side = i % 2 === 0 ? 'up' : 'down';
@@ -1364,7 +1170,7 @@ function renderRhythm(outline, t) {
 </div>`;
 }
 
-/* ---------- 通用小件 ---------- */
+/* ---------- 일반 소품 ----------*/
 
 const secHead = (no, title, note) =>
   `<div class="sec-h"><span class="no">${no}</span><h2>${esc(title)}</h2>${note ? `<span class="note">${esc(note)}</span>` : ''}</div>`;
@@ -1382,7 +1188,7 @@ export function renderHtml(outline, lang) {
   const total = params.episodes;
   const beatsOf = (ep) => beats.filter((b) => b.episode === ep);
 
-  // ---- KPI 带 ----
+  // ---- KPI 벨트 ----
   const beatEps = [...new Set(beats.map((b) => b.episode))].sort((a, b) => a - b);
   let maxGap = 0;
   for (let i = 1; i < beatEps.length; i++) maxGap = Math.max(maxGap, beatEps[i] - beatEps[i - 1]);
@@ -1404,7 +1210,7 @@ export function renderHtml(outline, lang) {
   <div class="kpi"><div class="l">${esc(t.kpi.mode)}</div><div class="v mode">${esc(t.modeName?.[params.adaptMode] ?? params.adaptMode)}</div><div class="d">${esc(t.kpi.modeSub(ad.cut.length, ad.merge.length))}</div></div>
 </div>`;
 
-  // ---- 分集卡 ----
+  // ---- 에피소드 카드 ----
   const epCards = episodes
     .map((e) => {
       const bs = beatsOf(e.ep);
@@ -1419,8 +1225,8 @@ export function renderHtml(outline, lang) {
     })
     .join('\n');
 
-  // ---- 每集调度矩阵 ----
-  // 格宽随集数收：整行铺开的前提下尽量占满 1600 宽
+  // ---- 각 에피소드의 일정표 ----
+  // 그리드의 너비는 에피소드 수에 따라 다릅니다. 전체 행이 펼쳐져 있는 경우 전체 1600제곱미터 너비를 차지하도록 노력하세요.
   const cw = total <= 20 ? 26 : total <= 40 ? 20 : total <= 60 ? 16 : 12;
   const mxRow = (name, tierLabel, epsIn, cls, tail) => {
     const set = new Set(epsIn);
@@ -1433,7 +1239,7 @@ export function renderHtml(outline, lang) {
     ...assets.scenes.map((s) =>
       mxRow(s.name, s.primary ? t.primaryScene : t.onceScene, s.episodes, ' sc', s.uses === 1 ? `${s.uses} ⚠` : String(s.uses)),
     ),
-    // 道具段：没有 props 的旧大纲整段不出，不留一个空标题
+    // 소품 섹션: 소품이 없는 기존 개요의 전체 섹션이 표시되지 않으며 빈 제목도 남지 않습니다.
     ...(assets.props.length
       ? [
         `<tr class="div"><td colspan="${total + 3}">${esc(t.matrixProps)}</td></tr>`,
@@ -1456,12 +1262,12 @@ export function renderHtml(outline, lang) {
   ${onceNotes ? `<p class="mnote">${onceNotes}</p>` : ''}
 </div>`;
 
-  // ---- 场景概览卡 ----
+  // ---- 시나리오 개요 카드 ----
   const scards = assets.scenes
     .map((s) => {
       const set = new Set(s.episodes);
       const strip = Array.from({ length: total }, (_, i) => `<i class="${set.has(i + 1) ? `on${s.primary ? '' : ' lt'}` : ''}"></i>`).join('');
-      // 承载爽点按类型去重计数——「小打脸 ×5」比重复列五遍可读
+      // 사이다 포인트를 들고 유형별 중복 계산 - "작은 얼굴 때리기 × 5"는 열을 5번 반복하는 것보다 더 읽기 쉽습니다.
       const carried = beats.filter((b) => set.has(b.episode));
       const carriedByType = {};
       for (const b of carried) carriedByType[b.type] = (carriedByType[b.type] ?? 0) + 1;
@@ -1481,7 +1287,7 @@ export function renderHtml(outline, lang) {
     })
     .join('\n');
 
-  // ---- 资产量折算（含场景环境与生成难点，全部算出来）----
+  // ---- 자산량 환산(장면 환경 및 생성 난이도 포함, 모두 계산) ----
   const onceNames = onceScenes.map((s) => s.name);
   const planRows = [
     ...assets.castPlan.map((p) => [esc(t.tier[p.tier] ?? p.label), String(p.count), esc(p.names.join(t.sep) || t.none), esc(t.tierSpec[p.tier] ?? p.spec)]),
@@ -1491,7 +1297,7 @@ export function renderHtml(outline, lang) {
       esc(primaryScenes.map((s) => s.name).join(t.sep) + (onceNames.length ? t.planSceneReuse(onceNames) : '')),
       esc(t.planSceneSpec),
     ],
-    // 道具行：没有 props 的旧大纲不出这一行
+    // 소품 라인: 소품이 없는 이전 윤곽선에는 이 라인이 없습니다.
     ...(assets.props.length
       ? [[
         esc(t.planPropRow),
@@ -1503,7 +1309,7 @@ export function renderHtml(outline, lang) {
     [esc(t.planRiskRow), String(riskTotal), esc(riskTotal ? riskSub : t.none), esc(t.planRiskSpec)],
   ];
 
-  // ---- 关键决策：拍板三件事，砍线/合人来自改编说明，大爆点与角色位算出来 ----
+  // ---- 주요 결정: 세 가지 결정, 줄 자르기/참여하는 사람들은 적응 지침에서 나오고, 큰 중단점과 캐릭터 위치가 계산됩니다. ----
   const majorBeats = beats.filter((b) => (b.weight ?? 'minor') === 'major').sort((a, b) => a.episode - b.episode);
   const leadNames = characters.filter((c) => c.tier === 'lead').map((c) => c.name);
   const decisions = `<div class="dec3">
@@ -1533,7 +1339,7 @@ export function renderHtml(outline, lang) {
   </div>
 </div>`;
 
-  // ---- 质量门 ----
+  // ----품질 게이트----
   const gateList = `<ul class="gate">
   ${gates
     .map(
@@ -1885,12 +1691,12 @@ const USAGE = `novel-outline.mjs — novel-outline 스킬의 결정론적 도구
                                       stage: skeleton / beats / full(기본 full)
   checkup <outline.json>              진단 모드: 품질 게이트 ✓/✗만 출력, 미통과가 있으면 exit 1
   render <outline.json> [--html|--md] 아웃라인 보고서를 stdout으로 렌더링(기본 --md)
-         [--lang ko|zh|en]            화면 언어: --lang 우선, 다음은 outline.json의
+         [--lang ko|en]            화면 언어: --lang 우선, 다음은 outline.json의
                                       lang 필드, 기본 ko. 데이터 내용은 번역하지 않음
   assets <outline.json>               자동 집계한 에셋 목록 JSON 출력
   slug <name>                         작품명을 안전한 파일 이름으로 변환
 
-validate / checkup 도 --lang ko|zh 로 진단 문구 언어를 고를 수 있습니다(우선순위 동일).
+validate / checkup 도 --lang ko 로 진단 문구 언어를 고를 수 있습니다(우선순위 동일).
 
 chunk 옵션:
   --per-volume <n>   권당 장 수, 기본 ${DEFAULT_PER_VOLUME}`;
@@ -1931,40 +1737,37 @@ function main(argv) {
 
   if (cmd === 'validate') {
     const [path] = rest;
-    if (!path) throw new Error('사용법: validate <outline.json> [--stage skeleton|beats|full] [--lang ko|zh]');
+    if (!path) throw new Error('사용법: validate <outline.json> [--stage skeleton|beats|full] [--lang ko]');
     const stage = flag(rest, '--stage', 'full');
     if (!STAGES.includes(stage)) throw new Error(`--stage 는 ${STAGES.join('/')} 중 하나여야 합니다`);
     const outline = readJson(path);
     const lang = flag(rest, '--lang', null);
-    const zh = (lang ?? outline?.lang) === 'zh';
     const problems = validateOutline(outline, stage, lang);
     if (problems.length) {
-      console.error(zh ? `✗ ${problems.length} 处违规（stage=${stage}）：\n` : `✗ 위반 ${problems.length}건(stage=${stage}):\n`);
+      console.error(`✗ 위반 ${problems.length}건(stage=${stage}):\n`);
       for (const x of problems) console.error('  ' + x);
       process.exit(1);
     }
-    console.log(zh ? `✓ 通过校验（stage=${stage}）` : `✓ 검증 통과(stage=${stage})`);
+    console.log(`✓ 검증 통과(stage=${stage})`);
     return;
   }
 
   if (cmd === 'checkup') {
     const [path] = rest;
-    if (!path) throw new Error('사용법: checkup <outline.json> [--lang ko|zh]');
+    if (!path) throw new Error('사용법: checkup <outline.json> [--lang ko]');
     const outline = readJson(path);
     const lang = flag(rest, '--lang', null);
-    const zh = (lang ?? outline?.lang) === 'zh';
     const gates = gateReport(outline, lang);
     for (const g of gates) console.log(`${g.ok ? '✓' : '✗'} ${g.label}${!g.ok && g.detail ? ` — ${g.detail}` : ''}`);
     const failed = gates.filter((g) => !g.ok).length;
-    if (zh) console.log(failed ? `\n✗ ${failed} 项未过` : '\n✓ 全部通过');
-    else console.log(failed ? `\n✗ ${failed}개 미통과` : '\n✓ 모두 통과');
+    console.log(failed ? `\n✗ ${failed}개 미통과` : '\n✓ 모두 통과');
     if (failed) process.exit(1);
     return;
   }
 
   if (cmd === 'render') {
     const [path] = rest;
-    if (!path) throw new Error('사용법: render <outline.json> [--html|--md] [--lang ko|zh|en]');
+    if (!path) throw new Error('사용법: render <outline.json> [--html|--md] [--lang ko|en]');
     const outline = readJson(path);
     // 언어 우선순위: --lang > outline.json 최상위 lang 필드 > ko(render 함수 안에서 해석)
     const lang = flag(rest, '--lang', null);
@@ -1974,7 +1777,7 @@ function main(argv) {
 
   if (cmd === 'assets') {
     const [path] = rest;
-    if (!path) throw new Error('사용법: assets <outline.json> [--lang ko|zh]');
+    if (!path) throw new Error('사용법: assets <outline.json> [--lang ko]');
     console.log(JSON.stringify(computeAssets(readJson(path), flag(rest, '--lang', null) ?? undefined), null, 2));
     return;
   }
@@ -1988,7 +1791,7 @@ function main(argv) {
   throw new Error(`알 수 없는 명령 ${cmd}\n\n${USAGE}`);
 }
 
-// 软链安装时 argv[1] 是链接路径，两边都取 realpath 才能比得上
+// 소프트 링크를 설치할 때 argv[1]이 링크 경로입니다. 양쪽에서 realpath를 취해야만 비교할 수 있습니다.
 function isMainModule() {
   if (!process.argv[1]) return false;
   try {
@@ -1999,7 +1802,7 @@ function isMainModule() {
 }
 
 if (isMainModule()) {
-  // `render ... | head` 这类管道提前关闭时安静退出，别甩 EPIPE 堆栈
+  // `render ... | head` 이런 종류의 파이프가 일찍 닫히면 조용히 종료하고 EPIPE 스택을 덤프하지 마십시오.
   process.stdout.on('error', (e) => {
     if (e.code === 'EPIPE') process.exit(0);
     throw e;

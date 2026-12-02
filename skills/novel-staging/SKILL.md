@@ -9,7 +9,7 @@ description: |
   품질 게이트 8개는 모두 스크립트가 결정적으로 검사한다(판독한 물건 수, 물건이 그림에 있는지, 출연 인물이 빠짐없이 정확한지,
   등장한 사람이 판독한 물건에 놓였는지, 같은 쪽에 사람이 겹치지 않는지, 보조 출연자 위치를 적었는지……).
   novel-script의 script.json과 novel-art의 art.json으로 뼈대를 미리 채운다. 의존성 없음, API 키 없음.
-  Use when asked to 배치, 오프닝 배치, 군중 씬 배치, 누가 어디 앉나, 자리 배치, 동선, 블로킹, 站位, blocking, staging for AI short drama.
+  배치, 부활 배치, 교체 플레이 배치, 누가 어디에 위치하는지, 자리 배치, 동선, 블로킹, 차단, AI 단편 드라마 준비를 요청할 때 사용합니다.
 allowed-tools:
   - Read
   - Write
@@ -23,9 +23,9 @@ triggers:
   - 자리 배치
   - 동선
   - 블로킹
-  - 站位
-  - 开场站位
-  - 走位
+  - 포지션
+  - 오프닝 위치
+  - 움직임
   - blocking
   - staging
 metadata:
@@ -113,7 +113,7 @@ node {baseDir}/scripts/novel-staging.mjs render staging.json > staging-report.ht
 - 보조 출연자 수를 늘리고 줄이고, 어디 있는지 적습니다. 오프닝 블로킹 문장과 이 씬의 검사가 실시간으로 바뀝니다
 - 고친 내용은 브라우저에 저장되어 새로 고쳐도 남습니다. **「JSON 내보내기」**로 고친 staging.json을 내려받습니다
 
-내보낸 파일로 `staging.json`을 덮어쓰고 **Step 4를 다시 돌립니다.** 보고서 화면 언어는 `--lang` > staging.json 최상위 `lang` > 한국어 순이고, `--lang zh`는 중국어, `--lang en`은 영어 화면입니다(영어 블로킹 문장은 판독할 때 적은 다른 언어 이름 `alt`를 씀). 그림이 다른 곳에 있으면 `--images <폴더>`로 가리킵니다.
+내보낸 파일로 `staging.json`을 덮어쓰고 **Step 4를 다시 돌립니다.** 보고서 화면 언어는 `--lang` > staging.json 최상위 `lang` > 한국어 순이고, `--lang en`은 영어 화면입니다(영어 블로킹 문장은 판독할 때 적은 다른 언어 이름 `alt`를 씀). 그림이 다른 곳에 있으면 `--images <폴더>`로 가리킵니다.
 
 사용자가 한 문장으로 고쳐 달라고 할 수도 있습니다(「호 영감을 뱃머리로 옮겨 줘」). `staging-pass.md`의 「한 문장으로 고치기」대로, 말한 사람만 고치고 다시 검증합니다.
 
@@ -121,7 +121,6 @@ node {baseDir}/scripts/novel-staging.mjs render staging.json > staging-report.ht
 
 ```bash
 node {baseDir}/scripts/novel-staging.mjs blocking staging.json            # 씬마다 한 줄: 씬 표기 + 오프닝 블로킹 문장
-node {baseDir}/scripts/novel-staging.mjs blocking staging.json --lang zh  # 중국어
 node {baseDir}/scripts/novel-staging.mjs blocking staging.json --lang en  # 영어
 ```
 
@@ -167,8 +166,8 @@ seed는 script.json을 받고, `--art`는 장소 이름을, `--outline`은 인�
 node {baseDir}/scripts/selftest.mjs
 ```
 
-단언 133개, 모델을 부르지 않고 비용도 들지 않습니다. 품질 게이트 8개마다 뚫리는 경우를 하나씩 확인하고, 평면 기하·끌어 놓기 위치·블로킹 문장(한국어·중국어·영어)·seed·보고서(한·중·영 화면, 이스케이프, 그림 삽입)를 다룹니다. 페이지에 넣은 알고리즘 사본을 소스에서 따로 다시 만들어 명령줄 결과와 같은지도 확인합니다. 스크립트를 고쳤으면 먼저 이것부터 돌리세요.
+단언 133개, 모델을 부르지 않고 비용도 들지 않습니다. 품질 게이트 8개마다 뚫리는 경우를 하나씩 확인하고, 평면 기하·끌어 놓기 위치·블로킹 문장(한국어·영어)·seed·보고서(한국어·영어 화면, 이스케이프, 그림 삽입)를 다룹니다. 페이지에 넣은 알고리즘 사본을 소스에서 따로 다시 만들어 명령줄 결과와 같은지도 확인합니다. 스크립트를 고쳤으면 먼저 이것부터 돌리세요.
 
 ## 함께 들어 있는 예시
 
-`{baseDir}/examples/渡口-staging.json`: 『나루터(渡口)』의 장소 세 곳(나루터 잔교, 나룻배 선실, 건너편 갈대밭)과 아홉 씬의 오프닝 배치. 예시 대본·미술과 대조해 품질 게이트를 모두 통과합니다. 예시에는 설정화가 없어 세 장소 모두 설정 프롬프트로 추정했습니다(`readFrom: prompt`). 품질 기준이자 자체 테스트 픽스처이며, 중국어 데이터(`lang: "zh"`)라 `--lang`을 주지 않으면 중국어로 렌더링됩니다. 한국어 화면은 `--lang ko`로 봅니다.
+`{baseDir}/examples/나루터-staging.json`: 『나루터』의 장소 세 곳(나루터 잔교, 나룻배 선실, 건너편 갈대밭)과 아홉 씬의 오프닝 배치. 예시 대본·미술과 대조해 품질 게이트를 모두 통과합니다. 예시에는 설정화가 없어 세 장소 모두 설정 프롬프트로 추정했습니다(`readFrom: prompt`). 한국어 예제이며 자체 테스트에도 사용합니다.

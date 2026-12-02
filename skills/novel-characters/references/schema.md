@@ -4,7 +4,7 @@
 
 ```json
 {
-  "source": "渡口",
+  "source": "나루터",
   "lang": "ko",
   "summary": "민국 시기의 어느 새벽, 강 나루터에 짙은 안개가 걷히지 않았다. 사십 년째 배를 모는 늙은 뱃사공이 여느 때처럼 배를 띄우고, 차례로 배에 오르는 것은……",
   "characters": [ /* 캐릭터 카드 */ ]
@@ -15,7 +15,7 @@
 | --- | --- | --- |
 | `source` | 예 | 작품명/편명, 보고서 제목에 씀 |
 | `lang` | 예 | 보고서 언어, 기본 `ko` |
-| `ui` | 경우에 따라 | 화면 문구 번역. `lang` 이 `ko`/`zh`/`en`/`ja` 이면 **필요 없음**(내장). 그 밖의 언어는 **필수**, 없으면 `validate` 가 오류를 냄. `ui-template <lang>` 으로 골격을 만들어 번역. 일부 키만 덮어써도 되고, 빠진 키는 내장 영어로 채움 |
+| `ui` | 경우에 따라 | 화면 문구 번역. `lang` 이 `ko`/`en`/`ja` 이면 **필요 없음**(내장). 그 밖의 언어는 **필수**, 없으면 `validate` 가 오류를 냄. `ui-template <lang>` 으로 골격을 만들어 번역. 일부 키만 덮어써도 되고, 빠진 키는 내장 영어로 채움 |
 | `summary` | 예 | **줄거리 요약**, 보고서 언어(기본 한국어)로 3–5문장. 시공간 배경, 핵심 상황, 인물들이 한자리에 모인 계기. 보고서 상단에 표시되어 원문을 보지 않아도 이 인물들이 어떤 관계인지 알 수 있게 함. 결말 스포일러 금지, 추천사처럼 쓰지 않음 |
 | `characters` | 예 | 캐릭터 카드 배열 |
 
@@ -25,8 +25,8 @@
 
 ```json
 {
-  "name": "老周",
-  "aliases": ["老伯"],
+  "name": "주 노인",
+  "aliases": ["주 어르신"],
   "importance": "major",
   "oneLiner": "나루터에서 사십 년 동안 배를 몬 늙은 뱃사공. 한쪽 눈이 하얗게 흐려 있다.",
 
@@ -39,12 +39,12 @@
     "temperament": "입을 열면 목구멍에 강물이 반쯤 걸린 듯 웅얼거리고 가라앉는다. ……",
     "motivation": "배를 건너편까지 몰고 가는 것. 안개가 아무리 짙어도 배를 띄운다.",
     "arc": "정지. 그는 이 강의 일부다.",
-    "relationships": [{ "name": "沈知微", "relation": "그에게 길을 묻는 젊은 손님" }],
-    "evidence": ["雾一厚，连自己的手都看不清。"]
+    "relationships": [{ "name": "심지유", "relation": "그에게 길을 묻는 젊은 손님" }],
+    "evidence": ["안개가 너무 짙어서 내 손도 선명하게 보이지 않습니다."]
   },
 
   "image": {
-    "prompt": "Character design sheet of an elderly Chinese ferryman ...",
+    "prompt": "Character design sheet of an elderly ferryman ...",
     "promptLocal": "캐릭터 설정화: 일흔 살 안팎의 중국인 늙은 뱃사공……",
     "negativePrompt": "young face, smooth poreless skin, perfectly symmetrical face, dead eyes without catchlights, helmet hair, extra fingers, ...",
     "tags": ["character sheet", "three-quarter view", "neutral background"],
@@ -70,7 +70,7 @@
 | 필드 | 타입 | 언어 | 설명 |
 | --- | --- | --- | --- |
 | `name` | string | 원문 | 원문에서 가장 많이 쓰인 호칭 |
-| `aliases` | string[] | 원문 | 다른 호칭. 직업 명사(예: 「货郎」)는 `identity` 로 가고 여기에는 넣지 않음 |
+| `aliases` | 문자열[] | 해석 | 다른 호칭.
 | `importance` | enum | — | `protagonist` / `major` / `supporting` / `minor`, **이 넷만 허용** |
 | `oneLiner` | string | **로컬 언어** | 이 사람을 한 문장으로 |
 | `persona.*` | — | **로컬 언어** | `personality` 는 3–5개 단어 |
@@ -99,6 +99,6 @@
 
 `scripts/novel-characters.mjs validate <cast.json> <book.txt>` 가 검사하는 것: 구조 완결성, `importance` 열거값, **인용 원문 일치**, **이미지 프롬프트에 인물 이름 없음**, **언어 분담**. 위반은 하나씩 나열하고 exit 1.
 
-`lang=ko` 에서 사람용 음색 필드는 한글을 포함한 CJK 문자가 하나도 없으면(예: 영어로 씀) 위반이고, 일본어 가나가 섞여도 위반입니다. 원작이 중국어일 때 한자 고유명사가 섞이는 것은 허용합니다.
+`lang=ko`일 때 사람이 읽는 음색 설명에는 한글이 들어 있어야 합니다.
 
 스크립트는 옷차림이 인물 신분에 맞는지 판단하지 않습니다. 그것은 카드를 만들 때 `profile-pass.md` 의 신분–외형 의미 자체 점검으로 해결합니다. 구조 검증을 통과했다고 외형 설계의 의미까지 통과한 것은 아닙니다.

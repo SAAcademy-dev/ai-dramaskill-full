@@ -1,4 +1,4 @@
-// 사람이 읽는 문구: 리포트 화면과 확인표. 한국어(기본)·중국어·영어·일본어를 내장하고, 그 밖의 언어는
+
 // 모델이 ui-template을 보고 그 자리에서 번역해 intake의 ui 필드에 넣는다(또는 render --ui로 파일 전달).
 // 명령줄 안내 메시지는 agent용이라 여기 없다.
 //
@@ -45,47 +45,6 @@ export const UI = {
       old: '나이 든 피부, 햇볕과 바람에 그을림, 검버섯, 표정 근육을 따라 난 주름',
     },
     defaultBack: '뒤에서 본 머리 모양, 상의와 하의의 뒷면, 발뒤꿈치',
-  },
-  zh: {
-    htmlLang: 'zh-CN',
-    title: '角色参考图',
-    lead: '一张确认过的正面全身照（锚点）为根，其余每张都只参考它。',
-    staleLegend: '红框 = 已过期：锚点、参考图或文字描述变了，这张要重出。鼠标移到图上可以看原因。',
-    layout: '版面', without: '无细节图', with: '有细节图',
-    views: {
-      'front-full': '正面全身（锚点）', 'face-front': '正脸大头照', 'side-full': '侧面 90°（面朝右）',
-      'back-full': '背面', 'face-45': '45° 大头照（面朝左）',
-    },
-    slots: { hair: '头发 / 发饰', neck: '领口', sleeve: '袖口', feet: '鞋' },
-    fields: {
-      identity: '身份', face: '脸型五官', hair: '发型', build: '身形', top: '上装', bottom: '下装',
-      skin: '皮肤', backCue: '背面', detail: '细节 · {x}',
-    },
-    sources: { stated: '原话', inferred: '推断', default: '默认' }, untested: '未实测',
-    identityLine: '{text}（{age} 岁 · {gender}）', female: '女', male: '男',
-    outfitDefault: '常态',
-    confirmTitle: '{name} · {outfit} · 待确认',
-    descSummary: '角色描述（确认表）',
-    notGenerated: '未生成 · 第 {n} 档',
-    noAnchor: '还没有锚点', anchorConfirmed: '锚点已确认', anchorAuto: '锚点未经人工确认（配置为自动）', anchorPending: '锚点待确认',
-    tier1Only: '第一档 · 只有锚点', tierN: '第 {n} 档', look: '画风：{x}',
-    looks: { 'realistic-photo': '写实照片', anime: '动漫' },
-    face45Extra: '45° 大头照（第四档，不进版面）',
-    mixed: '这组图混用了 {x}：一致性来自同一张锚点，可以混用，请多看一眼质感是否衔接。',
-    allViews: '全部视图',
-    th: { view: '视图', tier: '档', version: '版本', model: '模型', seed: '种子', id: '标识', state: '状态' },
-    stNone: '未生成', stStale: '已过期', stGate: '门未过',
-    stale: { layers: '文字描述改过了', look: '画风快照变了', refMissing: '参考图 {view} 不见了', refChanged: '参考图 {view} 已换成 v{v}' },
-    gates: {
-      format: '文件是 PNG', size: '单边 300–5760 像素', 'ratio-range': '宽高比 0.4–2.5', 'ratio-target': '比例为 {x}',
-      bytes: '文件 ≤ 20MB', whiteFull: '四边够白', whiteFace: '上边与两侧上半够白', white: '背景够白',
-    },
-    defaultSkin: {
-      young: '年轻皮肤，鼻翼脸颊有细微毛孔，肤色自然略不匀，素颜',
-      adult: '成年人的自然皮肤，可见毛孔，肤色略不匀',
-      old: '上了年纪的皮肤，风吹日晒，有老年斑，皱纹顺表情肌走',
-    },
-    defaultBack: '从后面看到的发型、上衣与下装的背面、脚跟',
   },
   en: {
     htmlLang: 'en',
@@ -174,7 +133,7 @@ export const UI = {
 export const BUILTIN = Object.keys(UI);
 export const LANG_RE = /^[a-z]{2,3}(-[A-Za-z0-9]+)*$/;
 
-/** 把 base 的每个叶子键列出来（a.b.c），用来检查自译的 ui 是否齐全。 */
+/** 자체 번역된 UI가 완전한지 확인하기 위해 기본(a.b.c)의 각 리프 키를 나열합니다.*/
 function leaves(o, pre = '') {
   return Object.entries(o).flatMap(([k, v]) => (v && typeof v === 'object' ? leaves(v, `${pre}${k}.`) : [`${pre}${k}`]));
 }
@@ -189,15 +148,15 @@ function merge(base, over) {
   return out;
 }
 
-/** 自译 ui 缺了哪些键（非内置语言必须齐全，否则报告半中半英）。 */
+/** 자체 번역된 UI에서 누락된 키는 무엇입니까(내장되지 않은 언어가 완전해야 합니다. 그렇지 않으면 보고서는 중국어 절반, 영어 절반이 됩니다).*/
 export function uiMissing(ui) {
   return leaves(UI.en).filter((p) => typeof get(ui ?? {}, p) !== 'string' || !get(ui, p).trim());
 }
 
 /**
- * 取某语言的文案。内置语言可以只覆盖一部分；其他语言必须给齐全的 ui，否则抛错。
+ * 특정 언어로 카피라이팅을 받으세요. 내장 언어는 그 일부만 다룰 수 있습니다. 다른 언어는 완전한 UI를 제공해야 하며, 그렇지 않으면 오류가 발생합니다.
  * @param lang 언어 코드, 기본값 ko
- * @param custom intake / asset 里的 ui，或 render --ui 读进来的
+ * @param 사용자 정의 흡입/자산의 ui 또는 render --ui로 읽습니다.
  */
 export function uiFor(lang = 'ko', custom = null) {
   if (UI[lang]) return custom ? merge(UI[lang], custom) : UI[lang];
@@ -206,13 +165,13 @@ export function uiFor(lang = 'ko', custom = null) {
   return merge(UI.en, custom);
 }
 
-/** 填占位符 {x}。 */
+/** 자리표시자 {x}를 입력하세요.*/
 export const fmt = (s, vars = {}) => String(s).replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m));
 
-/** 给模型翻译用的骨架：英文原文 + 说明。 */
+/** 모델 번역을 위한 뼈대: 영어 원본 텍스트 + 설명.*/
 export function uiTemplate(lang) {
   return {
-    _说明: [
+    _instructions: [
       `값을 하나씩 ${lang}(으)로 번역하세요. {n} {x} {name} 같은 자리표시자는 그대로 두고, 키 이름은 바꾸지 마세요.`,
       '번역이 끝나면 블록 전체를 intake.json 최상위 ui 필드에 넣거나(동시에 "lang": "' + lang + '"도 적기), 파일로 저장해 render --ui로 넘기세요.',
     ],

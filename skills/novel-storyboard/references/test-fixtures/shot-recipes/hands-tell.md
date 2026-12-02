@@ -1,9 +1,9 @@
 ---
 id: hands-tell
-name: 手部代言
+name: 손 보증
 name_en: Hands tell it
 cuts: [1, 2]
 sizes: [close, extreme-close]
 cameras: [Static Shot, Push In]
-must_phrases: [只拍手部, 不露脸]
+must_phrases: [손만 보이고 얼굴은 프레임 밖]
 ---

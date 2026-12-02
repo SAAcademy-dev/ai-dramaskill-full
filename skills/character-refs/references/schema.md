@@ -11,7 +11,7 @@
   "ui": { … },                        // 내장 언어가 아닐 때만: 직접 번역한 화면 문구
   "layers": {                         // 캐릭터 레이어: 의상을 바꿔도 변하지 않는 것
     "identity": { "age": 17, "gender": "female", "en": "…", "text": "…", "source": "stated" },
-    "face":  { "en": "…", "text": "…", "source": "stated" },   // en은 프롬프트에, text는 사람이 읽음(옛 에셋의 zh도 인식)
+    "face":  { "en": "…", "text": "…", "source": "stated" },   // en은 프롬프트에, text는 사람이 읽음
     "hair":  { … },
     "build": { … },                   // 생략 가능
     "skin":  { … },                   // 생략 가능, 생략하면 나이에 맞춰 채움
@@ -24,7 +24,7 @@
       "bottom": { … },
       "details": [ { "slot": "hair", "en": "…", "text": "…", "source": "stated" }, … ],
       "overrides": {},                // 이 의상에서 바꿀 캐릭터 레이어. 예: 머리 모양 변경 { "hair": { … } }
-      "look": { "id": "anime", "label": { "ko": "애니메이션", "zh": "动漫", "en": "Anime", "ja": "アニメ" }, "medium": "drawn",
+      "look": { "id": "anime", "label": { "ko": "애니메이션", "en": "Anime", "ja": "アニメ" }, "medium": "drawn",
                 "style": "…", "clean": "…", "neg": "…" },   // 화풍 스냅숏. medium: photo 사진 / drawn 그린 그림
       "upgrades": [ { "tier": 2, "reason": "3화에 얼굴 클로즈업 있음", "at": "…" } ],
       "views": {

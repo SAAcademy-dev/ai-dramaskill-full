@@ -1,149 +1,106 @@
-[![中文](https://img.shields.io/badge/%E4%B8%AD%E6%96%87-8b1a1a?style=for-the-badge)](README.md)
-[![English](https://img.shields.io/badge/English-f2e3e3?style=for-the-badge&labelColor=f2e3e3&color=b07070)](README.en.md)
-[![关注作者 X](https://img.shields.io/badge/%E5%85%B3%E6%B3%A8%E4%BD%9C%E8%80%85-%40eternityspring-b07070?style=for-the-badge&labelColor=8b1a1a&logo=x&logoColor=f2e3e3)](https://x.com/eternityspring)
+[English](README.en.md)
 
 # character-refs
 
-给任何故事里的角色**真出**参考图——小说改编、自己原创的故事、单独设计一个角色都行，不需要小说原文。一段话描述角色，出一组能直接挂进视频模型（H3 / Wan / Seedance）的参考图。
+어떤 이야기의 캐릭터든 레퍼런스 이미지를 **실제로 뽑아 줍니다.** 소설 각색, 직접 만든 이야기, 캐릭터 하나만 따로 디자인하는 경우 모두 되고, 소설 원문은 필요 없습니다. 캐릭터를 한 단락으로 설명하면 영상 모델(H3 / Wan / Seedance)에 바로 붙일 수 있는 레퍼런스 이미지 한 세트가 나옵니다.
 
-![角色参考图报告](assets/report.webp)
 
-**一组图只有一个根**：正面全身锚点。只有它是文生图，大头照、侧面、背面、细节图都只参考这张锚点，
-图与图之间不再互相参考——任何一张出坏了，单独重出这一张，不牵连别的。
+**세트마다 뿌리는 하나**: 정면 전신 앵커입니다. 텍스트로만 생성하는 이미지는 이것뿐이고, 얼굴 클로즈업·측면·뒷모습·세부 컷은 모두 이 앵커만 참고하며 서로는 참고하지 않습니다. 그래서 한 장이 잘못 나와도 그 한 장만 다시 뽑으면 되고 다른 이미지는 건드리지 않습니다.
 
-## 分档，默认出到第二档
+## 단계: 기본은 2단계까지
 
-| 档位 | 内容 | 什么时候出 |
+| 단계 | 내용 | 언제 |
 | --- | --- | --- |
-| 1 | 正面全身（锚点） | 总是，第一张 |
-| 2（默认） | 正脸大头照、90° 侧面、背面 | 默认就出齐 |
-| 3 | 细节图：用户点名的、角色最能认出来的地方；没有就用默认的头发 / 发饰、领口、袖口、鞋 | 有配饰或服装局部的特写 |
-| 4（默认不出） | 45° 大头照 | 明确要 |
+| 1 | 정면 전신(앵커) | 항상, 첫 장 |
+| 2(기본) | 정면 얼굴 클로즈업, 90° 측면, 뒷모습 | 기본으로 뽑음 |
+| 3 | 세부 컷: 사용자가 지목한 곳, 또는 캐릭터를 가장 잘 알아볼 수 있는 곳. 없으면 머리 / 머리 장식, 옷깃, 소맷부리, 신발 | 액세서리나 의상 일부의 클로즈업 |
+| 4(기본은 안 뽑음) | 45° 얼굴 클로즈업 | 요청할 때만 |
 
-依据是一次 H3 实测：只挂正面全身，服装和背影都对，但脸会走样；加一张大头照，脸最接近。所以默认出齐第二档，细节图和 45° 按需再加。
+H3 실측 기준: 전신 앵커만 붙이면 의상과 뒷모습은 맞지만 얼굴이 흐트러지고, 얼굴 클로즈업을 더하면 얼굴이 가장 비슷해집니다. 그래서 2단계를 기본으로 뽑고 세부 컷과 45° 얼굴 클로즈업은 필요할 때 더합니다.
 
-## 一次性输入
+## 한 번에 받는 입력
 
-不用一项一项填。一段话：
+채울 양식이 없습니다. 한 단락이면 충분합니다. agent가 신원, 얼굴, 머리, 체형, 피부, 상의, 하의, 세부 필드로 나누고, 빈 곳을 채우고, 필드마다 출처(원문 / 추론 / 기본값)를 표시한 뒤 확인표를 출력합니다. 나이, 성별, 시대를 추론할 수 없을 때만 묻습니다.
 
-> 阿禾，十六岁，1920 年代江南茶山上的采茶姑娘。个子小，常年在山上晒，脸是麦色的，眉眼弯弯，笑起来左边有个酒窝……
+## 모델
 
-agent 拆进身份、脸、头发、身形、皮肤、上装、下装、细节各字段，缺的自己补，每项标来源（原话 / 推断 / 默认），
-打印确认表给你看。只有年龄、性别、年代推不出来才会问。
+네 가지 중 처음 쓸 때 고르고 그 뒤로 계속 씁니다.
 
-## 模型
-
-四种，第一次使用时选，之后一直沿用：
-
-| | 说明 |
+| | 설명 |
 | --- | --- |
-| `qwen` | Qwen Image 2.1，走自己的 ComfyUI。每张 25–50 秒，尺寸精确，不吃订阅额度 |
-| `codex` | 本机 codex 内置出图（GPT）。不要 API key，但吃 ChatGPT 订阅额度（Plus 约 25 张触顶） |
-| `openai` | OpenAI Images API，默认 gpt-image-2，按量计费 |
-| `custom:<名字>` | 自己的出图命令，模板里填 `{prompt_file}` `{refs}` `{out}` `{width}` `{height}` |
+| `qwen` | 자체 ComfyUI의 Qwen Image 2.1. 장당 25–50초, 크기 정확, 구독 한도 안 씀 |
+| `codex` | 로컬 codex 내장 이미지 생성(GPT). API key는 필요 없지만 ChatGPT 구독 한도를 씀(Plus는 약 25장에서 한도) |
+| `openai` | OpenAI Images API, 기본 gpt-image-2, 사용량 과금 |
+| `custom:<이름>` | 내 명령, `{prompt_file}` `{refs}` `{out}` `{width}` `{height}` 템플릿 |
 
-**主图和派生图可以使用不同模型，重出单张也能换。**一致性来自同一张锚点，不来自同一个模型——
-Qwen 锚点 + GPT 派生、GPT 锚点 + Qwen 派生、同一组里混用，实测都衔接得上。每张图记录自己的模型，混用只提醒。
+**앵커와 파생 이미지에 다른 모델을 쓸 수 있고, 어느 한 장이든 다른 모델로 다시 뽑을 수 있습니다.** 일관성은 같은 앵커에서 나오지 같은 모델에서 나오지 않습니다. Qwen 앵커 + GPT 파생, GPT 앵커 + Qwen 파생, 한 세트 안에서 섞어 쓰기 모두 실측에서 자연스럽게 이어졌습니다. 이미지마다 모델을 기록하고, 섞어 쓰면 알려 주기만 합니다.
 
-## 画风
+## 화풍
 
-内置两个预设，名字中英文都认：
+내장 프리셋 두 가지, 한국어·영어 이름을 모두 알아듣습니다.
 
 ```bash
-node scripts/character-refs.mjs new 阿禾-intake.json --out out/                 # 默认动漫；写实用 --look 写实
-node scripts/character-refs.mjs looks                                            # 列出全部预设
+node scripts/character-refs.mjs new examples/아린-intake.json --out out/        # 기본은 애니메이션. 사진은 --look 실사
+node scripts/character-refs.mjs looks                                         # 전체 프리셋 목록
 ```
 
-| 预设 | 名字 | 实测 |
+| 프리셋 | 이름 | 실측 |
 | --- | --- | --- |
-| 动漫（默认） | `动漫` / `卡通` / `anime` | Qwen 四档全部通过 |
-| 写实照片 | `写实` / `realistic` | Qwen 与 GPT 多个角色 |
+| 애니메이션(기본) | `애니메이션` / `애니` / `anime` / | Qwen, 4단계 모두 전달 |
+| 실사 사진 | `실사` / `realistic` / | Qwen과 GPT, 다양한 캐릭터 |
 
-要自己的画风：`look-template 动漫 > my-look.json`，改完 `--look my-look.json`。已有角色换画风用 `restyle`，
-换完全组标过期、从锚点重出。画风和角色是分开的两层，角色描述里不许写画风词——同一个阿禾，换个预设就是另一种画法。
+내 화풍을 쓰려면 `look-template anime > my-look.json`으로 뽑아 고친 뒤 `--look my-look.json`. 기존 캐릭터의 화풍을 바꾸려면 `restyle`을 쓰며, 모든 이미지가 만료되므로 앵커부터 다시 뽑습니다. 화풍과 캐릭터는 다른 레이어이고 캐릭터 설명에 화풍 단어를 쓰면 막힙니다. 같은 캐릭터를 다른 프리셋으로 돌리면 그냥 다른 방식으로 그려질 뿐입니다.
 
-## 标识与重出
+## 식별자와 재생성
 
-每张图都有标识 `角色/造型/视图/版本`（如 `阿禾/default/face-front/v2`），写在文件名、`asset.json` 和 PNG 元数据三处。
+이미지마다 `캐릭터/의상/뷰/버전` 식별자(예: `아린/default/face-front/v2`)가 파일 이름, `asset.json`, PNG 메타데이터(UTF-8 iTXt라 한글도 그대로)에 들어갑니다.
 
 ```bash
-node scripts/character-refs.mjs gen 阿禾/asset.json detail-neck --model codex   # 单独重出一张，存成新版本
+node scripts/character-refs.mjs gen out/아린/asset.json detail-neck --model codex   # 한 장만 새 버전으로 다시 뽑기
 ```
 
-重出不覆盖旧版。冻结的只有三样：锚点文件、画风快照、文字描述。任何一样变了，依赖它的图标成过期：
-重出锚点 → 其余全部过期；重出大头照 → 挂了它的头发 / 领口细节过期；改了描述 → 全部过期。只标记，不删除。
+옛 버전은 절대 덮어쓰지 않습니다. 고정되는 것은 앵커 파일, 화풍 스냅숏, 텍스트 설명 세 가지뿐입니다. 하나가 바뀌면 그것에 기대는 이미지가 만료로 표시됩니다. 새 앵커 → 나머지 전부 만료, 새 얼굴 클로즈업 → 머리 / 옷깃 세부 만료, 설명 수정 → 전부 만료. 만료된 이미지는 표시만 하고 지우지 않습니다.
 
-## 质量门
+## 품질 게이트
 
-代码检查，`check` 不过就 exit 1：
+코드로 검사하며 실패하면 `check`가 exit 1: 한 변 300–5760px, 가로세로비 0.4–2.5, 뷰의 목표 비율(2:3 / 4:5 / 1:1), ≤ 20MB(H3 / Wan / Seedance 참고 이미지 조건의 교집합), 흰 배경(전신은 네 가장자리, 얼굴 클로즈업은 윗변과 양옆 위쪽만, 세부 컷은 건너뛴다고 명시), 만료 여부. **게이트는 생김새, 각도, 구도를 판단하지 못합니다.** 이미지를 직접 보세요.
 
-| 门 | 规则 |
-| --- | --- |
-| 尺寸 | 单边 300–5760 像素 |
-| 宽高比 | 0.4–2.5 |
-| 比例 | 跟视图要求的一致（2:3 / 4:5 / 1:1） |
-| 大小 | ≤ 20MB |
-| 背景 | 全身图查四边够白；大头照只查上边和两侧上半段；细节图跳过并明说 |
-| 过期 | 见上 |
+## 리포트
 
-前四道是 H3 / Wan / Seedance 参考图要求的交集。**门查不了长相、角度和取景**，那几项要自己看图。
+`render`는 외부 의존성 없는 HTML 한 장을 씁니다. 1단계는 카드 한 장, 2단계부터는 설정화 레이아웃(왼쪽 얼굴 클로즈업, 오른쪽 위 정면 / 측면 / 뒷모습, 오른쪽 아래 세부 컷 줄)이며, 세부 컷은 기본으로 숨기고 버튼 한 번으로 전환합니다. 만료된 이미지는 빨간 테두리가 붙고 위쪽 범례가 설명하며, 마우스를 올리면 이유가 보입니다. 레이아웃은 한 장의 합성 이미지로 생성하지 않고 코드로 짭니다. 합성 이미지를 참고로 쓰면 모델이 사람을 작게 그리기 때문입니다.
 
-## 报告
+리포트 화면은 한국어(기본)·영어·일본어가 내장되어 있습니다(`render --lang en`). 그 밖의 언어는 agent가 그 자리에서 화면 문구를 번역합니다. 캐릭터 설명은 쓴 그대로 두고, 이미지 프롬프트는 항상 영어입니다. 한국어 리포트는 `<html lang="ko">`와 한국어 글꼴(Apple SD Gothic Neo, Noto Sans KR, Malgun Gothic)을 앞에 둔 글꼴 스택을 씁니다. 이미지 라벨은 PNG에 그려 넣지 않고 HTML로 겹쳐 표시하므로 한글이 그대로 나옵니다.
 
-`render` 出一张双击就能开的 HTML：一档只有一张卡片；二档起是设定图版面（左大头照，右上正面 / 侧面 / 背面，右下细节条），
-默认不显示细节图，页面上一键切换。过期的图标红框，页面顶部有图例，鼠标移上去能看到原因。界面内置中文、英文、日文（`render --lang en`），其他语言由 agent 现场翻一份文案；
-角色描述保持原文，提示词永远英文。版面由代码排，不生成拼接大图——拼接图当参考图，模型会把人画小。
-
-## 命令行直接使用
+## 명령줄
 
 ```bash
 node scripts/character-refs.mjs config --model qwen --confirm-anchor yes --qwen-env-file ~/comfy.env
-node scripts/character-refs.mjs intake-check examples/阿禾-intake.json
-node scripts/character-refs.mjs new examples/阿禾-intake.json --out out/
-node scripts/character-refs.mjs gen out/阿禾/asset.json          # 出锚点，停下等确认
-node scripts/character-refs.mjs confirm out/阿禾/asset.json
-node scripts/character-refs.mjs gen out/阿禾/asset.json          # 补齐第二档：大头照、侧面、背面
-node scripts/character-refs.mjs gen out/阿禾/asset.json --tier 3 --reason "E03 有发饰特写"
-node scripts/character-refs.mjs check out/阿禾/asset.json
-node scripts/character-refs.mjs render out/阿禾/asset.json --out out/character-refs.html
+node scripts/character-refs.mjs intake-check examples/아린-intake.json
+node scripts/character-refs.mjs new examples/아린-intake.json --out out/
+node scripts/character-refs.mjs gen out/아린/asset.json          # 앵커를 뽑고 확인을 기다리며 멈춤
+node scripts/character-refs.mjs confirm out/아린/asset.json
+node scripts/character-refs.mjs gen out/아린/asset.json          # 2단계 채우기: 얼굴 클로즈업, 측면, 뒷모습
+node scripts/character-refs.mjs gen out/아린/asset.json --tier 3 --reason "3화에 머리 장식 클로즈업"
+node scripts/character-refs.mjs check out/아린/asset.json
+node scripts/character-refs.mjs render out/아린/asset.json --out out/character-refs.html
 ```
 
-## 文件
+## 예시
 
-```
-SKILL.md                    给 agent 读的工作流
-scripts/
-  character-refs.mjs  config / intake-check / new / gen / confirm / check / render
-  core.mjs                  视图、提示词、输入校验、版本与过期、检查门
-  models.mjs                四个出图适配器
-  looks.mjs                 画风预设表（写实、动漫）
-  i18n.mjs                  报告与确认表的界面文案（中英日）
-  png.mjs                   PNG 读写与元数据（零依赖）
-  selftest.mjs              自测，不调模型
-references/
-  intake.md                 一段描述怎么拆成字段
-  prompting.md              实测出来的提示词写法
-  models.md                 四个模型的接法与实测
-  schema.md                 asset.json 结构
-examples/
-  阿禾-描述.txt              一句话描述
-  阿禾-intake.json           拆好的输入
-assets/
-  report.webp               报告截图（阿禾，锚点 GPT、其余 Qwen）
-```
+- `examples/아린-설명.txt` / `아린-intake.json`: 1970년대 부산 자갈치 시장의 열일곱 살 소녀(`lang: "ko"`)
 
-## 自测
+## 자체 테스트
 
 ```bash
 node scripts/selftest.mjs
 ```
 
-233 项断言，不调模型、不花额度，Qwen 和 GPT Image 使用本地假服务器校验请求格式，完整流程使用自定义命令造的白底图跑通。
+267개 단언, 모델 호출 없음, 한도 사용 없음. Qwen과 GPT Image 어댑터는 로컬 가짜 서버로 검사하고, 전체 흐름은 흰 빈 이미지를 만드는 사용자 명령으로 처음부터 끝까지 돌립니다. 한국어 기본 동작과 `--lang en / ja` 전환도 검사합니다.
 
-## 已知短板
+## 알려진 한계
 
-- 实测过的画风只有写实和动漫；动漫版 45° 大头照同样转不够（Qwen 约 20–30°）
-- 小疤痕容易画成新伤；双排扣这类大面积细节取景偏远
-- Qwen 的领口细节会把粗布画得像丝绒，这一张换 codex 重出
-- `openai` 只验过请求格式，没有使用真 key 跑过
-- **只在 macOS + Node 24 上实测过**
+- 실측한 화풍은 실사와 애니메이션뿐입니다. 애니메이션의 45° 얼굴 클로즈업도 덜 돌아갑니다(Qwen에서 약 20–30°)
+- 작은 흉터가 새 상처처럼 보이기 쉽고, 더블 버튼 같은 넓은 세부는 구도가 너무 넓어집니다
+- Qwen은 옷깃 세부 컷의 거친 무명을 벨벳 같은 광택으로 그립니다. 그 한 장은 codex로 다시 뽑으세요
+- `openai` 어댑터는 요청 형식만 검증했고 실제 key로 돌려 보지 않았습니다
+- **macOS + Node 24에서만 테스트했습니다**

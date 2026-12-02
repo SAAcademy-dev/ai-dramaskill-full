@@ -12,11 +12,11 @@
 
 ## 다국어
 
-화면 문구는 `novel-characters.mjs` 의 `STRINGS` 표에 있고, `ko` / `zh` / `en` / `ja` 네 벌이 내장되어 있습니다(기본 `ko`). 언어를 추가하려면 키를 하나 추가하고, **템플릿에 특정 언어 문구를 하드코딩하지 마세요** — `renderCharacter` / `renderGraph` / `renderHtml` 이 받는 `t` 가 바로 그 표입니다.
+화면 문구는 `novel-characters.mjs` 의 `STRINGS` 표에 있고, `ko` / `en` / `ja` 네 벌이 내장되어 있습니다(기본 `ko`). 언어를 추가하려면 키를 하나 추가하고, **템플릿에 특정 언어 문구를 하드코딩하지 마세요** — `renderCharacter` / `renderGraph` / `renderHtml` 이 받는 `t` 가 바로 그 표입니다.
 
 내장 표에 없는 언어는 스킬이 그 자리에서 번역해 `cast.json` 의 `ui` 에 넣고, `strings()` 가 합칩니다. 그래서 지원 언어가 내장 표에 묶이지 않습니다. 함수 템플릿(`docTitle` / `counts` / `graphCounts` 등)은 **`ui` 로 덮어쓸 수 없고**, 알 수 없는 언어 코드는 `en` 골격으로 돌아가지만 `<html lang>` 에는 실제 언어 코드를 씁니다. (알 수 없는 코드를 `ko` 가 아니라 `en` 으로 떨어뜨리는 것은 의도적입니다: `ui-template` 이 영어 골격을 내므로, 번역되지 않은 키도 영어로 남아야 일관됩니다.)
 
-글꼴 스택은 언어를 따릅니다. `lang=ko` 이면 `"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic"`(본문)과 `"AppleMyungjo","Noto Serif KR"`(명조)를 맨 앞에 두고, 그 밖의 언어는 기존 중국어 글꼴 뒤에 한글 글꼴을 붙여 한글이 섞여도 깨지지 않게 합니다. Markdown 출력도 `ko` 에서는 전각 「、」「：」 대신 반각 쉼표·콜론을 씁니다.
+- 한국어 화면은 Apple SD Gothic Neo, Noto Sans KR, Malgun Gothic을 우선 사용합니다.
 
 ## 골격
 
@@ -70,7 +70,7 @@
 
 ### 3. 추론 표시는 강조한다
 
-`（推断）`, `(inferred)`, `(추정)` 은 `marked()` 가 자동으로 `<span class="inf">` 로 감싸 옅은 녹슨 적색 바탕을 줍니다. 반각/전각 × 推断/inferred/추정 모든 조합을 인식해야 합니다.
+`(inferred)`, `(추정)` 은 `marked()` 가 자동으로 `<span class="inf">` 로 감싸는 빛슨 아래 베이스를. 반각/전각 × 추론/추정 모든 재설정을 인식해야 합니다.
 
 이것이 이 보고서의 시그니처 디테일입니다. 이 도구의 핵심 약속은 「무엇이 원문 근거가 있고, 무엇이 쓸 수 있게 하려고 보완한 것인가」이며, 그것을 시각으로 만드는 편이 문서에 쓰는 것보다 쓸모 있습니다. 바닥글에도 설명이 한 줄 있습니다.
 

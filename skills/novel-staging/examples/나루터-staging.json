@@ -1,14 +1,14 @@
 {
-  "source": "渡口",
-  "lang": "zh",
+  "source": "나루터",
+  "lang": "ko",
   "locations": [
     {
       "sceneId": "S02",
-      "name": "渡口栈桥",
+      "name": "나루터 잔교",
       "readFrom": "prompt",
       "items": [
         {
-          "name": "靠岸的渡船",
+          "name": "정박된 페리",
           "alt": "moored ferry",
           "plan": [
             0.12,
@@ -19,7 +19,7 @@
           "on": true
         },
         {
-          "name": "栈桥水端",
+          "name": "가대 물 끝",
           "alt": "water end of the pier",
           "plan": [
             0.42,
@@ -30,7 +30,7 @@
           "on": true
         },
         {
-          "name": "断裂的第七块桥板",
+          "name": "부러진 일곱 번째 교량판",
           "alt": "broken seventh plank",
           "plan": [
             0.42,
@@ -41,7 +41,7 @@
           "on": true
         },
         {
-          "name": "栈桥岸端",
+          "name": "가대 해안 끝",
           "alt": "shore end of the pier",
           "plan": [
             0.42,
@@ -52,7 +52,7 @@
           "on": true
         },
         {
-          "name": "挑灯木杆",
+          "name": "전등 기둥",
           "alt": "lantern pole",
           "plan": [
             0.62,
@@ -63,7 +63,7 @@
           "on": false
         },
         {
-          "name": "系缆石桩",
+          "name": "계류용 돌 더미",
           "alt": "mooring stone",
           "plan": [
             0.62,
@@ -74,7 +74,7 @@
           "on": false
         },
         {
-          "name": "岸端土坡",
+          "name": "강가 비탈",
           "alt": "earth bank at the shore",
           "plan": [
             0.1,
@@ -88,11 +88,11 @@
     },
     {
       "sceneId": "S01",
-      "name": "渡船船舱",
+      "name": "페리 선실",
       "readFrom": "prompt",
       "items": [
         {
-          "name": "船头撑篙台",
+          "name": "활 극 극",
           "alt": "bow poling deck",
           "plan": [
             0.3,
@@ -103,7 +103,7 @@
           "on": true
         },
         {
-          "name": "船头铜铃",
+          "name": "활 종",
           "alt": "bow bronze bell",
           "plan": [
             0.74,
@@ -114,7 +114,7 @@
           "on": false
         },
         {
-          "name": "第一排坐板",
+          "name": "첫 번째 줄 좌석",
           "alt": "first bench row",
           "plan": [
             0.16,
@@ -125,7 +125,7 @@
           "on": true
         },
         {
-          "name": "第二排磨白的坐板",
+          "name": "광택 처리된 흰색 시트의 두 번째 줄",
           "alt": "worn second bench row",
           "plan": [
             0.16,
@@ -136,7 +136,7 @@
           "on": true
         },
         {
-          "name": "第三排坐板",
+          "name": "세 번째 줄 좌석",
           "alt": "third bench row",
           "plan": [
             0.16,
@@ -147,7 +147,7 @@
           "on": true
         },
         {
-          "name": "第四排坐板",
+          "name": "네 번째 줄 좌석",
           "alt": "fourth bench row",
           "plan": [
             0.16,
@@ -158,7 +158,7 @@
           "on": true
         },
         {
-          "name": "第五排坐板",
+          "name": "5열 시트 패널",
           "alt": "fifth bench row",
           "plan": [
             0.16,
@@ -169,7 +169,7 @@
           "on": true
         },
         {
-          "name": "第六排坐板",
+          "name": "6열 좌석",
           "alt": "sixth bench row",
           "plan": [
             0.16,
@@ -180,7 +180,7 @@
           "on": true
         },
         {
-          "name": "西侧舱壁",
+          "name": "서쪽 격벽",
           "alt": "west hull side",
           "plan": [
             0.04,
@@ -191,7 +191,7 @@
           "on": false
         },
         {
-          "name": "东侧舱壁",
+          "name": "동쪽 격벽",
           "alt": "east hull side",
           "plan": [
             0.9,
@@ -205,11 +205,11 @@
     },
     {
       "sceneId": "S03",
-      "name": "对岸芦苇滩",
+      "name": "반대편 갈대 해변",
       "readFrom": "prompt",
       "items": [
         {
-          "name": "芦苇浪线",
+          "name": "리드 웨이브 라인",
           "alt": "reed line",
           "plan": [
             0.0,
@@ -220,7 +220,7 @@
           "on": false
         },
         {
-          "name": "一线滩涂反光",
+          "name": "해변의 반사선",
           "alt": "glint on the mudflat",
           "plan": [
             0.04,
@@ -231,7 +231,7 @@
           "on": false
         },
         {
-          "name": "半沉的旧船骨",
+          "name": "반쯤 가라앉은 낡은 배의 뼈대",
           "alt": "half-sunk boat ribs",
           "plan": [
             0.6,
@@ -242,7 +242,7 @@
           "on": false
         },
         {
-          "name": "河面",
+          "name": "강 표면",
           "alt": "open river",
           "plan": [
             0.0,
@@ -253,7 +253,7 @@
           "on": false
         },
         {
-          "name": "船舷",
+          "name": "배의 쪽",
           "alt": "gunwale",
           "plan": [
             0.08,
@@ -264,7 +264,7 @@
           "on": false
         },
         {
-          "name": "船尾撑篙台",
+          "name": "스턴 폴 폴",
           "alt": "stern poling spot",
           "plan": [
             0.82,
@@ -282,27 +282,27 @@
       "ep": 1,
       "scene": 1,
       "sceneId": "S02",
-      "lighting": "浓雾清晨",
+      "lighting": "짙은 안개가 낀 새벽",
       "cast": [
         {
           "id": "C01",
-          "name": "沈知微"
+          "name": "심지유"
         },
         {
           "id": "C03",
-          "name": "老周"
+          "name": "주 노인"
         },
         {
           "id": "C04",
-          "name": "胡二爷"
+          "name": "호 영감"
         }
       ],
       "places": [
         {
           "id": "C01",
-          "name": "沈知微",
+          "name": "심지유",
           "present": true,
-          "item": "岸端土坡",
+          "item": "강가 비탈",
           "side": "on",
           "along": 0.5,
           "posture": "stand",
@@ -310,9 +310,9 @@
         },
         {
           "id": "C03",
-          "name": "老周",
+          "name": "주 노인",
           "present": true,
-          "item": "靠岸的渡船",
+          "item": "정박된 페리",
           "side": "on",
           "along": 0.5,
           "posture": "sit",
@@ -320,7 +320,7 @@
         },
         {
           "id": "C04",
-          "name": "胡二爷",
+          "name": "호 영감",
           "present": false,
           "item": null,
           "side": null,
@@ -331,35 +331,35 @@
       ],
       "extras": 0,
       "extrasWhere": null,
-      "why": "冷开场沈知微在岸边土路上跑来，老周蹲在船头抽旱烟；胡二爷挑着货担后赶到，开场不在。"
+      "why": "콜드 오픈심지유는 해안의 흙길로 달려갔고, 주 노인은 보트 뱃머리에 쪼그리고 앉아 마른 담배를 피우고 있었습니다. 호 영감은 화물을 싣고 도착했지만 처음에는 없었습니다."
     },
     {
       "ep": 1,
       "scene": 2,
       "sceneId": "S01",
-      "lighting": "晨雾",
+      "lighting": "아침 안개",
       "cast": [
         {
           "id": "C01",
-          "name": "沈知微"
+          "name": "심지유"
         },
         {
           "id": "C02",
-          "name": "陆行远"
+          "name": "육행원"
         },
         {
           "id": "C03",
-          "name": "老周"
+          "name": "주 노인"
         },
         {
           "id": "C04",
-          "name": "胡二爷"
+          "name": "호 영감"
         }
       ],
       "places": [
         {
           "id": "C01",
-          "name": "沈知微",
+          "name": "심지유",
           "present": false,
           "item": null,
           "side": null,
@@ -369,9 +369,9 @@
         },
         {
           "id": "C02",
-          "name": "陆行远",
+          "name": "육행원",
           "present": true,
-          "item": "第五排坐板",
+          "item": "5열 시트 패널",
           "side": "on",
           "along": 0.5,
           "posture": "sit",
@@ -379,9 +379,9 @@
         },
         {
           "id": "C03",
-          "name": "老周",
+          "name": "주 노인",
           "present": true,
-          "item": "船头撑篙台",
+          "item": "활 극 극",
           "side": "on",
           "along": 0.5,
           "posture": "stand",
@@ -389,9 +389,9 @@
         },
         {
           "id": "C04",
-          "name": "胡二爷",
+          "name": "호 영감",
           "present": true,
-          "item": "第三排坐板",
+          "item": "세 번째 줄 좌석",
           "side": "on",
           "along": 0.5,
           "posture": "sit",
@@ -400,33 +400,33 @@
       ],
       "extras": 0,
       "extrasWhere": null,
-      "why": "剧本开场「舱里坐着两个人」：胡二爷带着货担坐第三排，陆行远背靠东侧舱壁望着西边的雾；沈知微随后进舱，开场不在。老周在船头撑篙，看着舱里。"
+      "why": "대본은 \"객실에 앉아 있는 두 사람\"으로 시작됩니다. 호 영감은 화물 기둥을 들고 세 번째 줄에 앉아 있고, 육행원은 동쪽 격벽에 기대어 서쪽의 안개를 바라보고 있습니다. 심지유는 객실에 들어가지만 처음에는 거기에 없습니다. 주 노인은 보트의 뱃머리를 타고 선실을 들여다보고 있었습니다."
     },
     {
       "ep": 2,
       "scene": 1,
       "sceneId": "S01",
-      "lighting": "晨雾",
+      "lighting": "아침 안개",
       "cast": [
         {
           "id": "C01",
-          "name": "沈知微"
+          "name": "심지유"
         },
         {
           "id": "C02",
-          "name": "陆行远"
+          "name": "육행원"
         },
         {
           "id": "C04",
-          "name": "胡二爷"
+          "name": "호 영감"
         }
       ],
       "places": [
         {
           "id": "C01",
-          "name": "沈知微",
+          "name": "심지유",
           "present": true,
-          "item": "第一排坐板",
+          "item": "첫 번째 줄 좌석",
           "side": "on",
           "along": 0.5,
           "posture": "sit",
@@ -434,9 +434,9 @@
         },
         {
           "id": "C02",
-          "name": "陆行远",
+          "name": "육행원",
           "present": true,
-          "item": "第五排坐板",
+          "item": "5열 시트 패널",
           "side": "on",
           "along": 0.5,
           "posture": "sit",
@@ -444,9 +444,9 @@
         },
         {
           "id": "C04",
-          "name": "胡二爷",
+          "name": "호 영감",
           "present": true,
-          "item": "第三排坐板",
+          "item": "세 번째 줄 좌석",
           "side": "on",
           "along": 0.5,
           "posture": "sit",
@@ -455,37 +455,37 @@
       ],
       "extras": 0,
       "extrasWhere": null,
-      "why": "沈知微挑了离所有人最远的第一排，面朝舱里提防着；胡二爷隔两排坐着，眼睛一直往她的箱子上看。"
+      "why": "심지유는 모든 사람에게서 가장 먼 첫 번째 줄을 선택하고 경비를 맡은 객실을 향했습니다. 호 영감은 두 줄 떨어진 곳에 앉아 그녀의 상자를 바라보고 있었습니다."
     },
     {
       "ep": 3,
       "scene": 1,
       "sceneId": "S01",
-      "lighting": "晨雾",
+      "lighting": "아침 안개",
       "cast": [
         {
           "id": "C01",
-          "name": "沈知微"
+          "name": "심지유"
         },
         {
           "id": "C02",
-          "name": "陆行远"
+          "name": "육행원"
         },
         {
           "id": "C03",
-          "name": "老周"
+          "name": "주 노인"
         },
         {
           "id": "C04",
-          "name": "胡二爷"
+          "name": "호 영감"
         }
       ],
       "places": [
         {
           "id": "C01",
-          "name": "沈知微",
+          "name": "심지유",
           "present": true,
-          "item": "第一排坐板",
+          "item": "첫 번째 줄 좌석",
           "side": "on",
           "along": 0.5,
           "posture": "sit",
@@ -493,9 +493,9 @@
         },
         {
           "id": "C02",
-          "name": "陆行远",
+          "name": "육행원",
           "present": true,
-          "item": "第五排坐板",
+          "item": "5열 시트 패널",
           "side": "on",
           "along": 0.5,
           "posture": "sit",
@@ -503,9 +503,9 @@
         },
         {
           "id": "C03",
-          "name": "老周",
+          "name": "주 노인",
           "present": true,
-          "item": "船头撑篙台",
+          "item": "활 극 극",
           "side": "on",
           "along": 0.5,
           "posture": "stand",
@@ -513,9 +513,9 @@
         },
         {
           "id": "C04",
-          "name": "胡二爷",
+          "name": "호 영감",
           "present": true,
-          "item": "第三排坐板",
+          "item": "세 번째 줄 좌석",
           "side": "on",
           "along": 0.5,
           "posture": "sit",
@@ -524,33 +524,33 @@
       ],
       "extras": 0,
       "extrasWhere": null,
-      "why": "汽笛响时老周转身往雾里撑篙，背对舱里；其余三人照旧。"
+      "why": "휘파람 소리가 울리자 주 노인은 뒤를 돌아 선실을 등지고 안개 속으로 펀트를 날렸습니다. 나머지 세 명은 평소와 같이 남아있었습니다."
     },
     {
       "ep": 4,
       "scene": 1,
       "sceneId": "S01",
-      "lighting": "晨雾",
+      "lighting": "아침 안개",
       "cast": [
         {
           "id": "C01",
-          "name": "沈知微"
+          "name": "심지유"
         },
         {
           "id": "C02",
-          "name": "陆行远"
+          "name": "육행원"
         },
         {
           "id": "C04",
-          "name": "胡二爷"
+          "name": "호 영감"
         }
       ],
       "places": [
         {
           "id": "C01",
-          "name": "沈知微",
+          "name": "심지유",
           "present": true,
-          "item": "第一排坐板",
+          "item": "첫 번째 줄 좌석",
           "side": "on",
           "along": 0.5,
           "posture": "sit",
@@ -558,9 +558,9 @@
         },
         {
           "id": "C02",
-          "name": "陆行远",
+          "name": "육행원",
           "present": true,
-          "item": "第五排坐板",
+          "item": "5열 시트 패널",
           "side": "on",
           "along": 0.5,
           "posture": "sit",
@@ -568,9 +568,9 @@
         },
         {
           "id": "C04",
-          "name": "胡二爷",
+          "name": "호 영감",
           "present": true,
-          "item": "第三排坐板",
+          "item": "세 번째 줄 좌석",
           "side": "on",
           "along": 0.5,
           "posture": "sit",
@@ -579,29 +579,29 @@
       ],
       "extras": 0,
       "extrasWhere": null,
-      "why": "陆行远要压低声音对另外两人开口，转过来面朝船头那边的两个人。"
+      "why": "육행원은 목소리를 낮추고 다른 두 사람에게 말을 한 후 뱃머리에 있는 두 사람을 향해 돌아섰다."
     },
     {
       "ep": 5,
       "scene": 1,
       "sceneId": "S03",
-      "lighting": "薄雾午前",
+      "lighting": "정오 전 안개",
       "cast": [
         {
           "id": "C01",
-          "name": "沈知微"
+          "name": "심지유"
         },
         {
           "id": "C03",
-          "name": "老周"
+          "name": "주 노인"
         }
       ],
       "places": [
         {
           "id": "C01",
-          "name": "沈知微",
+          "name": "심지유",
           "present": true,
-          "item": "船舷",
+          "item": "배의 쪽",
           "side": "south",
           "along": 0.35,
           "posture": "stand",
@@ -609,9 +609,9 @@
         },
         {
           "id": "C03",
-          "name": "老周",
+          "name": "주 노인",
           "present": true,
-          "item": "船尾撑篙台",
+          "item": "스턴 폴 폴",
           "side": "on",
           "along": 0.5,
           "posture": "stand",
@@ -620,27 +620,27 @@
       ],
       "extras": 0,
       "extrasWhere": null,
-      "why": "沈知微在船舷边望着对岸出神，老周在船尾撑篙，转头看向她。"
+      "why": "심지유는 보트 옆에 서서 멍하니 반대편을 바라보고 있었습니다. 주 노인은 보트의 선미에서 펀팅을 하고 있었고 그녀를 향해 돌아섰습니다."
     },
     {
       "ep": 5,
       "scene": 2,
       "sceneId": "S01",
-      "lighting": "晨雾",
+      "lighting": "아침 안개",
       "cast": [
         {
           "id": "C01",
-          "name": "沈知微"
+          "name": "심지유"
         },
         {
           "id": "C04",
-          "name": "胡二爷"
+          "name": "호 영감"
         }
       ],
       "places": [
         {
           "id": "C01",
-          "name": "沈知微",
+          "name": "심지유",
           "present": false,
           "item": null,
           "side": null,
@@ -650,9 +650,9 @@
         },
         {
           "id": "C04",
-          "name": "胡二爷",
+          "name": "호 영감",
           "present": true,
-          "item": "第三排坐板",
+          "item": "세 번째 줄 좌석",
           "side": "on",
           "along": 0.5,
           "posture": "sit",
@@ -661,37 +661,37 @@
       ],
       "extras": 0,
       "extrasWhere": null,
-      "why": "沈知微从船头回到舱里，开场不在；胡二爷还坐在原处。"
+      "why": "심지유는 뱃머리에서 객실로 돌아왔지만 현장은 거기에 없었습니다. 호 영감은 여전히 같은 자리에 앉아 있었다."
     },
     {
       "ep": 6,
       "scene": 1,
       "sceneId": "S01",
-      "lighting": "雾散近岸",
+      "lighting": "해상 안개가 걷히다",
       "cast": [
         {
           "id": "C01",
-          "name": "沈知微"
+          "name": "심지유"
         },
         {
           "id": "C02",
-          "name": "陆行远"
+          "name": "육행원"
         },
         {
           "id": "C03",
-          "name": "老周"
+          "name": "주 노인"
         },
         {
           "id": "C04",
-          "name": "胡二爷"
+          "name": "호 영감"
         }
       ],
       "places": [
         {
           "id": "C01",
-          "name": "沈知微",
+          "name": "심지유",
           "present": true,
-          "item": "第一排坐板",
+          "item": "첫 번째 줄 좌석",
           "side": "on",
           "along": 0.5,
           "posture": "sit",
@@ -699,9 +699,9 @@
         },
         {
           "id": "C02",
-          "name": "陆行远",
+          "name": "육행원",
           "present": true,
-          "item": "第五排坐板",
+          "item": "5열 시트 패널",
           "side": "on",
           "along": 0.5,
           "posture": "sit",
@@ -709,9 +709,9 @@
         },
         {
           "id": "C03",
-          "name": "老周",
+          "name": "주 노인",
           "present": true,
-          "item": "船头撑篙台",
+          "item": "활 극 극",
           "side": "on",
           "along": 0.5,
           "posture": "stand",
@@ -719,9 +719,9 @@
         },
         {
           "id": "C04",
-          "name": "胡二爷",
+          "name": "호 영감",
           "present": true,
-          "item": "第三排坐板",
+          "item": "세 번째 줄 좌석",
           "side": "on",
           "along": 0.5,
           "posture": "sit",
@@ -730,7 +730,7 @@
       ],
       "extras": 0,
       "extrasWhere": null,
-      "why": "靠岸前的最后一场：三人坐在各自的位置上，老周在船头报靠岸。"
+      "why": "도킹 전 마지막 장면: 3명이 각자의 자리에 앉아 있었고, 주 노인이 뱃머리에 도킹을 보고했다."
     },
     {
       "ep": 6,
@@ -739,31 +739,31 @@
       "cast": [
         {
           "id": "C01",
-          "name": "沈知微"
+          "name": "심지유"
         },
         {
           "id": "C02",
-          "name": "陆行远"
+          "name": "육행원"
         },
         {
           "id": "C03",
-          "name": "老周"
+          "name": "주 노인"
         },
         {
           "id": "C04",
-          "name": "胡二爷"
+          "name": "호 영감"
         },
         {
           "id": "C05",
-          "name": "岸上挑灯的更夫"
+          "name": "해안에서 등불을 들고 있는 파수꾼"
         }
       ],
       "places": [
         {
           "id": "C01",
-          "name": "沈知微",
+          "name": "심지유",
           "present": true,
-          "item": "靠岸的渡船",
+          "item": "정박된 페리",
           "side": "on",
           "along": 0.5,
           "posture": "stand",
@@ -771,9 +771,9 @@
         },
         {
           "id": "C02",
-          "name": "陆行远",
+          "name": "육행원",
           "present": true,
-          "item": "靠岸的渡船",
+          "item": "정박된 페리",
           "side": "on",
           "along": 0.5,
           "posture": "stand",
@@ -781,9 +781,9 @@
         },
         {
           "id": "C03",
-          "name": "老周",
+          "name": "주 노인",
           "present": true,
-          "item": "靠岸的渡船",
+          "item": "정박된 페리",
           "side": "on",
           "along": 0.5,
           "posture": "stand",
@@ -791,9 +791,9 @@
         },
         {
           "id": "C04",
-          "name": "胡二爷",
+          "name": "호 영감",
           "present": true,
-          "item": "靠岸的渡船",
+          "item": "정박된 페리",
           "side": "on",
           "along": 0.5,
           "posture": "stand",
@@ -801,9 +801,9 @@
         },
         {
           "id": "C05",
-          "name": "岸上挑灯的更夫",
+          "name": "해안에서 등불을 들고 있는 파수꾼",
           "present": true,
-          "item": "栈桥岸端",
+          "item": "가대 해안 끝",
           "side": "on",
           "along": 0.5,
           "posture": "stand",
@@ -812,7 +812,7 @@
       ],
       "extras": 0,
       "extrasWhere": null,
-      "why": "船刚碰上栈桥：四人都还在船上，朝着栈桥那边；更夫挑着灯笼站在桥头，迎着船。"
+      "why": "배가 막 가대에 부딪혔습니다. 네 사람은 여전히 가대를 바라보며 배 위에 있었습니다. 파수꾼은 등불을 들고 배를 바라보며 교두보에 서 있었습니다."
     }
   ]
 }

@@ -1,6 +1,4 @@
-[![中文](https://img.shields.io/badge/%E4%B8%AD%E6%96%87-f2e3e3?style=for-the-badge&labelColor=f2e3e3&color=b07070)](README.md)
-[![English](https://img.shields.io/badge/English-8b1a1a?style=for-the-badge)](README.en.md)
-[![Follow on X](https://img.shields.io/badge/Follow-%40eternityspring-b07070?style=for-the-badge&labelColor=8b1a1a&logo=x&logoColor=f2e3e3)](https://x.com/eternityspring)
+[한국어](README.md)
 
 # novel-staging
 
@@ -10,7 +8,7 @@ Opening staging for every scene of an AI short drama: when the scene opens, whic
 
 - **Read the picture first** — the things people stand by or sit on, read off the scene picture's main view (4–20 of them) and placed on a top view. People stand only by what the picture really has: a dais the prompt mentions but the picture never drew puts someone on it differently in every clip
 - **Then place people** — who is there when the scene opens and who comes in later; sitting or standing as the script has it; elders in the seat of honour, opponents across the table, the shunned at the far end; no extras unless the script names a crowd
-- **The program writes the blocking sentence** — "胡二爷 sits on the third bench row, facing north; every other seat is empty and nobody else is there." The storyboard's first segment of the scene copies it
+- **The program writes the blocking sentence** — "호 영감 sits on the third bench row, facing north; every other seat is empty and nobody else is there." The storyboard's first segment of the scene copies it
 - **The report can be edited** — a top view per scene: drag people, click one to set sitting or standing and facing, export the result as a new staging.json
 
 **The default deliverable is the interactive `staging-report.html` tool report.** Open it in a browser, drag people, adjust posture and facing, and export the edited JSON. `staging.json` is also saved as working data; Markdown is an optional `--md` export. The report UI defaults to Chinese; `render --lang en` gives an English UI (the blocking sentences then use the English names given when reading the picture).

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// novel-art — deterministic helpers for the novel-art skill (场景 + 道具).
+// 소설 예술 — 소설 예술 기술(장면 + 소품)을 위한 결정론적 도우미.
 // Zero dependencies on purpose: the skill must work in any directory
 // without an npm install. Node 18+ (stdlib only).
 
@@ -20,12 +20,12 @@ export function slug(name) {
 }
 
 /* ------------------------------------------------------------------ */
-/* seed — 从 outline.json 确定性预填骨架                                 */
+/* Seed — 아웃라인.json에서 결정적으로 뼈대를 미리 채움*/
 /* ------------------------------------------------------------------ */
 /*
- * 场景清单、主场景标记、出现集、承载爽点、复用方案在 outline.json 里
- * 都是现成的——这些不该让模型重新想一遍。seed 把它们搬进骨架，
- * 模型只填设计字段（设计意图 / 锚点 / 光照 / 提示词）。
+ * 씬 목록, 메인 씬 마크, 어커런스 세트, 캐리어 사이다 포인트, 재사용 계획은 outlook.json에 있습니다.
+ * 그것은 모두 기성품이므로 모델을 다시 생각하게 해서는 안 됩니다. 씨앗을 뼈대로 옮기고,
+ * 모델은 디자인 필드(디자인 의도/앵커/조명/큐 단어)만 채웁니다.
  */
 
 export function seedFromOutline(outline) {
@@ -40,37 +40,37 @@ export function seedFromOutline(outline) {
       id: s.id,
       name: s.name,
       primary: !!s.primary,
-      // 模型要填的设计字段，先占位
+      // 모델에 입력할 디자인 필드가 먼저 채워져 있어야 합니다.
       summary: '',
       anchors: [],
       lighting: [],
       image: { prompt: '', negativePrompt: '', sheet: '', tags: [] },
-      // 从 outline 搬来的事实，不用再想
+      // 개요에서 옮겨졌다고 생각할 필요도 없다.
       ...(s.reusePlan ? { seedNote: `outline 재사용 계획: ${s.reusePlan} — 어떤 주 장면의 변형(variantOf + changes)으로 만드는 것을 검토하세요` } : {}),
       usage: { episodes, beats: carried },
     };
   });
 
-  // 道具：大纲从 1.1.0 起带 props（id / name / function / beatIds），有就预填。
-  // 搬过来的是改编阶段拍板的事实——哪几件物件承载剧情、各自承载什么、托起哪几个
-  // 爽点、在哪几集出现。留空的是美术层的活：尺度、锚点、状态变体、白底提示词。
-  // 大纲没有 props 字段就返回空数组，模型照 prop-pass.md 从原文提取，跟以前一样。
+  // Props: 개요에는 1.1.0부터 시작하는 props(id/name/function/beatIds)가 있으며, 가능한 경우 미리 채워져 있습니다.
+  // 여기에 전달된 것은 각색 단계에서 결정된 사실, 즉 어떤 객체가 플롯을 전달하는지, 각각 무엇을 전달하는지, 어떤 객체를 지원하는지입니다.
+  // 사이다 포인트, 어느 에피소드에 등장하나요? 비워둔 것은 아트 레이어의 활동(스케일, 기준점, 상태 변화, 흰색 배경 프롬프트 단어)입니다.
+  // 개요에 props 필드가 없으면 빈 배열이 반환되고 이전과 마찬가지로 prop-pass.md에 따라 원본 텍스트에서 모델이 추출됩니다.
   const beatType = new Map((outline?.beats ?? []).map((b) => [b?.id, b?.type]));
   const props = (outline?.props ?? []).map((pr) => {
     const episodes = eps.filter((e) => (e?.propIds ?? []).includes(pr.id)).map((e) => e.ep);
     return {
       id: pr.id,
       name: pr.name,
-      // 大纲的 function 就是这里的 summary：两边都指「它在戏里干什么」，不是材质描述
+      // 개요의 기능은 여기서 요약된 것입니다. 양측은 물질적인 설명이 아니라 "극에서 하는 일"을 언급합니다.
       summary: pr.function ?? '',
-      // 模型要填的设计字段，先占位
+      // 모델에 입력할 디자인 필드가 먼저 채워져 있어야 합니다.
       scale: '',
       anchors: [],
       states: [],
       relatedScenes: [],
       carriedBy: [],
       image: { prompt: '', negativePrompt: '', sheet: '', tags: [] },
-      // 从 outline 搬来的事实，不用再想
+      // 개요에서 옮겨졌다고 생각할 필요도 없다.
       usage: { episodes, beats: (pr.beatIds ?? []).map((id) => beatType.get(id)).filter(Boolean) },
     };
   });
@@ -79,7 +79,7 @@ export function seedFromOutline(outline) {
 }
 
 /* ------------------------------------------------------------------ */
-/* 품질 게이트 / 质量门                                                  */
+/* 육성/품질 게이트*/
 /* ------------------------------------------------------------------ */
 /*
  * 다른 두 스킬과 같은 원칙: 체크리스트는 모델이 읽는 문장이 아니라 코드다.
@@ -97,29 +97,22 @@ export const ANCHOR_RANGE = [3, 5];
 
 /*
  * 소품 크기 기준: AI는 손에 드는 소품을 가구 크기로 그리곤 한다 — 실사 촬영에는 없는 함정.
- * scale은 열거값(원본 중국어 값 유지)이고, 이미지 프롬프트에 대응 영어 구절이 반드시
  * 들어가야 한다. validate가 대조해서 검사한다.
  */
 export const PROP_SCALES = {
-  手持级: 'handheld scale',
-  桌面级: 'tabletop scale',
-  家具级: 'furniture scale',
+  휴대급: 'handheld scale',
+  탁상급: 'tabletop scale',
+  가구급: 'furniture scale',
 };
 /*
  * 한국어 별칭: 한국어로 art.json을 쓰는 경우를 위해 받아 준다(추가일 뿐, 원래 값은 그대로).
- * 휴대급 = 手持级, 탁상급 = 桌面级, 가구급 = 家具级.
+ * 휴대급 = 휴대용 등급, 탁상급 = 데스크탑 등급, 가구급 = 가구 등급.
  */
-export const PROP_SCALE_ALIASES = {
-  휴대급: '手持级',
-  탁상급: '桌面级',
-  가구급: '家具级',
-};
-const scalePhrase = (scale) => PROP_SCALES[PROP_SCALE_ALIASES[scale] ?? scale];
+const scalePhrase = (scale) => PROP_SCALES[scale];
 /** 소품 참조 이미지에 손 금지 — 소품을 든 손이 가장 흔한 오염. */
 const HANDS_BAN = /hand|finger/i;
 
 /*
- * 게이트 문구(라벨·상세). ko가 기준(CLI·validate 출력), zh/en은 보고서 화면에서 쓴다.
  * 게이트 개수·id·판정 로직은 언어와 무관하다 — 문구만 바뀐다.
  */
 const GATE_TEXT = {
@@ -143,28 +136,6 @@ const GATE_TEXT = {
       'prop-scale': '소품 크기 기준을 프롬프트에 명시',
       'prop-hands': '소품 참조 이미지 손 없음: 네거티브 프롬프트에서 손 금지',
       'prop-white': '소품 설정화 순백 배경(누끼 가능)',
-    },
-  },
-  zh: {
-    unnamed: '(无名)',
-    sep: '；',
-    anchorsN: (l, n) => `${l}（${n} 个）`,
-    nameHit: (l, n) => `${l} 出现「${n}」`,
-    noChanges: (l) => `${l} 缺 changes`,
-    scaleEnum: (l, keys) => `${l}（scale 必须是 ${keys}）`,
-    scaleMissing: (l, en) => `${l}（提示词缺「${en}」）`,
-    skipCast: '未提供 cast.json，本门跳过（视为通过）',
-    labels: {
-      'anchors': (a, b) => `一致性锚点 ${a}–${b} 个`,
-      'lighting': '光照状态至少 1 个且落成提示词',
-      'no-people': '参考图无人：反向提示词禁人（场景与道具都查）',
-      'english': '出图提示词全部英文',
-      'no-names': '提示词不含角色名',
-      'variants': '变体引用完整（variantOf 存在且带 changes）',
-      'prop-states': '道具状态至少 1 个且落成提示词',
-      'prop-scale': '道具尺度参照写进提示词',
-      'prop-hands': '道具参考图无手：反向提示词禁手',
-      'prop-white': '道具设定图纯白背景可抠',
     },
   },
   en: {
@@ -263,7 +234,7 @@ export function gateReport(doc, castNames = null, lang = 'ko') {
     // 크기 기준: scale 열거값 + 프롬프트에 대응 영어 구절이 반드시 있어야 함
     const scaleEn = scalePhrase(pr?.scale);
     if (!scaleEn) {
-      bad.scale.push(G.scaleEnum(label, [...Object.keys(PROP_SCALES), ...Object.keys(PROP_SCALE_ALIASES)].join('/')));
+      bad.scale.push(G.scaleEnum(label, Object.keys(PROP_SCALES).join('/')));
     } else if (![pr?.image?.prompt, pr?.image?.sheet].every((v) => typeof v === 'string' && v.includes(scaleEn))) {
       bad.scale.push(G.scaleMissing(label, scaleEn));
     }
@@ -389,7 +360,7 @@ export function validateArt(doc, castNames = null) {
 }
 
 
-/** 从 cast.json 提取名字 + 别名，给「提示词不含角色名」那道门用。 */
+/** Cast.json에서 이름 + 별칭을 추출하여 "프롬프트 단어에 문자 이름이 포함되어 있지 않습니다." 문에 사용합니다.*/
 export function castNamesOf(cast) {
   const chars = Array.isArray(cast) ? cast : (cast?.characters ?? []);
   const names = [];
@@ -404,7 +375,6 @@ export function castNamesOf(cast) {
 /* render — 화면 문구                                                    */
 /* ------------------------------------------------------------------ */
 /*
- * ko / zh / en 세 벌을 모두 이 표에 둔다. ko가 기본, zh는 원본 기준,
  * en 용어는 README.en.md와 맞춘다. 품질 게이트 문구는 GATE_TEXT에 있고,
  * art.json 안의 데이터는 번역하지 않는다.
  * 알 수 없는 언어 코드는 ko로 떨어진다.
@@ -466,59 +436,6 @@ const I18N = {
     pairSep: ' · ',
     colon: ': ',
     colophon: '설정과 프롬프트는 모델이 개요/원문을 바탕으로 생성했고, 품질 게이트는 스크립트가 결정적으로 검사했습니다. 참조 이미지에는 사람을 넣지 않습니다 — 인물은 별도의 자산 층입니다. 소품 참조 이미지는 여기에 더해 손 없음, 순백 배경입니다.',
-  },
-  zh: {
-    langCode: 'zh',
-    serif: SERIF_BASE,
-    sans: SANS_BASE,
-    kicker: '美术设定集',
-    docTitle: (s) => `${s} · 美术设定集`,
-    exportJson: '导出 JSON',
-    gates: '质量门',
-    gatesPass: '全部通过',
-    gatesFail: (n) => `${n} 项未过`,
-    gatePill: (okN, total) => `质量门 ${okN} / ${total}`,
-    kpi: {
-      scenes: '场景', scenesSub: (p2, v) => `主场景 ${p2}${v ? ` · 变体 ${v}` : ''}`,
-      propsK: '叙事道具', propsSub: (st) => `${st} 个状态变体`,
-      anchors: '一致性锚点', anchorsSub: '生成镜头的核对表（场景 + 道具）',
-      lighting: '光照状态', lightingSub: '换时段 = 重新生成',
-    },
-    secList: '场景清单',
-    secCards: '场景设定卡',
-    secPropList: '道具清单',
-    secPropCards: '道具设定卡',
-    secGates: '质量门',
-    propListCols: ['ID', '道具', '尺度', '状态', '关联场景', '出现集', '锚点'],
-    statesTitle: '状态变体',
-    scaleLabel: '尺度',
-    relatedScenesLabel: '关联场景',
-    carriedByLabel: '关联角色',
-    propSheetCaption: '主视角＋底部与右侧细节条 · 纯白背景',
-    listCols: ['ID', '场景', '类型', '出现集', '锚点', '光照', '变体'],
-    primaryScene: '主场景', onceScene: '一次性', variantScene: '变体',
-    anchorsTitle: '一致性锚点',
-    anchorsHint: '每次生成都必须出现的特征——认场景靠它，QC 也靠它',
-    lightingTitle: '光照与时段',
-    usageTitle: '出现集',
-    beatsTitle: '承载爽点',
-    variantTitle: '变体来源',
-    variantChanges: '改动',
-    promptsTitle: '出图提示词包',
-    promptMaster: '主视角 EN',
-    promptNegative: '反向提示词',
-    promptSheet: '设定图 EN',
-    copy: '复制', copied: '已复制', copyFailed: '复制失败', copyJson: '复制整个场景 JSON',
-    noImage: '尚未出图',
-    noImageHint: '用下方提示词生成',
-    zoomImage: '放大查看',
-    closeImage: '关闭',
-    sheetCaption: '主视角＋底部与右侧细节条',
-    none: '—',
-    listSep: '、',
-    pairSep: '　',
-    colon: '：',
-    colophon: '设定与提示词由模型依据大纲/原文生成，质量门由脚本确定性检查。参考图一律无人——人是另一层资产；道具参考图另加无手、纯白背景。',
   },
   en: {
     langCode: 'en',
@@ -657,8 +574,8 @@ export function renderMarkdown(doc, lang = null) {
 /* render — html                                                       */
 /* ------------------------------------------------------------------ */
 /*
- * 与另外两份报告同一套视觉语言：冷灰印张 + 铁锈红印记，1600 宽，
- * 全部平铺可 Cmd+F，零外部依赖。设计约定见 references/report-style.md。
+ * 다른 두 보고서와 동일한 시각적 언어: 차가운 회색 시트 + 녹슨 빨간색 임프린트, 1600 너비,
+ * Cmd+F로 모두 타일링 가능하며 외부 종속성은 없습니다. 디자인 규칙은 reference/report-style.md를 참조하세요.
  */
 
 function embedDoc(doc) {
@@ -846,7 +763,7 @@ tr:last-child td{border-bottom:0}
 td:first-child{font-family:var(--mono);font-size:12px;color:var(--ink-2);white-space:nowrap}
 .mono{font:400 11.5px/1.7 var(--mono);color:var(--ink-2);word-break:break-word}
 
-/* 场景设定卡：一排两张（方便截图宣传），卡内纵排、设定图占满卡宽 */
+/* 장면 카드 한 줄에 두 장을 배치한다. 설정화는 카드 전체 폭을 사용한다. */
 .cards{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}
 @media(max-width:1100px){.cards{grid-template-columns:1fr}}
 .scene{background:var(--panel);border:1px solid var(--rule);border-radius:2px;padding:18px 20px}
@@ -864,7 +781,7 @@ td:first-child{font-family:var(--mono);font-size:12px;color:var(--ink-2);white-s
 .plate .zoom{display:block;width:100%;padding:0;border:0;background:none;cursor:zoom-in}
 .plate .zoom:focus-visible{outline:2px solid var(--seal);outline-offset:-2px}
 .plate img{display:block;width:100%;height:auto}
-/* 图片弹层 */
+/* 이미지 확대 창 */
 .lightbox{position:fixed;inset:0;z-index:50;display:none;place-items:center;
   background:#191d21e6;padding:32px;cursor:zoom-out}
 .lightbox.on{display:grid}
@@ -884,7 +801,7 @@ td:first-child{font-family:var(--mono);font-size:12px;color:var(--ink-2);white-s
 .blk h4{font:500 11px/1.6 var(--sans);letter-spacing:.18em;color:var(--seal);margin-bottom:8px}
 .blk h4 small{display:block;letter-spacing:0;font-weight:400;color:var(--ink-3);font-size:11px}
 .anchors{margin:0;padding:0 0 0 2px;list-style:none;counter-reset:an}
-/* ::before 序号也是网格项，desc 必须显式钉在第二列，否则会掉进 22px 窄列一字一行 */
+/* ::before 순번도 그리드 항목이므로 설명을 두 번째 열에 고정한다. */
 .anchors li{counter-increment:an;display:grid;grid-template-columns:22px minmax(0,1fr);column-gap:8px;
   padding:6px 0;border-top:1px solid var(--rule);font-size:13px}
 .anchors li:first-child{border-top:0}
@@ -1001,7 +918,7 @@ ${propCards}
 <script>
 const L = ${JSON.stringify({ copied: t.copied, failed: t.copyFailed })};
 
-// 图片弹层：点图放大，点背景或 Esc 关闭
+// 이미지를 클릭하면 확대하고 배경이나 Esc를 누르면 닫는다.
 const lb = document.querySelector('.lightbox');
 const lbImg = lb.querySelector('img');
 function closeLb() { lb.classList.remove('on'); lbImg.removeAttribute('src'); }
@@ -1012,7 +929,7 @@ document.addEventListener('click', (e) => {
 });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeLb(); });
 
-// 复制按钮
+// 복사 버튼
 document.addEventListener('click', async (e) => {
   const btn = e.target.closest('.copy');
   if (!btn) return;
@@ -1028,7 +945,7 @@ document.addEventListener('click', async (e) => {
   setTimeout(() => { btn.textContent = label; delete btn.dataset.done; }, 1600);
 });
 
-// 导出：报告自己带着完整的 art.json，下载的是它原样
+// 보고서에 들어 있는 art.json을 원본 그대로 내보낸다.
 document.querySelector('.expo').addEventListener('click', (e) => {
   const btn = e.currentTarget;
   const url = URL.createObjectURL(
@@ -1036,7 +953,7 @@ document.querySelector('.expo').addEventListener('click', (e) => {
   );
   const a = Object.assign(document.createElement('a'), { href: url, download: btn.dataset.name });
   a.click();
-  // 别立刻回收——Safari 会抢在下载读完之前撤掉 blob
+  // Safari의 다운로드가 끝나기 전에 Blob URL을 해제하지 않는다.
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 });
 </script>
@@ -1054,7 +971,7 @@ const USAGE = `novel-art.mjs — novel-art 스킬의 결정적 도구(장면 + �
                                          cast.json을 줬을 때만 「프롬프트에 캐릭터 이름 없음」 검사
   checkup <art.json> [--cast c.json]     품질 게이트 ✓/✗만 출력, 미통과가 있으면 exit 1
   render <art.json> [--html|--md]        보고서를 stdout으로 렌더링(기본 --md)
-        [--lang ko|zh|en]                화면 언어 우선순위: --lang > art.json 최상위 lang 필드 > 한국어
+        [--lang ko|en]                화면 언어 우선순위: --lang > art.json 최상위 lang 필드 > 한국어
         [--images <dir>]                 설정화 이미지 폴더, 아무 경로나 가능(현재 폴더 기준으로 해석);
                                          기본은 art.json 옆의 images/. <dir>/<slug>-sheet.png를 찾아
                                          있으면 보고서에 넣음; 이미지 경로는 「보고서가 art.json 옆에 저장된다」는 기준으로 계산
@@ -1113,15 +1030,15 @@ function main(argv) {
 
   if (cmd === 'render') {
     const [path] = rest;
-    if (!path) throw new Error('사용법: render <art.json> [--html|--md] [--lang ko|zh|en] [--images <dir>]');
+    if (!path) throw new Error('사용법: render <art.json> [--html|--md] [--lang ko|en] [--images <dir>]');
     const doc = readJson(path);
     const lang = flag(rest, '--lang');
     for (const [src, v] of [['--lang', lang], ['art.json lang', doc?.lang]]) {
       if (v && !LANGS.includes(v)) console.error(`⚠️ ${src}=${v}는 내장 언어(${LANGS.join(' / ')})가 아니어서 한국어로 렌더링합니다`);
     }
-    // 图是用户在下游出好的素材，放哪由用户定：--images 按普通命令行路径解析，
-    // 不给才退回 art.json 同级的 images/。报告默认写在 art.json 旁边，
-    // src 写成相对那里的路径，整个目录一起挪也不断。图不存在就渲染成占位。
+    // 사진은 하류의 사용자가 생산하는 좋은 자료입니다. 어디에 넣을지 결정하는 것은 사용자의 몫입니다. --images는 일반 명령줄 경로에 따라 구문 분석됩니다.
+    // 그렇지 않은 경우 art.json과 동일한 수준의 image/가 반환됩니다. 보고서는 기본적으로 art.json 옆에 작성되며,
+    // src는 해당 경로를 기준으로 작성되며 전체 디렉토리는 지속적으로 함께 이동됩니다. 이미지가 존재하지 않으면 자리 표시자로 렌더링됩니다.
     const outDir = resolve(path, '..');
     const imagesFlag = flag(rest, '--images');
     const imagesDir = imagesFlag ? resolve(imagesFlag) : join(outDir, 'images');
@@ -1142,7 +1059,7 @@ function main(argv) {
   throw new Error(`알 수 없는 명령 ${cmd}\n\n${USAGE}`);
 }
 
-// 软链安装时 argv[1] 是链接路径，两边都取 realpath 才能比得上
+// 소프트 링크를 설치할 때 argv[1]이 링크 경로입니다. 양쪽에서 realpath를 취해야만 비교할 수 있습니다.
 function isMainModule() {
   if (!process.argv[1]) return false;
   try {
@@ -1153,7 +1070,7 @@ function isMainModule() {
 }
 
 if (isMainModule()) {
-  // `render ... | head` 这类管道提前关闭时安静退出，别甩 EPIPE 堆栈
+  // `render ... | head` 이런 종류의 파이프가 일찍 닫히면 조용히 종료하고 EPIPE 스택을 덤프하지 마십시오.
   process.stdout.on('error', (e) => {
     if (e.code === 'EPIPE') process.exit(0);
     throw e;

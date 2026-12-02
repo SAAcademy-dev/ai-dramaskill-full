@@ -17,8 +17,8 @@
 - New repository layout keeps the skill at `skills/shot-recipes/` so more video skills can be added later.
 - Import every tracked and untracked file currently below `/Users/wesley/workspace/shuohao-skills/skills/shot-recipes/`, excluding `.DS_Store` and generated `gallery*.html` files.
 - Preserve Apache-2.0 by copying the existing `LICENSE` and `NOTICE`.
-- Do not migrate or commit `/Users/wesley/workspace/shuohao-skills/分段说明.md`.
-- Do not stage the unrelated 《查无此人》 novel-pipeline section currently present in the old `CHANGELOG.md`.
+- `원본 저장소의 별도 세그먼트 설명 파일`를 마이그레이션하거나 커밋하지 마세요.
+- 현재 이전 `CHANGELOG.md`에 존재하는 관련 없는 "No Such Person" 소설 파이프라인 섹션을 스테이지하지 마십시오.
 - Never delete the old skill directory until the new repository tests pass and the import branch is pushed to GitHub.
 - Stage only explicit paths; do not use `git add .`, `git add -A`, or `git add --all`.
 - Work on `codex/import-shot-recipes` in the new repository and the existing `codex/migrate-shot-recipes` branch in the old repository.
@@ -108,21 +108,21 @@ Use `apply_patch` to make `README.md` contain these sections and facts:
 ````markdown
 # shuohao-video-skills
 
-面向 AI 短视频制作的 skills 集合：把镜头语言、分镜、生成提示词、剪辑与声音等制作经验沉淀成可复用、可检查的工作流。
+AI 단편 영상 제작을 위한 기술 수집: 카메라 언어, 스토리보드 작성, 프롬프트 단어 생성, 편집 및 사운드 등의 제작 경험을 재사용 및 확인 가능한 워크플로우로 침전시킵니다.
 
 ## Skills
 
-| Skill | 做什么 |
+| 스킬 | 해야 할 일 |
 | --- | --- |
-| [shot-recipes](skills/shot-recipes) | AI 生成式视频的镜头语汇卡库：17 张配方卡、68 张技法卡，中英双版，附零依赖 CLI 与确定性质量门。 |
+| [샷-레시피](스킬/샷-레시피) | AI 생성 비디오용 카메라 어휘 카드 라이브러리: 레시피 카드 17개, 기술 카드 68개, 중국어 및 영어 버전, 종속성 없음 CLI 및 결정론적 품질 게이트 포함. |
 
-## 安装单个 skill
+## 단일 스킬 설치
 
 ```bash
 ln -s "$PWD/skills/shot-recipes" ~/.codex/skills/shot-recipes
 ```
 
-## 验证
+## 확인
 
 ```bash
 node skills/shot-recipes/scripts/selftest.mjs
@@ -143,7 +143,7 @@ node_modules/
 skills/*/references/cards/gallery*.html
 ```
 
-Use `apply_patch` to create `CHANGELOG.md` with `# Changelog`, followed by the complete existing section headed `## shot-recipes 补齐好莱坞运镜：新增 14 张技法卡（1.0.0 → 1.1.0） — 2026-08-20` and the complete existing section headed `## 新 skill：shot-recipes（镜头语汇卡库） — 2026-08-16`, copied from the old changelog without any novel-pipeline sections between them.
+`apply_patch`를 사용하여 `# Changelog`로 `CHANGELOG.md`를 생성한 다음, `## shot-recipes 촬영 기법 카드 14장 추가(1.0.0 → 1.1.0) — 2026-08-20`라는 제목의 전체 기존 섹션과 `## 새 스킬 shot-recipes(카메라 어휘 카드) — 2026-08-16`라는 제목의 전체 기존 섹션이 옵니다. 사이에 새로운 파이프라인 섹션 없이 이전 변경 로그에서 복사됩니다.
 
 - [ ] **Step 6: Verify snapshot completeness before staging**
 
@@ -236,7 +236,7 @@ Use `apply_patch` in `skills/novel-storyboard/scripts/selftest.mjs`:
 
 ```js
 const CARDS = loadRecipes(join(here, '../references/test-fixtures/shot-recipes'));
-eq(CARDS.size, 3, '最小卡片夹具三张全读出');
+eq(CARDS.size, 3, '최소 카드 홀더에 있는 세 장의 카드를 모두 읽습니다.');
 ```
 
 Keep the existing assertions for `ots-shot-reverse`, missing directories, recipe ids, must-phrases, and multi-cut length.
@@ -249,7 +249,7 @@ Run:
 node skills/novel-storyboard/scripts/selftest.mjs
 ```
 
-Expected: FAIL at `最小卡片夹具三张全读出` because the fixture directory does not exist yet.
+예상: 설비 디렉토리가 아직 존재하지 않기 때문에 `테스트 카드 세 장을 모두 읽는다`에서 FAIL입니다.
 
 - [ ] **Step 3: Add the three minimal card fixtures**
 
@@ -258,7 +258,7 @@ Use `apply_patch` to create `ots-shot-reverse.md`:
 ```markdown
 ---
 id: ots-shot-reverse
-name: 过肩正反打
+이름: 어깨 너머로 전진 및 후진 펀치
 name_en: Over-the-shoulder reverse
 cuts: [2, 3]
 sizes: [medium, close]
@@ -272,7 +272,7 @@ Create `hands-tell.md`:
 ```markdown
 ---
 id: hands-tell
-name: 手部代言
+이름: 손 보증
 name_en: Hands tell it
 cuts: [1, 2]
 sizes: [close, extreme-close]
@@ -286,7 +286,7 @@ Create `insert-beat.md`:
 ```markdown
 ---
 id: insert-beat
-name: 插入重音
+이름: 악센트 삽입
 name_en: Insert beat
 cuts: [1, 1]
 sizes: [close, extreme-close]
@@ -328,12 +328,12 @@ Use `apply_patch` on both root READMEs to:
 - remove the standalone shot vocabulary introduction, table, and `shot-recipes` row;
 - remove the shot recipe gallery heading and image;
 - remove the parenthetical `shot-recipes` reference from the `novel-storyboard` table row while retaining “17 quality gates”; 
-- change Chinese “六个 skill” references to “五个 skill” and English “six skills” references to “five skills”.
+- 중국어 "6개 기술" 참조를 "5개 기술"로 변경하고 영어 "6개 기술" 참조를 "5개 기술"로 변경합니다.
 
 Run:
 
 ```bash
-rg -n 'shot-recipes|镜头语汇库|镜头配方卡库|shot vocabulary library|shot recipe library|六个 skill|six skills' README.md README.en.md
+rg -n '샷-레시피|카메라 어휘 라이브러리|카메라 레시피 카드 라이브러리|샷 어휘 라이브러리|샷 레시피 라이브러리|6가지 기술|6가지 기술' README.md README.en.md
 ```
 
 Expected: no matches.
@@ -356,12 +356,12 @@ Expected: no matches.
 
 - [ ] **Step 3: Remove obsolete ignore and uncommitted changelog content**
 
-Use `apply_patch` to delete `skills/shot-recipes/references/cards/gallery*.html` from `.gitignore` and delete only the uncommitted 1.1.0 section beginning `## shot-recipes 补齐好莱坞运镜` from `CHANGELOG.md`. Leave the unrelated preceding 《查无此人》 section byte-for-byte unchanged.
+`apply_patch`를 사용하여 `.gitignore`에서 `skills/shot-recipes/references/cards/gallery*.html`를 삭제하고 `CHANGELOG.md`에서 `## shot-recipes 촬영 기법 카드 추가`로 시작하는 커밋되지 않은 1.1.0 섹션만 삭제합니다. 관련 없는 앞의 "해당 사람 없음" 섹션을 바이트 단위로 변경하지 않고 그대로 둡니다.
 
 Run:
 
 ```bash
-rg -n '^## shot-recipes 补齐好莱坞运镜|skills/shot-recipes/references/cards/gallery' CHANGELOG.md .gitignore
+rg -n '^## 할리우드 샷을 완성하기 위한 샷 레시피|skills/shot-recipes/references/cards/gallery' CHANGELOG.md .gitignore
 ```
 
 Expected: no matches. The older committed changelog entry remains historical record.
@@ -414,7 +414,7 @@ git diff --cached --stat
 git status --short
 ```
 
-Expected: `CHANGELOG.md` and `分段说明.md` are not staged. The index contains only README cleanup, the fixture/selftest change, `.gitignore`, and deletions below `skills/shot-recipes`.
+예상: `CHANGELOG.md` 및 `별도의 세그먼트 설명 파일`가 준비되지 않았습니다. 인덱스에는 README 정리, 고정 장치/자체 테스트 변경, `.gitignore` 및 `skills/shot-recipes` 아래 삭제 항목만 포함됩니다.
 
 Commit:
 
@@ -442,7 +442,7 @@ git status --short
 git push -u origin codex/migrate-shot-recipes
 ```
 
-Expected: user-owned `CHANGELOG.md` and `分段说明.md` may remain unstaged; the pushed commit contains no unrelated files.
+예상: 사용자 소유의 `CHANGELOG.md` 및 `별도의 세그먼트 설명 파일`는 스테이지되지 않은 상태로 유지될 수 있습니다. 푸시된 커밋에는 관련 없는 파일이 없습니다.
 
 - [ ] **Step 2: Create the old-repository draft PR**
 
@@ -453,7 +453,7 @@ gh pr create --draft --base main --head codex/migrate-shot-recipes --title "Move
 gh pr view --json state,isDraft,url,files
 ```
 
-Expected: the PR is open as a draft and its files exclude the unrelated changelog section and `分段说明.md`.
+예상됨: PR은 초안으로 열려 있으며 해당 파일에는 관련 없는 변경 로그 섹션과 `별도의 세그먼트 설명 파일`가 제외됩니다.
 
 - [ ] **Step 3: Mark the new-repository PR ready and merge it**
 
