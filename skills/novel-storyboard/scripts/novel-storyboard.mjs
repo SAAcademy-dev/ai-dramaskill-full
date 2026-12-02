@@ -2127,7 +2127,7 @@ function loadCtx(rest) {
   };
 }
 
-function main(argv) {
+async function main(argv) {
   const [cmd, ...rest] = argv;
 
   if (!cmd || cmd === '-h' || cmd === '--help') {
@@ -2172,6 +2172,8 @@ function main(argv) {
     };
 
     if (cmd === 'checkup') {
+      // 요약 줄과 레시피 안내의 화면 문구: --lang > JSON 최상위 lang > ko
+      const T = tOf(ctx.lang ?? board?.lang);
       const gates = gateReport(board, ctx);
       logGates(gates);
       for (const g of gates) console.log(`${g.ok ? '✓' : '✗'} ${g.label}${g.detail ? ` — ${g.detail}` : ''}`);
@@ -2207,7 +2209,7 @@ function main(argv) {
       process.exit(1);
     }
     const st = computeStats(board, ctx.script);
-    console.log(`✓ ${st.episodes.length}화 / ${st.totals.segments}세그먼트 / ${st.totals.cuts}컷 모두 검증 통과(총 ${st.totals.seconds}s / 목표 ${st.totals.targetSeconds}s / 생성 배치 ${st.batches.length}개)`);
+    console.log(`✓ ${st.episodes.length}화 / ${st.totals.segments}세그먼트 / ${st.totals.cuts}컷 모두 검증 통과(총 ${st.totals.seconds}s${st.totals.targetSeconds ? ` / 목표 ${st.totals.targetSeconds}s` : ''} / 생성 배치 ${st.batches.length}개)`);
     return;
   }
 
@@ -2233,14 +2235,36 @@ function main(argv) {
 
   if (cmd === 'export') {
     const [path] = rest;
-    if (!path) throw new Error('사용법: export <storyboard.json> --script <script.json> [--protocol h3|seedance] [--out h3] [--frames <dir>] [--images <dir>] [--lang ko]');
+    if (!path) throw new Error('사용법: export <storyboard.json> --script <script.json> [--protocol h3|seedance|flow|higgsfield|handoff] [--out h3] [--frames <dir>] [--images <dir>] [--lang ko]');
     const board = readJson(path);
     const ctx = loadCtx(rest);
     if (!ctx.script) throw new Error('대본 없는 콘티는 의미가 없습니다 — --script <script.json> 이 필요합니다');
     const dir = flag(rest, '--out', '.');
     const exportLang = flag(rest, '--lang');
     const protocol = flag(rest, '--protocol', 'h3');
-    if (!['h3', 'seedance'].includes(protocol)) throw new Error(`--protocol 은 h3 또는 seedance 만 가능, 실제 값은 ${protocol}`);
+    if (!['h3', 'seedance', 'flow', 'higgsfield', 'handoff'].includes(protocol)) throw new Error(`--protocol 은 h3, seedance, flow, higgsfield, handoff 중 하나, 실제 값은 ${protocol}`);
+    if (['flow', 'higgsfield', 'handoff'].includes(protocol)) {
+      // 넘김 패키지: 사용자가 Google Flow / Higgsfield Studio 화면에 붙여넣을 자료. handoff = 둘 다.
+      const { handoffFiles } = await import('./handoff.mjs');
+      const imagesFlag = flag(rest, '--images', 'images');
+      const sheets = resolve(imagesFlag);
+      const pack = handoffFiles(board, ctx.script, {
+        names: namer(ctx), ctx, dir, imagesDir: imagesFlag,
+        sheetExists: (file) => existsSync(join(sheets, file)),
+      });
+      const wanted = pack.files.filter((f) => protocol === 'handoff' || f.path.includes(`${protocol}/`) || f.path.endsWith('대본과-콘티.txt'));
+      for (const f of wanted) {
+        mkdirSync(resolve(f.path, '..'), { recursive: true });
+        writeFileSync(resolve(f.path), f.content, 'utf8');
+      }
+      console.log(`✓ 대본과 콘티(교안 2쪽 형식) → ${resolve(dir, '대본과-콘티.txt')}`);
+      if (protocol !== 'higgsfield') console.log(`✓ 경로 A Google Flow 컷 카드 ${pack.flow.cards.length}개 → ${resolve(dir, 'flow', 'flow.md')}`);
+      if (protocol !== 'flow') console.log(`✓ 경로 B Higgsfield 올릴 대본·입력표·확인표 → ${resolve(dir, 'higgsfield')}/`);
+      if (pack.flow.speechActions.length) console.log(`⚠️ 대사가 있는 콘티 컷 ${pack.flow.speechActions.join(', ')}번의 action이 말하는 행위를 적고 있습니다(「…라고 말한다」). Flow 문장에서는 뺐습니다. action에는 화면에 보이는 동작만 쓰세요(예: 가방을 들고 일어선다).`);
+      const long = pack.flow.cards.filter((c) => !c.length);
+      if (protocol !== 'higgsfield' && long.length) console.log(`⚠️ 8초를 넘는 컷 ${long.length}개: ${long.map((c) => c.number).join(', ')}번 — 컷을 나누세요`);
+      return;
+    }
     // 스토리보드의 위치는 사용자가 지정합니다. --frames가 주어지면 발견된 스토리보드가 패키지에 복사되며 사용자는 이를 수동으로 먼저 넣을 필요가 없습니다.
     const framesFlag = flag(rest, '--frames');
     let copied = 0;
@@ -2343,10 +2367,8 @@ if (isMainModule()) {
     if (e.code === 'EPIPE') process.exit(0);
     throw e;
   });
-  try {
-    main(process.argv.slice(2));
-  } catch (error) {
+  main(process.argv.slice(2)).catch((error) => {
     console.error(error instanceof Error ? error.message : error);
     process.exit(1);
-  }
+  });
 }

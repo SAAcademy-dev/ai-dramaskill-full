@@ -1,0 +1,349 @@
+/**
+ * 생성 서비스에 넘길 자료(넘김 패키지). 수업 교안의 두 경로와 같은 순서·형식으로 만든다.
+ *
+ * - 공통 자료(교안 2쪽): 컷 번호, 컷 제목, 행동 또는 「화자 “대사”」, 컷이 바뀌어도 유지할 모습.
+ *   Higgsfield 경로는 이 텍스트를 그대로 파일로 올린다(`higgsfield/script.txt`).
+ * - 경로 A, Google Flow(교안 3쪽): 컷 하나에 클립 하나. 소재(Ingredients)에는 그 컷에 나오는 배우 사진만,
+ *   입력창에는 「때와 장소. 행동. 카메라. 첨부한 얼굴과 옷을 유지한다. 대사 또는 소리」 문장.
+ * - 경로 B, Higgsfield Short Drama Studio(교안 4쪽): 대본 파일, Cast & World 입력표, 초안 확인표.
+ *
+ * 결정적 변환만 한다(모델 호출 없음). 문장은 콘티의 shot 본문과 대본 대사를 그대로 옮긴다.
+ */
+
+import { CAMERA_MOVES_KO, SHOT_SIZES, expandScript, slug } from './novel-storyboard.mjs';
+
+/** Flow 영상 길이 선택지(초). */
+export const FLOW_LENGTHS = [4, 6, 8];
+
+const pad2 = (n) => String(n).padStart(2, '0');
+const clean = (s) => String(s ?? '').trim();
+/** 문장 끝 마침표를 하나로 맞춘다. */
+const sentence = (s) => {
+  const t = clean(s);
+  return !t ? '' : /[.!?。…"”」)]$/.test(t) ? t : `${t}.`;
+};
+const firstSentence = (s) => clean(s).split(/(?<=[.!?。])\s/)[0].replace(/[.。]$/, '');
+
+/** 받침 유무로 조사를 고른다(한글이 아니면 받침 없는 쪽). josa('한팀장', '은', '는') → '한팀장은' */
+export const josa = (word, withFinal, without) => {
+  const w = String(word ?? '');
+  const ch = w.charCodeAt(w.length - 1);
+  const has = ch >= 0xac00 && ch <= 0xd7a3 && (ch - 0xac00) % 28 !== 0;
+  return `${w}${has ? withFinal : without}`;
+};
+
+/** 컷 길이를 담는 가장 짧은 Flow 길이. 8초를 넘으면 null. */
+export function flowLength(seconds) {
+  return FLOW_LENGTHS.find((l) => seconds <= l + 1e-9) ?? null;
+}
+
+/** 「낮」 + 「사무실」 → 「낮의 사무실」 */
+export const whenWhere = (lighting, place) => {
+  const l = clean(lighting);
+  const p = clean(place);
+  return l && p ? `${l}의 ${p}` : l || p;
+};
+
+/** 컷 카메라를 교안 말투로: 「눈높이 고정 숏」, 「미디엄샷, 카메라 푸시 인」 */
+export function framingOf(cut) {
+  // 스키마의 cameraPosition은 「주체 + 위치」 형식이다. Flow 문장에는 위치만 쓴다.
+  const pos = clean(clean(cut?.cameraPosition).split('+').at(-1));
+  const size = SHOT_SIZES[cut?.size]?.ko ?? '';
+  const move = CAMERA_MOVES_KO[cut?.camera];
+  const where = [pos, size].filter(Boolean).join(' ');
+  if (move === '고정' || !move) return size ? `${where}, 고정 숏` : `${where ? `${where} ` : ''}고정 숏`;
+  return `${where}${where ? ', ' : ''}카메라 ${move}`;
+}
+
+/** 콘티의 컷을 회차 순서대로 펼친다: 번호, 제목, 장면, 대사. */
+export function flattenCuts(board, script, names) {
+  const expanded = expandScript(script);
+  const out = [];
+  for (const ep of board?.episodes ?? []) {
+    let n = 0;
+    for (const seg of ep?.segments ?? []) {
+      const scene = expanded.get(ep.ep)?.scenes?.[seg.sceneIndex - 1] ?? null;
+      for (const cut of seg?.cuts ?? []) {
+        n += 1;
+        const [from, to] = cut?.beats ?? [];
+        const lines = scene && Number.isInteger(from) && Number.isInteger(to)
+          ? scene.beats.slice(from - 1, to).filter((b) => b.kind === 'line')
+          : [];
+        out.push({
+          ep: ep.ep,
+          number: n,
+          segment: seg.id,
+          sceneId: scene?.sceneId ?? null,
+          title: clean(cut?.title) || firstSentence(cut?.action || cut?.shot),
+          // 사람이 읽는 한 문장(이름 포함). 없으면 숏 본문.
+          action: clean(cut?.action) || clean(cut?.shot),
+          where: whenWhere(scene?.lighting, scene?.sceneId ? names.scene(scene.sceneId) : ''),
+          cut,
+          sound: clean(cut?.sfx) || clean(seg?.soundscape),
+          people: [...new Set(cut?.characters ?? [])].filter((id) => id !== 'VO').map((id) => names.char(id)),
+          props: [...new Set(cut?.props ?? [])],
+          lines: lines.map((b) => ({
+            speaker: b.speaker === 'VO' ? '내레이션' : names.char(b.speaker),
+            text: clean(b.text),
+            delivery: clean(b.delivery),
+          })),
+        });
+      }
+    }
+  }
+  return out;
+}
+
+/** 말하는 행위를 적은 행동 문장(대사가 있는 컷에서는 대사와 겹친다). */
+export const SPEECH = /(말한다|말하고|말하며|말하자|묻는다|묻고|물으며|부탁한다|부탁하고|부탁하며|발표한다|발표하고|외친다|외치며|소리친다|소리치며|소리를 지른다|대답한다|답한다|따진다|요구한다)/;
+
+/** 같은 대사가 행동 문장에 되풀이되는지: 「…제 권리라고 말한다」처럼 대사를 풀어 쓴 행동은 Flow 문장에서 뺀다. */
+const norm = (s) => clean(s).replace(/[\s.,!?…~"'“”‘’「」『』()·-]/g, '');
+export function repeatsLine(action, lines) {
+  const a = norm(action);
+  if (!a || !lines.length) return false;
+  if (SPEECH.test(action)) return true;
+  return lines.some((l) => {
+    const t = norm(l.text);
+    if (t.length < 6) return false;
+    // 대사의 앞 절반이 행동에 그대로 들어 있으면 되풀이로 본다.
+    return a.includes(t) || a.includes(t.slice(0, Math.ceil(t.length / 2)));
+  });
+}
+
+/**
+ * 교안 컷: 콘티 컷을 Flow 생성 한 번에 맞게 묶는다. 번호는 대본과 콘티·Flow 카드·확인표가 함께 쓴다.
+ * - 같은 세그먼트 안에서만, 합쳐서 8초 이하(Flow 최대 길이)
+ * - 말하는 사람은 한 명까지(같은 화자의 대사가 길어 두 컷으로 나뉜 경우는 다시 붙인다)
+ * - 대사 없는 컷은 앞 묶음 뒤에 반응·이어지는 동작으로 붙는다. 다음 대사 컷 앞으로는 붙지 않는다(첫 장면 같은 무언 컷은 따로 남는다).
+ * - 대사 없는 컷에 그 카드에 없던 인물이 나오면 따로 카드로 둔다.
+ */
+export function groupCourseCuts(shots, maxSeconds = FLOW_LENGTHS.at(-1)) {
+  const units = [];
+  for (const s of shots) {
+    const g = units.at(-1);
+    const speakers = (x) => [...new Set(x.lines.map((l) => l.speaker))];
+    const seconds = (s.cut?.seconds ?? 0);
+    const fits = g && g.ep === s.ep && g.segment === s.segment && g.seconds + seconds <= maxSeconds + 1e-9;
+    // 대사 없는 컷은 이미 그 카드에 나온 인물만 보일 때 붙인다(새 인물이 나오면 소재 사진이 바뀌므로 따로 카드).
+    const joinable = fits && (s.lines.length
+      ? g.lines.length > 0 && new Set([...speakers(g), ...speakers(s)]).size === 1
+      : s.people.every((p) => g.people.includes(p)));
+    if (joinable) {
+      g.shots.push(s);
+      g.seconds = Math.round((g.seconds + seconds) * 10) / 10;
+      g.lines.push(...s.lines);
+      for (const p of s.people) if (!g.people.includes(p)) g.people.push(p);
+      for (const p of s.props) if (!g.props.includes(p)) g.props.push(p);
+      if (!g.sound) g.sound = s.sound;
+    } else {
+      units.push({ ...s, shots: [s], seconds, lines: [...s.lines], people: [...s.people], props: [...s.props] });
+    }
+  }
+  return units.map((u, i, all) => {
+    const main = u.shots.find((x) => x.lines.length) ?? u.shots[0];
+    const number = all.slice(0, i + 1).filter((x) => x.ep === u.ep).length;
+    return { ...u, number, title: main.title, cut: main.cut, action: main.action };
+  });
+}
+
+/** 콘티 → 교안 컷(묶은 단위). */
+export function courseCuts(board, script, names) {
+  return groupCourseCuts(flattenCuts(board, script, names));
+}
+
+function castEntry(ctx, name) {
+  return (ctx?.cast?.characters ?? []).find((c) => c.name === name || (c.aliases ?? []).includes(name)) ?? null;
+}
+
+/** 유지할 모습: cast.json 외모에서 추정 표시를 뺀다. */
+export function lookOf(ctx, name) {
+  const c = castEntry(ctx, name);
+  return clean(c?.persona?.appearance).replace(/\s*\(추정\)\s*/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+const speakersAndPeople = (cuts) =>
+  [...new Set(cuts.flatMap((c) => [...c.people, ...c.lines.map((l) => l.speaker)]))].filter((n) => n !== '내레이션');
+
+/** 교안 2쪽 「공통 자료 / 대본과 콘티」 텍스트. Higgsfield에 올릴 파일과 같다. */
+export function commonSheet(board, cuts, { names, ctx = {} } = {}) {
+  const title = clean(board?.source) || '작품';
+  const t = [];
+  for (const ep of [...new Set(cuts.map((c) => c.ep))]) {
+    t.push(`${title} ${ep}화 — 대본과 콘티`, '');
+    for (const c of cuts.filter((x) => x.ep === ep)) {
+      t.push(`${pad2(c.number)} ${c.title}`);
+      if (c.lines.length) for (const l of c.lines) t.push(`${l.speaker} “${l.text}”`);
+      else t.push(`${[sentence(c.where), sentence(c.action)].filter(Boolean).join(' ')} 대사 없음.`);
+      t.push('');
+    }
+  }
+  const looks = speakersAndPeople(cuts).map((n) => [n, lookOf(ctx, n)]).filter(([, l]) => l);
+  const props = [...new Set(cuts.flatMap((c) => c.props))].map((id) => names?.prop?.(id) ?? id);
+  if (looks.length || props.length) {
+    t.push('컷이 바뀌어도 유지할 모습');
+    for (const [n, l] of looks) t.push(`${josa(n, '은', '는')} ${l.replace(/[.。]$/, '')}.`);
+    if (props.length) t.push(`주요 소품은 ${props.join(', ')}입니다.`);
+  }
+  return t.join('\n').trim() + '\n';
+}
+
+/** 경로 A — Google Flow 카드(컷 하나에 클립 하나). */
+export function flowHandoff(board, script, { names, ctx = {}, sheetExists = () => false, imagesDir = 'images' } = {}) {
+  const cuts = courseCuts(board, script, names);
+  const photo = (label) => ({ label, file: `${imagesDir}/${slug(label)}-sheet.png`, present: sheetExists(`${slug(label)}-sheet.png`) });
+  const cards = cuts.map((c) => {
+    // 묶인 컷마다 행동 한 문장. 「밤의 사무실. 밤, …」처럼 때가 겹치면 앞의 때를 빼고, 대사를 풀어 쓴 행동은 뺀다.
+    const actionOf = (x) => {
+      const lead = x.action.match(/^([^,，]{1,6})[,，]\s*/);
+      const a = lead && c.where.includes(lead[1]) ? x.action.slice(lead[0].length) : x.action;
+      return repeatsLine(a, x.lines.length ? x.lines : c.lines) ? '' : a;
+    };
+    // 교안 순서: 때와 장소 → 행동 → 카메라 → 얼굴 유지 → 대사(또는 소리) → 이어지는 반응.
+    const mainAt = c.lines.length ? c.shots.findIndex((x) => x.lines.length) : c.shots.length - 1;
+    const before = c.shots.slice(0, mainAt + 1).map(actionOf).filter(Boolean);
+    const after = c.shots.slice(mainAt + 1).map(actionOf).filter(Boolean);
+    const text = [sentence(c.where), ...before.map((a, i) => sentence(i ? `이어서 ${a}` : a)), sentence(framingOf(c.cut))].filter(Boolean);
+    if (c.people.length) text.push('첨부한 얼굴과 옷을 유지한다.');
+    if (c.lines.length) {
+      for (const l of c.lines) text.push(`${josa(l.speaker, '이', '가')} 한국어로 말한다${l.delivery ? `(${l.delivery})` : ''}: “${l.text}”`);
+    } else if (!c.sound) text.push('대사 없음.');
+    else if (c.sound.length <= 30 && !/[.。!?]\s*\S/.test(c.sound)) text.push(`대사 없이 ${c.sound.replace(/[.。]$/, '')}만 들린다.`);
+    else text.push(`대사 없음. 소리: ${sentence(c.sound)}`);
+    for (const a of after) text.push(sentence(`이어서 ${a}`));
+    const seconds = c.seconds;
+    return {
+      ep: c.ep,
+      number: c.number,
+      title: c.title,
+      segment: c.segment,
+      shots: c.shots.length,
+      seconds,
+      length: flowLength(seconds),
+      speakers: [...new Set(c.lines.map((l) => l.speaker))],
+      ingredients: c.people.map(photo),
+      prompt: text.join(' '),
+    };
+  });
+
+  const title = clean(board?.source) || '작품';
+  const ratio = board?.aspectRatio ?? '9:16';
+  const [w, h] = String(ratio).split(':').map(Number);
+  const orient = w && h ? (w < h ? '세로 ' : w > h ? '가로 ' : '') : '';
+  const actors = [...new Map(cards.flatMap((c) => c.ingredients).map((p) => [p.label, p])).values()];
+  const md = [];
+  md.push(`# ${title} · 경로 A / Google Flow`, '', '컷별로 만든 뒤 한 장면으로 잇기. 준비물은 [대본과 콘티](../대본과-콘티.txt)와 배우별 기준 사진입니다.', '');
+  md.push('## 1 배우 사진 준비', '');
+  md.push('새 프로젝트를 열고 배우 사진을 한 명씩 추가하세요. 사진이 없으면 이미지 모드에서 배우마다 **영어 프롬프트 블록을 그대로** 붙여 넣어 기준 사진을 만든 뒤, 그 배우가 나올 때마다 같은 사진을 사용하세요.', '');
+  md.push('한국어 설명은 확인용입니다. 한국어 설명만 넣으면 국적·나이·체형이 빠져 서양인 얼굴이나 다른 옷차림이 나오기 쉽습니다.', '');
+  for (const a of actors) {
+    const look = lookOf(ctx, a.label);
+    const prompt = clean(castEntry(ctx, a.label)?.image?.prompt);
+    const negative = clean(castEntry(ctx, a.label)?.image?.negativePrompt);
+    md.push(`### ${a.label} 사진${a.present ? '' : ' (아직 없음)'}`, '');
+    md.push(`저장할 파일: \`${a.file}\``, '');
+    if (look) md.push(`확인용 설명: ${look}`, '');
+    if (prompt) {
+      md.push('이미지 모드에 붙여 넣기', '', '```text', prompt, '```', '');
+      if (negative) md.push(`피해야 할 것(네거티브 칸이 있으면): ${negative}`, '');
+    } else {
+      md.push('영어 프롬프트가 없습니다. cast.json의 image.prompt를 먼저 채우세요(국적·나이·체형·의상·얼굴 특징을 영어로).', '');
+    }
+  }
+  md.push('', '## 2 첫 컷 생성', '');
+  md.push(`입력창에서 모델 이름 → **Video**를 선택하고 ${orient}${ratio}으로 설정하세요. 소재(Ingredients)에 카드에 적힌 배우 사진을 추가하고 문장을 붙여 넣으세요. 생성 비용을 확인하고 실행하세요.`, '');
+  md.push('## 3 다음 컷으로', '');
+  md.push('다음 카드의 배우 사진으로 바꾸고 문장을 붙여 넣으세요. 한국어로 말할 화자는 문장에 적혀 있습니다. 대사가 끝까지 들리는 클립을 고르세요.', '');
+  for (const c of cards) {
+    md.push(`### ${pad2(c.number)} ${c.title}`, '');
+    md.push(`소재: ${c.ingredients.length ? c.ingredients.map((p) => `${p.label} 사진${p.present ? '' : '(준비 필요)'}`).join(', ') : '없음'} · 권장 길이 ${c.length ? `${c.length}초` : `${c.seconds}초(8초 초과, 컷을 나누세요)`}${c.speakers.length ? ` · 말하는 사람 ${c.speakers.join(', ')}` : ''}`, '');
+    md.push(`${pad2(c.number)}번 컷에 붙여 넣기`, '', '```text', c.prompt, '```', '');
+  }
+  md.push('## 4 완성본 저장', '');
+  md.push('각 클립에서 더보기 → **Add to Scene**을 누르세요. Scenebuilder에서 번호순으로 놓고 앞뒤 여백을 다듬으세요. 전체 장면을 재생한 다음 장면 전체를 다운로드하세요.');
+  // 대사가 있는 컷인데 행동 문장이 말하는 행위를 적은 경우: Flow 문장에서는 뺐으니 action을 보이는 동작으로 고쳐야 한다.
+  const speechActions = flattenCuts(board, script, names).filter((x) => x.lines.length && clean(board && x.cut?.action) && SPEECH.test(x.cut.action)).map((x) => x.number);
+  return { cards, speechActions, markdown: md.join('\n') + '\n' };
+}
+
+/** 경로 B — Higgsfield Short Drama Studio: 올릴 대본, Cast & World 입력표, 초안 확인표. */
+export function higgsfieldHandoff(board, script, { names, ctx = {}, sheetExists = () => false, imagesDir = 'images' } = {}) {
+  const cuts = courseCuts(board, script, names);
+  const title = clean(board?.source) || '작품';
+  const sheet = (label) => ({ file: `${imagesDir}/${slug(label)}-sheet.png`, present: sheetExists(`${slug(label)}-sheet.png`) });
+
+  const people = speakersAndPeople(cuts);
+  const places = [...new Set(cuts.map((c) => c.sceneId).filter(Boolean))];
+  const props = [...new Set(cuts.flatMap((c) => c.props))];
+  const artScenes = new Map((ctx?.art?.scenes ?? []).map((s) => [s.id, s]));
+  const artProps = new Map((ctx?.art?.props ?? []).map((p) => [p.id, p]));
+
+  const cw = [`# ${title} · Cast & World 입력표`, ''];
+  cw.push('**Cast & World | 배우와 장소 정하기** — Characters에서 배우 사진을 각각 올리거나 얼굴 후보를 고르세요. Locations와 Props에 아래 항목이 들어갔는지 확인하세요.', '');
+  cw.push('## Characters', '');
+  for (const name of people) {
+    const c = castEntry(ctx, name);
+    const s = sheet(name);
+    const look = lookOf(ctx, name);
+    cw.push(`### ${name}`, '');
+    if (look) cw.push(`- 유지할 모습: ${look}`);
+    cw.push(`- 사진: \`${s.file}\`${s.present ? '' : ' (아직 없음 — 얼굴 후보를 고르거나 아래 프롬프트로 만드세요)'}`);
+    if (clean(c?.image?.prompt)) cw.push('', '```text', clean(c.image.prompt), '```');
+    cw.push('');
+  }
+  const block = (heading, ids, map, label) => {
+    if (!ids.length) return;
+    cw.push(`## ${heading}`, '');
+    for (const id of ids) {
+      const a = map.get(id);
+      cw.push(`- **${label(id)}**${a?.summary ? ` — ${clean(a.summary)}` : ''}`);
+      for (const an of a?.anchors ?? []) cw.push(`  - ${clean(an.name)}: ${clean(an.desc)}`);
+    }
+    cw.push('');
+  };
+  block('Locations', places, artScenes, names.scene);
+  block('Props', props, artProps, names.prop);
+
+  const ck = [`# ${title} · 초안 확인표`, ''];
+  ck.push('**Episodes | 장면 계획 확인 후 생성** — Plan episode를 누른 뒤 첫 컷부터 화자와 행동을 확인하고 초안을 생성하세요. 버튼에 표시된 비용을 확인하고, 고칠 컷은 해당 컷의 지시를 바꿔 다시 만드세요.', '');
+  for (const c of cuts) {
+    const say = c.lines.map((l) => `${l.speaker} “${l.text}”`).join(' / ');
+    ck.push(`- [ ] ${pad2(c.number)} ${c.title} — ${say ? `${say}, 이 목소리로 끝까지 들리나요?` : '대사 없이 행동만 나오나요?'}`);
+  }
+  ck.push('', '**Export | 회차 영상 저장** — 모든 클립이 Ready인지 확인하고 Export → Download ZIP을 선택하세요. 압축을 풀어 회차 합본을 재생하고 얼굴과 의상, 대사, 장면 순서를 확인하세요.');
+
+  const guide = [`# ${title} · 경로 B / Higgsfield`, '', '대본을 올리고 한 회차로 완성하기. PC에서 Short Drama Studio를 엽니다.', ''];
+  guide.push('1. **Script | 대본 올리기** — [script.txt](script.txt)를 올리고 세로 화면과 실사 스타일을 선택하세요. Analyze script를 누르고 분석된 회차에 원래 대사와 장면 순서가 들어 있는지 확인하세요.');
+  guide.push('2. **Cast & World | 배우와 장소 정하기** — [cast-world.md](cast-world.md)');
+  guide.push('3. **Episodes | 장면 계획 확인 후 생성** — [checklist.md](checklist.md)');
+  guide.push('4. **Export | 회차 영상 저장** — 모든 클립이 Ready인지 확인하고 Export → Download ZIP. 압축을 풀어 합본을 재생해 확인하세요.');
+
+  return {
+    script: commonSheet(board, cuts, { names, ctx }),
+    guide: guide.join('\n') + '\n',
+    castWorld: cw.join('\n').trim() + '\n',
+    checklist: ck.join('\n') + '\n',
+    used: { characters: people, locations: places.map(names.scene), props: props.map(names.prop) },
+    cuts: cuts.length,
+  };
+}
+
+/** 두 경로의 파일 목록(경로는 dir 기준). */
+export function handoffFiles(board, script, opts = {}) {
+  const dir = opts.dir && opts.dir !== '.' ? `${opts.dir}/` : '';
+  const flow = flowHandoff(board, script, opts);
+  const hf = higgsfieldHandoff(board, script, opts);
+  return {
+    flow,
+    higgsfield: hf,
+    files: [
+      { path: `${dir}대본과-콘티.txt`, content: hf.script },
+      { path: `${dir}flow/flow.md`, content: flow.markdown },
+      { path: `${dir}flow/flow-manifest.json`, content: JSON.stringify(flow.cards, null, 2) + '\n' },
+      { path: `${dir}higgsfield/README.md`, content: hf.guide },
+      { path: `${dir}higgsfield/script.txt`, content: hf.script },
+      { path: `${dir}higgsfield/cast-world.md`, content: hf.castWorld },
+      { path: `${dir}higgsfield/checklist.md`, content: hf.checklist },
+    ],
+  };
+}
