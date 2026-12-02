@@ -79,7 +79,7 @@ export function modelKind(name) {
 /* Qwen · 원격 ComfyUI*/
 /* ------------------------------------------------------------------ */
 // 크기는 모두 16의 배수인 약 1.6~1.8메가픽셀(Qwen Image의 안전 영역)이며 비율은 2:3 / 4:5 / 1:1과 엄격하게 동일합니다.
-export const QWEN_SIZES = { '2:3': [1056, 1584], '4:5': [1152, 1440], '1:1': [1328, 1328] };
+export const QWEN_SIZES = { '2:3': [1056, 1584], '4:5': [1152, 1440], '1:1': [1328, 1328], '16:9': [1536, 864] };
 
 export function parseEnv(text) {
   const env = {};
@@ -205,7 +205,7 @@ export function findCodex(explicit = null) {
 }
 
 export function codexStdin(job) {
-  const ratioLine = { '2:3': 'Portrait orientation, 2:3 aspect ratio.', '4:5': 'Portrait orientation, 4:5 aspect ratio.', '1:1': 'Square 1:1 aspect ratio.' }[job.ratio];
+  const ratioLine = `Use a ${job.ratio} aspect ratio.`;
   const note = job.refs.length > 1
     ? 'The attached images are references: image 1 is the full outfit, image 2 is a close-up of the face; they are the same person.'
     : job.refs.length ? 'The attached image is the reference image.' : '';

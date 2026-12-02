@@ -11,6 +11,21 @@
 | Google Flow | 화면에 표시되는 Nano Banana 계열 | Flow에서 이미지 제작을 선택해 프롬프트를 붙여넣습니다. 이후 Flow 작업에 이미지를 재사용하거나 PNG를 내려받아 다른 영상 서비스에 첨부합니다. [Flow 모델 안내](https://support.google.com/flow/answer/16352836?hl=ko) |
 | fal.ai | Nano Banana 계열 등 계정에서 이용 가능한 이미지 모델 | `genmedia` CLI나 fal API를 연결합니다. 모델을 지정한 경우 CLI에서 모델을 조회하고 입력 형식을 확인합니다. [fal CLI 안내](https://fal.ai/learn/devs/genmedia-cli-guide) |
 
+## 인물·장소·소품 이미지 한 번에 만들기
+
+Codex 또는 Claude Code에 **“이 대본으로 인물·장소·소품 참조 이미지까지 만들어줘. 이미지 모델은 [원하는 모델]로 써줘.”**라고 요청하세요. 에이전트가 대본에서 인물 설정 `cast.json`과 미술 설정 `art.json`을 먼저 준비합니다. 기존 작업이면 두 파일을 재사용합니다.
+
+두 JSON 파일이 준비되어 있으면 터미널에서도 바로 실행할 수 있습니다.
+
+```bash
+node scripts/generate-images.mjs "output/my-drama" --plan
+node scripts/generate-images.mjs "output/my-drama" --model codex
+```
+
+- `--plan`은 모델을 호출하지 않습니다. 누락된 이미지의 프롬프트, 화면 비율, 저장 경로를 보여 줍니다. 현재 채팅의 이미지 도구나 연결된 Higgsfield 도구를 직접 쓰는 경우 이 목록에 맞춰 PNG를 저장합니다.
+- `--model`에는 로그인한 Codex CLI의 `codex`, 키가 설정된 `openai`, ComfyUI에 연결한 `qwen`, 또는 `custom:<이름>`을 지정할 수 있습니다. `--model`을 생략하면 기존 `character-refs` 기본 모델 설정을 사용합니다. [모델별 설정](skills/character-refs/references/models.md)
+- 인물은 한 사람의 기준 이미지, 장소와 소품은 설정화를 생성합니다. 결과는 `images/<이름>-sheet.png`에 저장합니다. 중간에 오류가 나서 다시 실행해도 완료한 PNG는 재사용합니다. 바꿀 이미지가 있으면 해당 PNG를 다른 이름으로 옮긴 뒤 다시 실행하세요.
+
 ## 장면 영상 만들기
 
 | 환경 | 선택할 모델 | 장면과 참조 이미지 |
