@@ -6,7 +6,7 @@
 
 - 차가운 회색 인쇄지 + 녹슨 붉은 인장: `--paper:#eceded` `--panel:#f5f6f5` `--seal:#8a3324` `--seal-2:#c56a4e` `--ok:#3d6b4f`. 색은 시각화 검증기를 통과한 것이니 임의로 바꾸지 않는다
 - 페이지 폭 1600, 세리프 제목 + 산세리프 본문, 외부 의존성 0, 오프라인에서 더블클릭으로 열림
-- 글꼴 스택 앞쪽에 한국어 글꼴: 본문 `"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic"`, 명조 `"AppleMyungjo","Noto Serif KR"`, 그 뒤에 원래의 중국어 글꼴. `<html lang>` 은 화면 언어(`ko` 기본 / `zh` / `en`)를 따른다
+- 한국어 화면은 Apple SD Gothic Neo, Noto Sans KR, Malgun Gothic을 우선 사용합니다.
 - 모델이 만든 모든 글자는 `esc()` 를 거친다. 내장 JSON 의 `<` 는 `<` 로 바꿔 `</script` 잘림을 막는다
 
 ## 구역 순서

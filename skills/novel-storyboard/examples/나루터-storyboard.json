@@ -1,0 +1,855 @@
+{
+  "source": "나루터",
+  "aspectRatio": "16:9",
+  "episodes": [
+    {
+      "ep": 1,
+      "segments": [
+        {
+          "id": "E01-01",
+          "sceneIndex": 1,
+          "cuts": [
+            {
+              "beats": [
+                1,
+                1
+              ],
+              "seconds": 3,
+              "size": "medium",
+              "camera": "Tracking Shot",
+              "characters": [
+                "C01"
+              ],
+              "props": [
+                "P01"
+              ],
+              "frame": "미디엄샷, 짙은 안개가 낀 새벽 강둑 흙길에서 심지유는 사복을 입고 치파오는 낡은 여행가방을 품에 안고 앞으로 달려갑니다. 그의 발 아래에는 갈대와 웅덩이가 있습니다. 그의 옷과 부러진 머리카락은 달리면서 주워진다. 그 앞에는 가대가 없습니다.",
+              "shot": "카메라는 평범한 치파오를 입은 젊은 여성의 뒤에서 꾸준히 따라왔습니다. 그녀는 두 팔로 낡은 여행가방을 가슴에 꼭 껴안고 진흙탕 강둑을 따라 빠르게 달렸습니다. 그녀의 신발 밑창이 웅덩이 사이로 튀었고, 그녀의 등은 점차 짙은 안개에 삼켜졌습니다.",
+              "lens": "35mm 광각, 미디엄샷 깊이",
+              "cameraPosition": "젊은 여성 + 뒤에서 내려다 보면서",
+              "composition": "중심 구성",
+              "eyeline": "안개 속에서 앞서",
+              "focus": "가방을 팔에 안고 있는 젊은 여성의 잠겨진 뒷모습",
+              "stability": "slight-shake"
+            },
+            {
+              "beats": [
+                2,
+                2
+              ],
+              "seconds": 3,
+              "size": "extreme-wide",
+              "camera": "Static Shot",
+              "characters": [
+                "C03"
+              ],
+              "props": [],
+              "frame": "익스트림 와이드샷, 짙은 안개에 휩싸인 나무 가대, 하얀 안개에 잠긴 발판, 나무 페리의 뱃머리에 쪼그리고 앉은 주 노인, 마른 연기 냄비에서 나오는 작은 붉은 빛이 안개를 통해 빛납니다.",
+              "shot": "고정 카메라멀리서 보면 짙은 안개 속에서 나무 가대의 윤곽이 천천히 모습을 드러냈다. 대나무 모자와 비옷을 입은 늙은 뱃사공이 뱃머리에 쪼그리고 앉아 있었고, 그의 입 주변에는 마른 연기의 불빛이 깜박거렸다.",
+              "lens": "24mm 광각, 깊은 피사계 심도",
+              "cameraPosition": "가대 전경 + 먼 곳을 똑바로 바라보다",
+              "composition": "선두라인 구성",
+              "eyeline": "늙은 뱃사공은 연기가 나는 냄비를 내려다보았다.",
+              "focus": "보트의 뱃머리를 잠그는 늙은 뱃사공의 실루엣",
+              "stability": "stable",
+              "sfx": "멀리서 웅웅거리는 소리가 두 번 들렸다."
+            },
+            {
+              "beats": [
+                3,
+                3
+              ],
+              "seconds": 4,
+              "size": "wide",
+              "camera": "Static Shot",
+              "characters": [
+                "C03"
+              ],
+              "props": [],
+              "frame": "와이드샷, 주 노인 대나무 모자와 비옷을 입은 그는 정박된 나무나루의 뱃머리에 서서 입에 손을 대고 안개 속에서 해안을 향해 소리쳤다. 그 뒤에는 벤치와 패치된 차양이 있는 오두막이 있었습니다. 갱판과 볼라드가 보이고, 짙은 아침 안개가",
+              "shot": "고정 카메라, 늙은 뱃사공이 배의 뱃머리에서 일어나 한 손을 입에 대고 안개 속에서 조용히 해안을 향해 큰 소리로 외쳤습니다.",
+              "lens": "35mm 광각, 미디엄샷 깊이",
+              "cameraPosition": "늙은 뱃사공 + 옆을 똑바로 바라보다",
+              "composition": "삼등분의 법칙",
+              "eyeline": "안개가 자욱한 해안에서",
+              "focus": "늙은 뱃사공의 상체를 잠그세요",
+              "stability": "stable"
+            },
+            {
+              "beats": [
+                4,
+                5
+              ],
+              "seconds": 5,
+              "size": "wide",
+              "camera": "Tracking Shot",
+              "characters": [
+                "C04"
+              ],
+              "props": [],
+              "frame": "와이드샷, 호 영감은 두 개의 화물 바구니를 들고 미끄러운 도약판을 따라 서둘러 달렸습니다. 장대들은 발걸음에 따라 떨렸고, 그 뒤에 있는 가대도 안개에 삼켜졌습니다.",
+              "shot": "카메라는 많은 물건을 들고 있는 중년의 판매원을 꾸준히 따라갔습니다. 그는 미끄러운 도약판을 따라 숨을 헐떡이며 빠르게 달려왔다. 장대는 그의 발걸음에 따라 위아래로 떨렸고, 걸어가면서 인사를 외쳤다.",
+              "lens": "35mm 광각, 미디엄샷 깊이",
+              "cameraPosition": "중년 세일즈맨 + 옆에서 바라보는",
+              "composition": "대각선 구성",
+              "eyeline": "활",
+              "focus": "중년 영업사원 및 화물운송인을 타겟으로 함",
+              "stability": "slight-shake"
+            }
+          ],
+          "h3Prompt": "How the reference pictures align with the target video — Picture 1 (from Shot 1) aligns with the 0.00-second mark of the target video; Picture 2 (from Shot 2) aligns with the 3.00-second mark of the target video; Picture 3 (from Shot 3) aligns with the 6.00-second mark of the target video; Picture 4 (from Shot 4) aligns with the 10.00-second mark of the target video.\n\nintegrated_multimodal_description:\n[Shot 1] The cold open follows <Picture 1>: a young woman in a plain qipao runs through thick fog along a muddy riverside path, reeds and puddles at her feet, an old leather suitcase hugged tight against her chest; a tracking shot follows her from behind, the pier not yet in sight as the fog swallows her silhouette.\n[Shot 2] At 00:03.000, the camera cuts to the extreme wide view of <Picture 2>: the run ends and the wooden pier finally emerges from the fog, the old ferryman squatting at the bow of the ferry as a faint silhouette with his pipe ember glowing through the mist; the camera holds a static shot while distant watchman clappers knock, muffled as if wrapped in cotton.\n[Shot 3] At 00:06.000, the shot cuts to the framing of <Picture 3>: the ferryman stands at the bow with one hand cupped to his mouth, the camera holds a static shot, and the weathered old boatman with a loud, coarse, unhurried voice (S1) calls toward the shore: <d>[Korean] 배 탑니다! 강 건널 분은 서둘러요.</d>\n[Shot 4] At 00:10.000, the shot cuts to <Picture 4> and a tracking shot follows the middle-aged peddler with a bright, breathless voice (S2) hurrying along the gangplank under a loaded shoulder pole, shouting: <d>[Korean] 잠깐만! 안개 속을 뛰다 죽겠소!</d>\n\noverall_soundscape: Rapid running footsteps splash along a wet riverside path through fog-damped silence, water laps softly against the pilings, wooden clappers knock twice in the far distance, and rattling baskets close in later along the gangplank.\n\nnon_diegetic_music: Sustained low strings at a very slow tempo, barely above silence.",
+          "blocking": "오프닝 장면에는 심지유만 있습니다. 그녀는 화면 중앙 오른쪽에 있으며 카메라를 등지고 강둑을 따라 비포장 도로를 따라 앞으로 달려갑니다. 삼십 보쯤 앞에는 아직 안개 속에서 나오지 않은 가대가 있다. 주 노인은 가대 끝의 뱃머리에 있었고, 호 영감은 갱판의 맨 끝에서 나왔습니다. 두 사람은 같은 화면에 있지 않았습니다.",
+          "soundscape": "우리 강둑의 비포장 도로에서 서둘러 계단이 웅덩이를 밟았습니다. 강물이 가대의 나무 기둥에 찰랑거렸다. 멀리서 나무 추 소리가 두 번 울리더니, 화물 바구니가 발판 위에서 흔들리는 소리가 먼 곳에서 가까운 곳으로 커졌습니다.",
+          "music": "매우 느린 베이스 스트링 사운드, 거의 침묵에 가깝습니다."
+        },
+        {
+          "id": "E01-02",
+          "sceneIndex": 1,
+          "cuts": [
+            {
+              "beats": [
+                6,
+                6
+              ],
+              "seconds": 3,
+              "size": "medium",
+              "camera": "Static Shot",
+              "characters": [
+                "C03",
+                "C04"
+              ],
+              "props": [],
+              "frame": "미디엄샷, 아침 안개 속에서 배 옆에 있던 호 영감이 짐을 잔뜩 싣고 배에 탔고, 주 노인이 손을 뻗어 짐을 기내로 내리는 것을 도왔고, 둘 다 짙은 안개에 휩싸였습니다.",
+              "shot": "고정 카메라 중년의 상인이 화물 기둥을 들고 배의 측면으로 올라섰고, 늙은 뱃사공이 기둥을 잡으려고 손을 뻗었습니다. 두 사람은 협력하여 화물칸을 객실에 천천히 넣었습니다.",
+              "lens": "50mm 표준, 미디엄샷 깊이",
+              "cameraPosition": "더블 + 측면도",
+              "composition": "삼등분의 법칙",
+              "eyeline": "발 밑의 화물",
+              "focus": "짐을 넘겨줄 때 두 사람의 손을 잠그십시오.",
+              "stability": "stable",
+              "sfx": "화물 바구니가 땅에 떨어졌고, 작은 구리 종소리가 부드럽게 울렸다."
+            },
+            {
+              "beats": [
+                7,
+                7
+              ],
+              "seconds": 3,
+              "size": "medium",
+              "camera": "Static Shot",
+              "characters": [
+                "C03"
+              ],
+              "props": [],
+              "frame": "미디엄샷, 나무 페리에 탑승한 주 노인은 대나무 모자와 비옷을 입고 선실 입구에 서서 마른 연기를 들고 선실과 이야기를 나누며 벤치와 패치된 보트 차양, 아침 안개로 둘러싸여 있습니다.",
+              "shot": "고정 카메라, 늙은 뱃사공은 선실 입구에 서서 마른 연기를 벗지 않은 채 입에 물고 선실을 바라보며 건조한 톤으로 천천히 말했습니다.",
+              "lens": "50mm 표준, 중간 정도의 얕은 피사계 심도",
+              "cameraPosition": "늙은 뱃사공 + 정면을 똑바로 바라보다",
+              "composition": "프레임 구성",
+              "eyeline": "기내화물",
+              "focus": "늙은 뱃사공의 얼굴을 잠그세요",
+              "stability": "stable"
+            },
+            {
+              "beats": [
+                8,
+                8
+              ],
+              "seconds": 4,
+              "size": "medium",
+              "camera": "Static Shot",
+              "characters": [
+                "C04"
+              ],
+              "props": [],
+              "frame": "미디엄샷, 나무 페리 선실에 있는 호 영감은 싱긋 웃으며 벤치에 앉아 화물 기둥을 옆에 두고 화물 바구니를 자랑스럽게 두드리며 나무 벤치와 패치된 보트 차양으로 둘러싸여 있었고 안개 사이로 아침 햇살이 들어왔습니다.",
+              "shot": "고정 카메라 중년 세일즈맨은 벤치에 앉아 한 손으로 옆 바구니를 두드리며 싱긋 웃으며 대답하고 있었다.",
+              "lens": "50mm 표준, 중간 정도의 얕은 피사계 심도",
+              "cameraPosition": "중년 세일즈맨 + 정면을 바라보는 모습",
+              "composition": "삼등분의 법칙",
+              "eyeline": "선실 입구의 늙은 뱃사공",
+              "focus": "중년 세일즈맨의 상체 잠금",
+              "stability": "stable"
+            },
+            {
+              "beats": [
+                9,
+                9
+              ],
+              "seconds": 4,
+              "size": "close",
+              "camera": "Push In",
+              "characters": [
+                "C01"
+              ],
+              "props": [
+                "P01"
+              ],
+              "frame": "클로즈업, 안개 속 미끄러운 도약판 위의 심지유는 평범한 치파오를 입고 도약판을 밟았습니다. 낡은 여행가방은 가슴까지 꼭 끌어안고 있었고, 구리 버클은 녹슬었고, 관절은 힘을 가한 탓에 하얗게 변해 있었다.",
+              "shot": "카메라가 천천히 밀렸고, 평범한 치파오를 입은 젊은 여성이 미끄러운 도약판을 마지막으로 밟았습니다. 그녀는 낡은 여행가방을 팔에 안고 너무 바짝 밀어서 여행가방 가장자리를 움켜쥐었고, 관절이 힘차게 하얗게 변했습니다.",
+              "lens": "85mm 망원, 얕은 피사계 심도",
+              "cameraPosition": "젊은 여성 + 옆에서 똑바로 바라 보는",
+              "composition": "중심 구성",
+              "eyeline": "발밑의 발판",
+              "focus": "상자 가장자리를 잡고 손을 잠그십시오.",
+              "stability": "stable"
+            }
+          ],
+          "h3Prompt": "How the reference pictures align with the target video — Picture 1 (from Shot 1) aligns with the 0.00-second mark of the target video; Picture 2 (from Shot 2) aligns with the 3.00-second mark of the target video; Picture 3 (from Shot 3) aligns with the 6.00-second mark of the target video; Picture 4 (from Shot 4) aligns with the 10.00-second mark of the target video.\n\nintegrated_multimodal_description:\n[Shot 1] The gunwale view of <Picture 1> holds as the middle-aged peddler steps aboard with his loaded shoulder pole and the old ferryman lends a hand, the two of them setting the load down into the cabin together; the camera holds a static shot as the baskets settle.\n[Shot 2] At 00:03.000, the camera cuts to <Picture 2>: on board, the ferryman stands by the cabin entrance facing into the cabin, pipe still in his teeth; the camera holds a static shot as the weathered old boatman with a coarse, dry-humored voice (S1) says toward the inside: <d>[Korean] 호 영감, 짐이 사람보다 귀하구려.</d>\n[Shot 3] At 00:06.000, the shot cuts to <Picture 3>: seated in the cabin beside his baskets, the grinning peddler pats them, and the middle-aged peddler with a bright, boastful voice (S2) laughs back over a static shot: <d>[Korean] 그럼! 밥줄인데 목숨보다 귀하지.</d>\n[Shot 4] At 00:10.000, the shot cuts to <Picture 4>: a young woman in a plain qipao steps onto the wet gangplank with an old leather suitcase hugged to her chest, and a slow push in with small amplitude closes on her whitened knuckles around the case edge.\n\noverall_soundscape: Baskets creak softly as the load settles onto the cabin floor with a light chime of small brass bells, wood knocks gently, and slow careful footsteps creak along the wet gangplank.\n\nnon_diegetic_music: N/A",
+          "blocking": "오프닝 장면은 배의 측면입니다. 화면 왼쪽에서 호 영감이 화물을 싣고 배에 올라오고, 주 노인이 오른쪽에서 화물을 줍기 위해 손을 뻗습니다. 두 사람은 한 걸음 정도 떨어져 있으며, 둘 다 객실 입구를 향하고 있습니다. 심지유는 이때 아직 해안에 있었고 마지막 샷에서만 건널판에 올라갔습니다.",
+          "soundscape": "화물 바구니가 객실 안으로 떨어질 때 삐걱거리는 소리가 나고, 작은 놋쇠 종소리가 부드럽게 울리고, 나무가 웅웅거리는 소리를 내며, 젖은 갱판에서 느리고 조심스러운 발자국 소리가 들려왔습니다."
+        },
+        {
+          "id": "E01-03",
+          "sceneIndex": 1,
+          "cuts": [
+            {
+              "beats": [
+                10,
+                10
+              ],
+              "seconds": 4,
+              "size": "medium",
+              "camera": "Static Shot",
+              "characters": [
+                "C01",
+                "C03"
+              ],
+              "props": [
+                "P01"
+              ],
+              "frame": "미디엄샷, 나무 페리의 뱃머리 근처, 주 노인은 고개를 숙이고 눈꺼풀을 올리지 않고 케이블을 감았으며, 심지유는 낡은 여행 가방을 들고 뻣뻣하게 서 있었고 그 뒤에 안개는 흰 벽 같았습니다.",
+              "shot": "고정 카메라, 늙은 뱃사공은 고개를 숙이고 눈꺼풀을 올리지 않은 채 케이블을 원으로 감고 아무렇지도 않게 한 마디 말했습니다. 그의 옆에 여행가방을 들고 있는 젊은 여성은 움직이지 않고 서 있었다.",
+              "lens": "50mm 표준, 미디엄샷 깊이",
+              "cameraPosition": "더블 + 측면도",
+              "composition": "삼등분의 법칙",
+              "eyeline": "늙은 뱃사공은 케이블을 바라보고, 젊은 여자는 늙은 뱃사공을 바라본다",
+              "focus": "늙은 뱃사공의 손에 케이블을 잠그다",
+              "stability": "stable"
+            },
+            {
+              "beats": [
+                11,
+                11
+              ],
+              "seconds": 3,
+              "size": "close",
+              "camera": "Push In",
+              "characters": [
+                "C01"
+              ],
+              "props": [
+                "P01"
+              ],
+              "frame": "클로즈업, 심지유 두 팔로 낡은 여행가방을 꽉 조이고 턱을 살짝 치켜올린 채 안개가 자욱한 불빛 아래서도 눈은 흔들리지 않았다.",
+              "shot": "카메라 살짝 천천히 밀자 젊은 여성은 팔로 여행가방을 꽉 조이고 턱을 살짝 올리며 논의의 여지를 남기지 않고 매우 부드러운 목소리로 대답했습니다.",
+              "lens": "85mm 망원, 얕은 피사계 심도",
+              "cameraPosition": "젊은 여성 + 정면 보기",
+              "composition": "중심 구성",
+              "eyeline": "서로의 얼굴",
+              "focus": "잠긴 젊은 여자 얼굴",
+              "stability": "stable"
+            },
+            {
+              "beats": [
+                12,
+                12
+              ],
+              "seconds": 3,
+              "size": "wide",
+              "camera": "Static Shot",
+              "characters": [
+                "C03"
+              ],
+              "props": [],
+              "frame": "와이드샷, 짙은 안개 속에 정박된 나무 나룻배의 뱃머리, 주 노인은 갱판을 싣고, 심지유는 여행가방을 들고 그의 뒤에 앉았다",
+              "shot": "고정 카메라, 늙은 뱃사공은 아무 말도 없이 그녀를 바라보더니 돌아서서 갱판을 배 위로 끌고 갔다.",
+              "lens": "35mm 광각, 미디엄샷 깊이",
+              "cameraPosition": "활 + 옆모습",
+              "composition": "대각선 구성",
+              "eyeline": "늙은 뱃사공은 젊은 여자를 먼저 쳐다본 다음 발판을 바라보았습니다.",
+              "focus": "늙은 뱃사공을 잠그세요",
+              "stability": "stable"
+            },
+            {
+              "beats": [
+                13,
+                13
+              ],
+              "seconds": 2,
+              "size": "wide",
+              "camera": "Pull Out",
+              "characters": [
+                "C03"
+              ],
+              "props": [],
+              "frame": "와이드샷, 나무 나루터가 가대에서 밀려나고, 주 노인이 긴 대나무 장대를 물에 삽입하고 가대의 등불이 안개 속으로 들어가고 검은 물 위에 얇은 잔물결이 나타납니다.",
+              "shot": "카메라가 천천히 물러나자 늙은 뱃사공이 동전을 해안에 조금 더 가까이 옮기고 인사하고 꽉 앉았습니다. 페리는 앞으로 미끄러졌고 가대의 등불은 천천히 안개 속으로 사라졌습니다.",
+              "lens": "35mm 광각, 깊은 피사계 심도",
+              "cameraPosition": "엄숙 + 머리 위로",
+              "composition": "선두라인 구성",
+              "eyeline": "앞으로 강",
+              "focus": "배의 뱃머리를 잠근 늙은 뱃사공",
+              "stability": "stable"
+            }
+          ],
+          "h3Prompt": "How the reference pictures align with the target video — Picture 1 (from Shot 1) aligns with the 0.00-second mark of the target video; Picture 2 (from Shot 2) aligns with the 4.00-second mark of the target video; Picture 3 (from Shot 3) aligns with the 7.00-second mark of the target video; Picture 4 (from Shot 4) aligns with the 10.00-second mark of the target video.\n\nintegrated_multimodal_description:\n[Shot 1] Holding the two-figure composition of <Picture 1> near the bow, the old ferryman keeps coiling rope without lifting his eyes; the camera holds a static shot as the weathered old boatman with a flat, indifferent voice (S1) mutters: <d>[Korean] 무거우면 뱃머리에 둬요. 물에 빠지면 못 건져.</d>\n[Shot 2] At 00:04.000, the camera cuts to the close framing of <Picture 2>: the young woman tightens both arms around the suitcase, a gentle push in with small amplitude, and the quiet young woman with a soft but unyielding voice (S2) answers: <d>[Korean] 됐어요. 제가 들고 갈게요.</d>\n[Shot 3] At 00:07.000, the shot cuts to <Picture 3>: the old ferryman gives her one brief glance without a word, then pulls the gangplank aboard; the camera holds a static shot.\n[Shot 4] At 00:10.000, the shot cuts to <Picture 4> and a slow pull out opens across the dark water as (S1) plants the pole and calls: <d>[Korean] 꽉 앉아요. 배 띄웁니다.</d> — the ferry slides forward and the pier lantern dissolves into fog.\n\noverall_soundscape: Rope fibers rasp over the gunwale, the bamboo pole knocks once and dips with a heavy push, and the gangplank planks are dragged aboard.\n\nnon_diegetic_music: Sparse low strings at a slow tempo fade in for a few seconds and out again.",
+          "blocking": "뱃머리 근처: 주 노인이 고개를 숙여 화면 왼쪽에 케이블을 감고 있고, 심지유는 오른쪽에 두 걸음 정도 떨어진 곳에 가방을 들고 서서 하얀 안개를 끼고 서 있습니다.",
+          "soundscape": "케이블의 섬유가 배의 측면에 긁히고, 대나무 깃발이 웅웅거리는 소리를 내며 해안에 부딪힌 후 가라앉고, 도약판의 판자가 배 위로 끌려갔습니다.",
+          "music": "희박한 베이스 현은 천천히 페이드 인되었다가 몇 비트 후에 다시 페이드 아웃됩니다."
+        },
+        {
+          "id": "E01-04",
+          "sceneIndex": 2,
+          "cuts": [
+            {
+              "beats": [
+                1,
+                1
+              ],
+              "seconds": 3,
+              "size": "wide",
+              "camera": "Static Shot",
+              "characters": [
+                "C02",
+                "C04"
+              ],
+              "props": [],
+              "frame": "와이드샷, 안개 속의 나무 페리의 어두운 선실에서 벤치의 절반이 화물 적재로 채워졌습니다. 육행원은 짙은색 롱코트를 입고 격벽에 기대어 오른손을 코트 주머니에 꽂은 채였다.",
+              "shot": "고정 카메라, 어두운 선실은 물에 의해 부드럽게 흔들리고, 화물 기둥은 벤치의 절반을 차지하고, 어두운 긴 코트를 입은 남자가 격벽에 기대어 앉아 있었고, 그의 오른손은 주머니에 꼼짝도 하지 않았습니다.",
+              "lens": "24mm 광각, 깊은 피사계 심도",
+              "cameraPosition": "캐빈 + 헤드업 정면도",
+              "composition": "대칭 구성",
+              "eyeline": "긴 코트를 입은 남자가 기내 밖을 내다본다",
+              "focus": "남성용 잠금 롱 코트",
+              "stability": "stable"
+            },
+            {
+              "beats": [
+                2,
+                2
+              ],
+              "seconds": 5,
+              "size": "medium",
+              "camera": "Static Shot",
+              "characters": [
+                "C04"
+              ],
+              "props": [],
+              "frame": "미디엄샷, 호 영감은 씩 웃으며 기내 통로 쪽으로 몸을 기울여 질문을 했고, 안개가 해치를 통해 들어왔습니다.",
+              "shot": "중년의 세일즈맨 고정 카메라는 싱긋 웃으며 통로 쪽으로 몸을 기울여 익숙한 방식으로 그에게 말을 걸었습니다.",
+              "lens": "50mm 표준, 중간 정도의 얕은 피사계 심도",
+              "cameraPosition": "중년 세일즈맨 + 정면을 바라보는 모습",
+              "composition": "삼등분의 법칙",
+              "eyeline": "해치를 통해 들어오는 젊은 여자",
+              "focus": "중년 세일즈맨의 얼굴을 타겟으로",
+              "stability": "stable"
+            },
+            {
+              "beats": [
+                3,
+                3
+              ],
+              "seconds": 3,
+              "size": "medium",
+              "camera": "Tracking Shot",
+              "characters": [
+                "C01"
+              ],
+              "props": [
+                "P01"
+              ],
+              "frame": "미디엄샷, 심지유는 사복을 입고, 치파오는 낡은 여행 가방을 기내로 들고 모든 사람에게서 가장 먼 구석으로 걸어가 벤치와 안개에 둘러싸여 앉았습니다.",
+              "shot": "카메라는 젊은 여성을 따라 객실을 순조롭게 통과했습니다. 그녀는 대답하지 않고 모두가 가장 멀리 있는 구석으로 곧장 가서 앉았습니다. 그녀는 가방을 무릎 위에 올려놓고 팔짱을 끼었습니다.",
+              "lens": "35mm 광각, 미디엄샷 깊이",
+              "cameraPosition": "젊은 여성 + 옆모습 따라가기",
+              "composition": "선두라인 구성",
+              "eyeline": "객실 코너의 빈 공간",
+              "focus": "잠긴 젊은 여자와 팔에 가방",
+              "stability": "slight-shake"
+            }
+          ],
+          "h3Prompt": "How the reference pictures align with the target video — Picture 1 (from Shot 1) aligns with the 0.00-second mark of the target video; Picture 2 (from Shot 2) aligns with the 3.00-second mark of the target video; Picture 3 (from Shot 3) aligns with the 8.00-second mark of the target video.\n\nintegrated_multimodal_description:\n[Shot 1] The dim cabin of <Picture 1> holds: goods baskets hog half a bench while the man in the long dark coat leans against the wall, right hand buried in his coat pocket, completely still; the camera holds a static shot as the cabin rocks gently.\n[Shot 2] At 00:03.000, the camera cuts to the grinning peddler of <Picture 2> leaning toward the aisle, static shot, and the middle-aged peddler with a bright, over-familiar voice (S1) asks: <d>[Korean] 이 나룻길은 처음이오? 보면 딱 알지.</d>\n[Shot 3] At 00:08.000, the shot cuts to <Picture 3> and a tracking shot follows the young woman crossing to the farthest corner seat without answering, settling the old leather suitcase on her knees and folding both arms around it.\n\noverall_soundscape: The hull creaks in a slow rhythm over water sliding beneath the boards, basket straps rustle, and footsteps knock softly across the deck before a bench creaks.\n\nnon_diegetic_music: N/A",
+          "blocking": "어두운 객실 안: 육행원은 코트 주머니에 오른손을 넣고 화면 왼쪽 격벽에 기대어 앉아 있습니다. 호 영감은 오른쪽에 앉아 있고 화물을 실은 벤치의 절반을 차지하고 두 사람의 간격은 팔 길이 정도입니다. 해치는 심지유가 들어오는 프레임 깊숙한 곳에 있습니다.",
+          "soundscape": "물과 함께 선체가 천천히 삐걱거리고, 물이 배 아래로 미끄러지고, 화물용 밧줄이 바스락거리는 소리가 들리고, 벤치 소리와 함께 갑판 위의 부드러운 발자국 소리가 들렸다."
+        },
+        {
+          "id": "E01-05",
+          "sceneIndex": 2,
+          "cuts": [
+            {
+              "beats": [
+                4,
+                4
+              ],
+              "seconds": 5,
+              "size": "close",
+              "camera": "Static Shot",
+              "characters": [
+                "C04"
+              ],
+              "props": [],
+              "frame": "클로즈업, 호 영감 반은 벤치에서 일어나 따뜻하게 웃으며 서로를 바라보고, 객실은 어두컴컴했습니다",
+              "shot": "고정 카메라 중년 세일즈맨은 벤치에서 일어나 따뜻한 미소를 지었지만, 상대방을 눈빛으로 바라보며 또 다른 질문을 했다.",
+              "lens": "85mm 망원, 얕은 피사계 심도",
+              "cameraPosition": "중년 세일즈맨 + 정면을 바라보는 모습",
+              "composition": "삼등분의 법칙",
+              "eyeline": "반대편 젊은 여자",
+              "focus": "중년 세일즈맨의 얼굴을 타겟으로",
+              "stability": "stable"
+            },
+            {
+              "beats": [
+                5,
+                5
+              ],
+              "seconds": 3,
+              "size": "close",
+              "camera": "Static Shot",
+              "characters": [
+                "C01"
+              ],
+              "props": [
+                "P01"
+              ],
+              "frame": "클로즈업, 심지유는 눈을 내리깔고 낡은 여행가방을 무릎 위에 올려놓고 팔짱을 끼고 선실 구석 그늘에 있었다.",
+              "shot": "고정 카메라, 젊은 여성은 고개를 들지 않은 채 눈을 내리깔고 무릎 위의 여행 가방에 팔을 얹은 채 차분한 어조로 거절했습니다.",
+              "lens": "85mm 망원, 얕은 피사계 심도",
+              "cameraPosition": "젊은 여성 + 정면 보기",
+              "composition": "중심 구성",
+              "eyeline": "무릎 위의 여행가방",
+              "focus": "잠긴 젊은 여자 얼굴",
+              "stability": "stable"
+            },
+            {
+              "beats": [
+                6,
+                6
+              ],
+              "seconds": 5,
+              "size": "medium",
+              "camera": "Push In",
+              "characters": [
+                "C01",
+                "C04"
+              ],
+              "props": [
+                "P01"
+              ],
+              "frame": "미디엄샷, 기내의 두 사람의 구성, 호 영감의 손이 심지유의 무릎 위에 놓인 낡은 여행가방에 손을 뻗고, 뻗은 손이 긴장감을 드러낸다",
+              "shot": "카메라는 살짝 천천히 밀었습니다. 중년 세일즈맨은 활짝 웃었다. 그가 말하면서 젊은 여성의 무릎에 있는 여행가방에 손을 뻗자 화면이 조여졌습니다.",
+              "lens": "50mm 표준, 중간 정도의 얕은 피사계 심도",
+              "cameraPosition": "더블 + 측면도",
+              "composition": "대각선 구성",
+              "eyeline": "여행가방을 살펴보는 중년 세일즈맨",
+              "focus": "여행가방을 잡으려는 손을 잠그세요",
+              "stability": "stable"
+            }
+          ],
+          "h3Prompt": "How the reference pictures align with the target video — Picture 1 (from Shot 1) aligns with the 0.00-second mark of the target video; Picture 2 (from Shot 2) aligns with the 5.00-second mark of the target video; Picture 3 (from Shot 3) aligns with the 8.00-second mark of the target video.\n\nintegrated_multimodal_description:\n[Shot 1] The close framing of <Picture 1> holds on the peddler half risen from his bench; the camera holds a static shot as the peddler with a warm, pushy voice (S1) presses: <d>[Korean] 읍내에 친척을 보러 가시오, 장사를 가시오? 이 근방은 내가 훤해요.</d>\n[Shot 2] At 00:05.000, the camera cuts to the reverse close-up of <Picture 2>: the young woman keeps her eyes lowered over a static shot, and the quiet young woman with a flat, guarded voice (S2) replies: <d>[Korean] 잠깐 들르는 길입니다. 괜찮아요.</d>\n[Shot 3] At 00:08.000, the shot cuts to <Picture 3>: his hand starts toward the suitcase on her knees while a slow push in with small amplitude tightens the frame, and (S1) grins wider: <d>[Korean] 사양 마시오. 상자는 이쪽에 두면 안전해요.</d>\n\noverall_soundscape: A bench scrapes as he rises, clothes rustle in the narrow cabin, and the hull keeps its slow creak over passing water.\n\nnon_diegetic_music: N/A",
+          "blocking": "호 영감은 화면 왼쪽 벤치의 중간쯤에 있고, 심지유는 가방을 무릎 위에 올려놓은 채 오른쪽 기내 구석에 앉아 있습니다. 두 사람은 두 걸음 정도 떨어져 서로 마주보고 있다.",
+          "soundscape": "벤치는 들어올려 긁혔고, 좁은 선실 안의 옷은 바스락거리는 소리가 나고, 선체는 흐르는 물 위에서 천천히 삐걱거리는 소리를 계속했다."
+        },
+        {
+          "id": "E01-06",
+          "sceneIndex": 2,
+          "cuts": [
+            {
+              "beats": [
+                7,
+                7
+              ],
+              "seconds": 2,
+              "size": "close",
+              "camera": "Static Shot",
+              "characters": [
+                "C01",
+                "C04"
+              ],
+              "props": [
+                "P01"
+              ],
+              "recipe": "hands-tell",
+              "frame": "클로즈업, 얼굴은 보이지 않고 손뼉만 쳤습니다. 심지유의 손이 낡은 여행 가방 뚜껑을 두드리며 녹슨 구리 버클을 손가락 아래로 누르고 사진 가장자리에 뻗은 손이 공중에서 얼어 붙었습니다., 손만 보이고 얼굴은 프레임 밖",
+              "shot": "고정 카메라, 한 손으로 여행 가방 뚜껑을 세게 누르고 손가락 아래 구리 버클을 빠르고 무겁게 눌렀습니다. 화면 가장자리에서 뻗은 다른 손은 얼어붙었다.",
+              "lens": "100mm 매크로, 매우 얕은 피사계 심도",
+              "cameraPosition": "상자 뚜껑 + 평면도 30°",
+              "composition": "중심 구성",
+              "eyeline": "얼굴 없는",
+              "focus": "뚜껑에 손을 대고 잠그세요",
+              "stability": "stable",
+              "sfx": "손바닥이 가죽 표면을 두드리자 둔탁한 소리가 났다."
+            },
+            {
+              "beats": [
+                8,
+                8
+              ],
+              "seconds": 3,
+              "size": "medium",
+              "camera": "Static Shot",
+              "characters": [
+                "C04"
+              ],
+              "props": [],
+              "frame": "미디엄샷, 호 영감의 손은 공중에서 얼었고, 그의 얼굴에는 미소가 얼어붙었고, 어두운 객실은 조용했습니다.",
+              "shot": "고정 카메라, 기내의 잡담이 갑자기 멈추고 중년 세일즈맨의 손이 공중에서 얼고 얼굴의 미소가 천천히 얼었습니다.",
+              "lens": "50mm 표준, 중간 정도의 얕은 피사계 심도",
+              "cameraPosition": "중년 세일즈맨 + 정면을 바라보는 모습",
+              "composition": "삼등분의 법칙",
+              "eyeline": "여행가방을 들고 있는 손",
+              "focus": "중년 세일즈맨의 얼굴을 타겟으로",
+              "stability": "stable"
+            },
+            {
+              "beats": [
+                9,
+                9
+              ],
+              "seconds": 4,
+              "size": "wide",
+              "camera": "Static Shot",
+              "characters": [
+                "C03"
+              ],
+              "props": [],
+              "frame": "와이드샷, 해치에서 배의 뱃머리까지 바라 보는 주 노인은 뒤돌아 보지 않고 동전을 들고 일하고 동시에 이야기하고 있으며 객실 밖에 안개가 있습니다",
+              "shot": "고정 카메라, 해치에서 배의 뱃머리를 바라보던 늙은 뱃사공은 뒤도 돌아보지 않고 동전을 손에 쥐고 침착하게 규칙을 세웠습니다.",
+              "lens": "35mm 광각, 깊은 피사계 심도",
+              "cameraPosition": "해치 + 뱃머리를 똑바로 바라보기",
+              "composition": "프레임 구성",
+              "eyeline": "앞으로 강",
+              "focus": "배의 뱃머리를 잠근 늙은 뱃사공",
+              "stability": "stable"
+            },
+            {
+              "beats": [
+                10,
+                10
+              ],
+              "seconds": 3,
+              "size": "medium",
+              "camera": "Static Shot",
+              "characters": [
+                "C04"
+              ],
+              "props": [],
+              "frame": "미디엄샷, 호 영감은 손을 뒤로 젖히고 고개를 두 번 끄덕이며 사과하는 미소를 지었습니다.",
+              "shot": "중년의 세일즈맨 고정 카메라는 무심코 손을 거두고 고개를 두 번 끄덕이며 미소를 지으며 중얼거렸다.",
+              "lens": "50mm 표준, 중간 정도의 얕은 피사계 심도",
+              "cameraPosition": "중년 세일즈맨 + 정면을 바라보는 모습",
+              "composition": "삼등분의 법칙",
+              "eyeline": "손을 다시 가져 가라.",
+              "focus": "중년 세일즈맨의 상체 잠금",
+              "stability": "stable"
+            }
+          ],
+          "h3Prompt": "How the reference pictures align with the target video — Picture 1 (from Shot 1) aligns with the 0.00-second mark of the target video; Picture 2 (from Shot 2) aligns with the 2.00-second mark of the target video; Picture 3 (from Shot 3) aligns with the 5.00-second mark of the target video; Picture 4 (from Shot 4) aligns with the 9.00-second mark of the target video.\n\nintegrated_multimodal_description:\n[Shot 1] The insert of <Picture 1> lands hard: the young woman's hand slams down on the suitcase lid, pinning the brass clasp under her fingers — fast and hard; the camera holds a static shot on the impact.\n[Shot 2] At 00:02.000, the camera cuts to <Picture 2>: the cabin chatter dies, the peddler's reaching hand hangs frozen mid-air and his grin stiffens; static shot.\n[Shot 3] At 00:05.000, the shot cuts to <Picture 3>, through the opening toward the bow, static shot, and the weathered old boatman with a slow, even voice (S1) says without stopping his pole work: <d>[Korean] 가는 곳은 묻지 말고, 남의 짐은 건들지 마오.</d>\n[Shot 4] At 00:09.000, the shot cuts to <Picture 4>: the peddler pulls his hand back and bows his head twice over a static shot, and the peddler with a deflated, placating voice (S2) mutters: <d>[Korean] 알았소. 내가 또 입이 가벼웠지.</d>\n\noverall_soundscape: A flat sharp slap of palm on leather cuts through the cabin followed by a sudden hush, then the bamboo pole dips and drips in a steady cycle at the bow.\n\nnon_diegetic_music: N/A",
+          "blocking": "심지유는 여행가방을 무릎 위에 올려놓고 화면 오른쪽에 앉아 있습니다. 호 영감은 왼쪽에 있으며 손은 여행 가방 위 손바닥에 매달려 있습니다. 주 노인은 사진의 깊은 부분에 있는 해치 바깥쪽 배의 뱃머리에 기둥을 들고 선실을 등지고 있습니다.",
+          "soundscape": "손바닥이 가죽 표면에 닿는 바삭바삭한 소리가 실내를 관통한 뒤 조용해졌다. 배 뱃머리에 달린 대나무 깃발이 물에 떨어져서 떨어졌습니다."
+        },
+        {
+          "id": "E01-07",
+          "sceneIndex": 2,
+          "cuts": [
+            {
+              "beats": [
+                11,
+                11
+              ],
+              "seconds": 3,
+              "size": "extreme-wide",
+              "camera": "Static Shot",
+              "characters": [
+                "C04"
+              ],
+              "props": [],
+              "frame": "익스트림 와이드샷, 강 한가운데에 있던 나무 나룻배는 짙은 안개에 휩싸였고, 물과 안개는 회색 덩어리가 되었습니다. 뱃머리에 있는 주 노인은 작은 직립형이었고, 기내에는 호 영감의 불안한 그림자가 움직이고 있었습니다.",
+              "shot": "고정 카메라멀리서 강 한가운데를 들여다보면 안개가 물에 달라붙고 있고, 나룻배는 어두운 그림자이고, 뱃머리에 장대를 들고 있는 모습은 움직이지 않고, 가만히 앉아 있을 수 없는 모습이 선실 안을 둘러보고 있다.",
+              "lens": "24mm 광각, 깊은 피사계 심도",
+              "cameraPosition": "강물 표면 + 먼 곳을 똑바로 바라보기",
+              "composition": "삼등분의 법칙",
+              "eyeline": "중년 세일즈맨이 주위를 둘러보았다.",
+              "focus": "강 한가운데에 페리를 잠그다",
+              "stability": "stable"
+            },
+            {
+              "beats": [
+                12,
+                12
+              ],
+              "seconds": 4,
+              "size": "medium",
+              "camera": "Static Shot",
+              "characters": [
+                "C04"
+              ],
+              "props": [],
+              "frame": "미디엄샷, 호 영감은 기내에 가만히 앉아 있지 못하고 뱃머리에 소리를 지르며 안개 속에서 주위를 둘러보았습니다.",
+              "shot": "중년의 세일즈맨 고정 카메라는 가만히 앉아있지 못하고 주위를 둘러보다가 고개를 돌려 배의 뱃머리를 향해 소리쳤다.",
+              "lens": "50mm 표준, 중간 정도의 얕은 피사계 심도",
+              "cameraPosition": "중년 세일즈맨 + 정면을 바라보는 모습",
+              "composition": "삼등분의 법칙",
+              "eyeline": "활 방향",
+              "focus": "중년 세일즈맨의 얼굴을 타겟으로",
+              "stability": "stable"
+            },
+            {
+              "beats": [
+                13,
+                13
+              ],
+              "seconds": 4,
+              "size": "wide",
+              "camera": "Static Shot",
+              "characters": [
+                "C03"
+              ],
+              "props": [],
+              "frame": "와이드샷 짙은 안개 속의 나룻배의 뱃머리 주 노인이 카메라로 돌아오며 동전은 일정한 리듬으로 함께 떨어진다",
+              "shot": "고정 카메라는 배의 뱃머리를 향했고 늙은 뱃사공은 카메라를 등지고 있었습니다. 그의 동전은 멈추지 않고 함께 떨어졌고 그는 뒤돌아 보지 않고 꾸준히 대답했습니다.",
+              "lens": "35mm 광각, 미디엄샷 깊이",
+              "cameraPosition": "늙은 뱃사공 + 뒤에서 뒤돌아보기",
+              "composition": "중심 구성",
+              "eyeline": "앞으로 강",
+              "focus": "늙은 뱃사공의 등을 잠그세요",
+              "stability": "stable"
+            }
+          ],
+          "h3Prompt": "How the reference pictures align with the target video — Picture 1 (from Shot 1) aligns with the 0.00-second mark of the target video; Picture 2 (from Shot 2) aligns with the 3.00-second mark of the target video; Picture 3 (from Shot 3) aligns with the 7.00-second mark of the target video.\n\nintegrated_multimodal_description:\n[Shot 1] The mid-river view of <Picture 1> holds: fog hugging the water into one gray sheet, the ferry a dark sliver, the ferryman a calm vertical figure at the bow; static shot while the peddler's restless silhouette stirs in the cabin.\n[Shot 2] At 00:03.000, the camera cuts to <Picture 2>, static shot, and the peddler with a fidgety, talk-filling voice (S1) calls toward the bow: <d>[Korean] 어르신, 오늘 안개가 걷히겠습니까?</d>\n[Shot 3] At 00:07.000, the shot cuts to the bow of <Picture 3>: without turning, over a static shot with the pole rising and falling, the weathered old boatman with an unhurried, granite-steady voice (S2) answers: <d>[Korean] 사십 년을 건넜소. 못 건널 강은 없지.</d>\n\noverall_soundscape: The pole enters and leaves the water in slow even strokes, fog-muffled ripples spread along the hull, and a basket strap creaks as the peddler shifts his weight.\n\nnon_diegetic_music: N/A",
+          "blocking": "페리는 강 중앙에 도달합니다. 주 노인은 객실을 등지고 화면 왼쪽의 뱃머리에 서 있습니다. 호 영감은 오른쪽 객실에서 불안하게 주변을 둘러보고 있습니다. 두 사람의 거리는 다섯 걸음 정도 떨어져 있다.",
+          "soundscape": "대나무 펜은 천천히 그리고 균일하게 물에 들어가고 나갔습니다. 안개 속의 잔물결은 배의 선체를 따라 퍼졌습니다. 세일즈맨이 몸을 움직일 때 화물용 로프가 삐걱거렸다."
+        },
+        {
+          "id": "E01-08",
+          "sceneIndex": 2,
+          "cuts": [
+            {
+              "beats": [
+                14,
+                14
+              ],
+              "seconds": 4,
+              "size": "medium",
+              "camera": "Static Shot",
+              "characters": [
+                "C02",
+                "C04"
+              ],
+              "props": [],
+              "frame": "미디엄샷, 기내에서 호 영감은 짙은 색의 긴 코트를 입고 있는 육행원에게 말을 걸었습니다. 육행원의 시선은 해치 바깥의 안개에 계속 떨어졌고, 그 사이에는 둔한 공간이 있었습니다.",
+              "shot": "중년의 세일즈맨 고정 카메라는 짙은색 롱코트를 입은 남자를 돌아보며 미소를 지으며 머뭇거리며 물었다. 상대방의 눈은 여전히 ​​해치 바깥의 안개 속에 있었다.",
+              "lens": "50mm 표준, 미디엄샷 깊이",
+              "cameraPosition": "더블 + 측면도",
+              "composition": "삼등분의 법칙",
+              "eyeline": "중년 세일즈맨은 긴 코트를 입은 남자를 바라보고 있고, 긴 코트를 입은 남자는 객실 밖을 바라보고 있다.",
+              "focus": "중년 세일즈맨을 타겟으로",
+              "stability": "stable"
+            },
+            {
+              "beats": [
+                15,
+                15
+              ],
+              "seconds": 3,
+              "size": "close",
+              "camera": "Static Shot",
+              "characters": [
+                "C02"
+              ],
+              "props": [],
+              "frame": "클로즈업, 육행원은 짙은 색의 긴 코트를 입고 아주 가볍게 고개를 끄덕이고 해치 밖의 안개를 바라보고 얼굴의 절반은 그림자 속에 있었습니다.",
+              "shot": "고정 카메라, 긴 코트를 입은 남자는 매우 가볍게 고개를 끄덕였고, 그의 눈은 기내 밖의 안개에서 결코 떠나지 않았습니다.",
+              "lens": "85mm 망원, 얕은 피사계 심도",
+              "cameraPosition": "긴 코트를 입은 남자 + 정면과 측면에서 바라본 정면",
+              "composition": "삼등분의 법칙",
+              "eyeline": "해치 밖의 안개",
+              "focus": "긴 코트를 입은 남자의 눈을 잠그세요",
+              "stability": "stable"
+            },
+            {
+              "beats": [
+                16,
+                16
+              ],
+              "seconds": 4,
+              "size": "medium",
+              "camera": "Static Shot",
+              "characters": [
+                "C04"
+              ],
+              "props": [],
+              "frame": "미디엄샷, 호 영감은 객실 전체를 향해 과장되게 어깨를 으쓱하고 두 손을 펼치며 쓴웃음을 지었습니다.",
+              "shot": "중년의 세일즈맨 고정 카메라는 사람들로 가득 찬 객실에 과장된 어깨를 으쓱하고 두 손을 벌린 뒤 짜증스러운 한숨을 내쉬었다.",
+              "lens": "50mm 표준, 중간 정도의 얕은 피사계 심도",
+              "cameraPosition": "중년 세일즈맨 + 정면을 바라보는 모습",
+              "composition": "중심 구성",
+              "eyeline": "사람들로 가득 찬 오두막",
+              "focus": "중년 세일즈맨의 상체 잠금",
+              "stability": "stable"
+            },
+            {
+              "beats": [
+                17,
+                17
+              ],
+              "seconds": 3,
+              "size": "wide",
+              "camera": "Static Shot",
+              "characters": [
+                "C03"
+              ],
+              "props": [],
+              "frame": "와이드샷, 선실에서 배의 뱃머리를 바라보는 주 노인의 등은 짧은 미소로 떨렸고, 대나무 동전이 떨어지는 물 위에 잔물결이 나타났습니다.",
+              "shot": "고정 카메라, 선실에서 뱃머리를 바라보고 늙은 뱃사공의 등이 살짝 흔들리며 뒤도 돌아보지 않고 웃었고, 배 바닥에 물소리가 들렸다.",
+              "lens": "35mm 광각, 깊은 피사계 심도",
+              "cameraPosition": "객실 내부 + 뱃머리를 똑바로 바라봄",
+              "composition": "프레임 구성",
+              "eyeline": "앞으로 강",
+              "focus": "늙은 뱃사공의 등을 잠그세요",
+              "stability": "stable"
+            }
+          ],
+          "h3Prompt": "How the reference pictures align with the target video — Picture 1 (from Shot 1) aligns with the 0.00-second mark of the target video; Picture 2 (from Shot 2) aligns with the 4.00-second mark of the target video; Picture 3 (from Shot 3) aligns with the 7.00-second mark of the target video; Picture 4 (from Shot 4) aligns with the 11.00-second mark of the target video.\n\nintegrated_multimodal_description:\n[Shot 1] Keeping the cabin composition of <Picture 1>, the peddler turns to the man in the long dark coat; static shot, and the peddler with a probing, cheerful voice (S1) tries: <d>[Korean] 말쑥한 양반이군. 읍내 가시오?</d>\n[Shot 2] At 00:04.000, the camera cuts to the close framing of <Picture 2>: the man in the dark coat gives a single faint nod, eyes never leaving the fog; static shot.\n[Shot 3] At 00:07.000, the shot cuts to <Picture 3>: the peddler shrugs theatrically to the whole cabin, static shot, and the same cheerful voice (S1) sighs: <d>[Korean] 이 배에서 나만 입이 가벼운가 보군.</d>\n[Shot 4] At 00:11.000, the shot cuts to <Picture 4>: from inside the cabin the old ferryman's back shakes once with a short laugh he does not turn around for; static shot while water ticks under the hull like something counting down.\n\noverall_soundscape: The hull groans softly on a slow swell, a short huff of breath accompanies the shrug, then one dry laugh from the bow over water knocking in a steady patient rhythm.\n\nnon_diegetic_music: N/A",
+          "blocking": "기내: 호 영감이 화면 오른쪽에서 회전하고 왼쪽에서 육행원를 향합니다. 두 사람은 팔 길이만큼 떨어져 있습니다. 육행원은 해치 바깥의 안개를 바라보며 격벽에 기대어 앉아 있으며, 그의 오른손은 코트 주머니에 있습니다. 주 노인은 프레임 깊은 곳의 배 뱃머리에 있습니다.",
+          "soundscape": "배의 선체가 천천히 흔들리는 가운데 낮은 소리를 냈다. 어깨를 으쓱할 때 짧은 한숨이 나고, 뱃머리에서 마른 웃음소리가 흘러나오고, 배 밑바닥의 물이 참을성 있게 두들겼다."
+        },
+        {
+          "id": "E01-09",
+          "sceneIndex": 2,
+          "cuts": [
+            {
+              "beats": [
+                18,
+                18
+              ],
+              "seconds": 3,
+              "size": "close",
+              "camera": "Push In",
+              "characters": [
+                "C02"
+              ],
+              "props": [],
+              "recipe": "insert-beat",
+              "frame": "클로즈업, 분리된 디테일, 진행 중인 작업: 육행원 짙은 색의 긴 코트 주머니, 주머니에 쥔 손으로 팽팽해진 천, 희미한 조명이 켜진 객실, 고립된 디테일",
+              "shot": "카메라는 가슴 높이에서 어두운 코트의 주머니까지 약간 천천히 밀었습니다. 안쪽에 숨어 있던 손이 천을 조이면서 천이 조여졌습니다.",
+              "lens": "100mm 매크로, 매우 얕은 피사계 심도",
+              "cameraPosition": "코트 포켓 + 헤드업",
+              "composition": "중심 구성",
+              "eyeline": "얼굴 없는",
+              "focus": "꽉 포켓 원단을 잠그세요",
+              "stability": "stable"
+            },
+            {
+              "beats": [
+                19,
+                19
+              ],
+              "seconds": 3,
+              "size": "close",
+              "camera": "Static Shot",
+              "characters": [
+                "C02"
+              ],
+              "props": [],
+              "frame": "클로즈업, 육행원은 짙은 색의 롱코트를 입고 있었고, 얼굴의 반은 그림자에 가려져 있었고, 입술은 거의 움직이지 않고 혼잣말을 하고 있었다.",
+              "shot": "고정 카메라, 긴 코트를 입은 남자의 얼굴 반이 그림자에 가려져 있었고, 입술은 거의 움직이지 않았으며, 혼잣말처럼 목소리를 낮췄다.",
+              "lens": "85mm 망원, 얕은 피사계 심도",
+              "cameraPosition": "긴 코트를 입은 남자 + 정면과 측면에서 바라본 정면",
+              "composition": "삼등분의 법칙",
+              "eyeline": "기내 외부 안개",
+              "focus": "잠긴 롱 코트 남자 입술",
+              "stability": "stable"
+            },
+            {
+              "beats": [
+                20,
+                20
+              ],
+              "seconds": 3,
+              "size": "wide",
+              "camera": "Static Shot",
+              "characters": [
+                "C01",
+                "C02",
+                "C04"
+              ],
+              "props": [],
+              "frame": "와이드샷, 안개 속의 조용한 객실에서 심지유, 육행원 및 호 영감은 희미한 조명 속에서 움직이지 않았습니다. 멀리서 들려오는 소리에는 아무도 반응하지 않았습니다.",
+              "shot": "고정 카메라, 객실에 있던 세 사람은 움직이지 않았고 안개 깊은 곳에서 숨막히는 휘파람 소리가 났고 아무도 대답하지 않았습니다.",
+              "lens": "24mm 광각, 깊은 피사계 심도",
+              "cameraPosition": "캐빈 + 헤드업 정면도",
+              "composition": "대칭 구성",
+              "eyeline": "모두 고개를 숙였다",
+              "focus": "객실 전체를 잠그세요",
+              "stability": "stable",
+              "sfx": "안개 속 깊은 곳에서 울리는 휘파람 소리"
+            }
+          ],
+          "h3Prompt": "How the reference pictures align with the target video — Picture 1 (from Shot 1) aligns with the 0.00-second mark of the target video; Picture 2 (from Shot 2) aligns with the 3.00-second mark of the target video; Picture 3 (from Shot 3) aligns with the 6.00-second mark of the target video.\n\nintegrated_multimodal_description:\n[Shot 1] Holding the framing of <Picture 1>, the fabric over the dark coat pocket tightens as the hidden right hand clenches once; a slow push in with small amplitude from chest height toward the pocket.\n[Shot 2] At 00:03.000, the camera cuts to <Picture 2>: his face half in shadow, lips barely moving, and the man in the dark coat with a low, restrained voice (S1) murmurs almost to himself: <d>[Korean] 오늘 밤 이 강이 조용할 것 같진 않소.</d> static shot.\n[Shot 3] At 00:06.000, the shot cuts to the hushed cabin of <Picture 3>: a muffled steam whistle sounds once deep in the fog off screen and no one answers it; the camera holds a static shot on the stillness.\n\noverall_soundscape: Coat fabric creaks faintly under the clenching hand, water passes below in a low wash, and a distant muffled steam whistle rolls once through the fog.\n\nnon_diegetic_music: A single sustained low cello tone at a very slow tempo, fading before the end.",
+          "blocking": "육행원은 코트 주머니에 오른손을 넣은 채 화면 왼쪽 격벽에 기대어 앉아 있습니다. 심지유는 기내 오른쪽 구석에 여행 가방을 들고 있습니다. 호 영감은 두 사람 사이의 벤치에 있습니다. 세 사람은 각각 두 걸음 정도 떨어져 있고, 아무도 다른 사람을 쳐다보지 않습니다.",
+          "soundscape": "꽉 쥔 손으로 코트의 천이 살짝 삐걱거리고, 물이 배 아래로 낮게 흐르고, 멀리서 희미한 휘파람 소리가 안개 사이로 굴러갔습니다.",
+          "music": "지속되는 더블 베이스 음, 매우 느리고 끝이 나기 전에 페이드 아웃됨"
+        },
+        {
+          "id": "E01-10",
+          "sceneIndex": 2,
+          "cuts": [
+            {
+              "beats": [
+                21,
+                21
+              ],
+              "seconds": 5,
+              "size": "extreme-close",
+              "camera": "Push In",
+              "characters": [
+                "C01"
+              ],
+              "props": [
+                "P01"
+              ],
+              "frame": "익스트림 클로즈업, 어두운 기내의 낡은 가죽 가방에는 녹슨 구리 버클이 달려 있고, 심지유의 팔은 가방 가장자리를 감싸고 있으며, 사진 가장자리에서 안개가 들어옵니다.",
+              "shot": "카메라는 여행가방의 녹슨 구리 버클 가까이로 살짝 천천히 밀었습니다. 젊은 여성의 팔은 여행가방 가장자리를 꽉 감싸고 있었고, 안개는 가장자리에서 프레임 안으로 스며들었습니다. 그녀는 결코 말하지 않았습니다.",
+              "lens": "100mm 매크로, 매우 얕은 피사계 심도",
+              "cameraPosition": "수하물 구리 버클 + 헤드업 뷰",
+              "composition": "중심 구성",
+              "eyeline": "여행가방을 내려다보는 젊은 여성",
+              "focus": "잠금 구리 버클",
+              "stability": "stable"
+            },
+            {
+              "beats": [
+                22,
+                22
+              ],
+              "seconds": 3,
+              "size": "extreme-close",
+              "camera": "Static Shot",
+              "characters": [
+                "C01"
+              ],
+              "props": [
+                "P01"
+              ],
+              "frame": "익스트림 클로즈업, 구리 버클이 번쩍이고 먼 배경의 가대에있는 빛이 콩만큼 큰 빛으로 줄어들어 꺼졌습니다.",
+              "shot": "고정 카메라, 구리 버클이 잠시 번쩍이고 멀리서 흐릿한 배경의 가대 조명이 작은 노란색 빛으로 줄어들다가 꺼졌습니다. 구리 버클의 어두운 빛이 사진의 마지막 밝은 지점이 되었습니다.",
+              "lens": "100mm 매크로, 매우 얕은 피사계 심도",
+              "cameraPosition": "수하물 구리 버클 + 헤드업 뷰",
+              "composition": "삼등분의 법칙",
+              "eyeline": "여행가방을 내려다보는 젊은 여성",
+              "focus": "구리 버클을 잠그고 배경 조명을 흐리게 합니다.",
+              "stability": "stable",
+              "lighting": "저 멀리 따뜻한 노란 빛이 꺼진 뒤 구리 버클의 차가운 빛만이 남았다"
+            }
+          ],
+          "h3Prompt": "How the reference pictures align with the target video — Picture 1 (from Shot 1) aligns with the 0.00-second mark of the target video; Picture 2 (from Shot 2) aligns with the 5.00-second mark of the target video.\n\nintegrated_multimodal_description:\n[Shot 1] The extreme close framing of <Picture 1> holds on the green-tarnished brass clasp, the young woman's arms wrapped around the case edge; a slow push in with small amplitude as fog creeps across the frame, and the young woman with a cold, steady voice (S1) says in an off-screen voiceover: <d>[Korean] 아무도 손대지 마세요. 읍내에 가서 말할게요.</d> while her lips remain completely closed.\n[Shot 2] At 00:05.000, the camera cuts to <Picture 2>: the clasp glints once, and in the blurred distance the pier lantern shrinks to a bean of yellow light and dies; the camera holds a static shot, leaving the dull glint as the last bright point in the frame.\n\noverall_soundscape: Water slides under the hull beneath the fading whistle's echo, leather creaks under tightening arms, and the cabin holds its hush as the distant light goes out.\n\nnon_diegetic_music: Sparse low strings and a single soft piano note at a slow tempo, thinning to silence as the light dies.",
+          "blocking": "심지유는 화면 오른쪽 객실 구석에 앉아 있으며, 무릎 위에 낡은 여행가방을 두 팔로 감싸고 있습니다. 여행가방의 구리 버클은 화면 중앙에 있습니다. 해치는 화면 왼쪽 깊숙한 곳에 있고 거기에서 안개가 들어옵니다.",
+          "soundscape": "희미해지는 휘파람 소리에 물은 배 바닥을 가로질러 미끄러졌고, 꽉 조인 팔은 가죽 표면을 부드럽게 바스락거리게 만들었고, 먼 곳의 불빛이 꺼지자 선실은 침묵에 빠졌습니다.",
+          "music": "듬성듬성한 베이스 현과 부드러운 피아노 음이 천천히, 불이 꺼지면서 점차 고요 속으로 사라진다",
+          "note": "종료 단락: VO는 불이 꺼지기 전에 익스트림 클로즈업를 눌러 닫고, 서스펜스는 다음 에피소드로 넘어갑니다."
+        }
+      ]
+    }
+  ]
+}

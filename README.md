@@ -1,231 +1,101 @@
 <div align="center">
 
-# shuohao-skills
+# shuohao-skills 한국어판
 
-**Agent-agnostic skills for AI short-drama production**
+**AI 숏드라마 제작을 위한 에이전트 스킬 모음 — 한국어 기본**
 
-**[한국어](README.ko.md)** | English | [中文](README.zh.md) | [X @eternityspring](https://x.com/eternityspring)
 
-**[Skills](#skills) · [Install](#install) · [Requirements](#requirements) · [Repository conventions](#repository-conventions)**
 
 </div>
 
-> 🇰🇷 **한국어판 포크입니다.** 한국어 안내는 [README.ko.md](README.ko.md)를 보세요. 원본: [eternityspring/shuohao-skills](https://github.com/eternityspring/shuohao-skills)
+> 원본: [eternityspring/shuohao-skills](https://github.com/eternityspring/shuohao-skills) (Apache 2.0). 이 포크는 작업 지시서, 검증 메시지, 리포트 화면을 **한국어 기본**으로 바꿨습니다. 공통 한국어화 규칙은 [KO_CONVENTIONS.md](KO_CONVENTIONS.md)에 있습니다.
 
-> 👋 **Open to work / collaboration** — I'm between jobs right now, and this repo is what I build in that spare time.
-> Happy to hear from anyone this resonates with. Besides **remote work**, I'm also open to a **half-collaboration**: a few thousand RMB a month for living costs plus a profit share. On-site trips are possible where the work genuinely needs them. What I'm really after is finding people on the same wavelength to build something in this AI wave.
-> Email: **[eternityspring@gmail.com](mailto:eternityspring@gmail.com)** · Résumé: **[resume.79px.com](https://resume.79px.com)** · WeChat **`hao_dev`** (please mention `github` when you add me)
->
-> These skills are free and open source, built and battle-tested on real AI short-drama production.
-> If they save you an afternoon, consider [**buying me a coffee on Ko-fi**](https://ko-fi.com/eternityspring) ☕ — it keeps the updates coming.
+## 스킬
 
-## ❤️ Sponsor
-
-> [Want to appear here?](mailto:eternityspring@gmail.com)
-
-<details open>
-<summary>Click to collapse</summary>
-
-<table>
-<tr>
-<td width="180"><a href="https://go.apimart.ai/tw-shuohao-skills"><img src="assets/apimart-logo.png" alt="APIMart" width="150"></a></td>
-<td>Thanks to <a href="https://go.apimart.ai/tw-shuohao-skills">APIMart</a> for sponsoring this project! APIMart is a low-cost API platform for AI image & video generation — GPT-Image-2 from $0.006/image, 160+ images per dollar. One async API covers both image and video: submit a task, get an ID, fetch results via polling or callback. Batch tens of thousands of images without timeouts, switch models without changing code. Pay-as-you-go with no monthly fee — <a href="https://go.apimart.ai/tw-shuohao-skills">sign up here</a> to get started.</td>
-</tr>
-<tr>
-<td width="180"><a href="https://studio.reelbenchai.com"><img src="assets/reelbench-first-screen-en.png" alt="Reelbench Studio" width="150"></a></td>
-<td><a href="https://studio.reelbenchai.com">Reelbench Studio</a> is a paid AI video workspace built by the author of these skills, delivered as source code that runs offline. Local Codex handles understanding, breakdown and orchestration, a self-hosted ComfyUI generates the images and video, and your assets and projects stay on your own machine.</td>
-</tr>
-<tr>
-<td width="180"><img src="assets/reelref-miniapp-qr.png" alt="赛博班底 mini program code" width="150"></td>
-<td>赛博班底 is a WeChat mini program built by the author of these skills: reference images for AI short video, covering characters, costumes, expressions and more, filterable by category and tag. Every image comes with a Chinese prompt you can copy in one tap, and you can long-press the full-size image to save it. Scan the code on the left in WeChat to open it.</td>
-</tr>
-</table>
-
-</details>
-
-## Skills
-
-**Agent-agnostic skills for AI short-drama production** — from a novel to shoot-ready material: character bibles, adaptation outlines, scene & prop bibles, screenplays, opening staging, and storyboards. Each skill is self-contained and works with any Agent that can read `SKILL.md` and run the bundled scripts; Claude Code and Codex are two supported examples, not requirements.
-
-The repository now contains **seven skills: six production stages plus standalone character reference generation**. The outline settles the adaptation; characters, art, and screenplay iterate together; staging fixes each scene's opening positions before storyboarding.
+소설을 촬영 가능한 자료로 바꿉니다: 인물 바이블, 각색 아웃라인, 장소·소품 바이블, 대본, 오프닝 동선, 스토리보드. **제작 단계 여섯 개 + 독립형 캐릭터 참조 이미지 생성 하나, 모두 일곱 개**입니다.
 
 ```mermaid
 flowchart TD
-    novel[Source novel] --> outline[novel-outline]
+    novel[원작 소설] --> outline[novel-outline]
     outline --> characters[novel-characters]
     outline --> art[novel-art]
     outline --> script[novel-script]
     characters <--> art
     art <--> script
     script <--> characters
-    characters -. Character designs .-> refs[character-refs]
+    characters -. 인물 설정 .-> refs[character-refs]
     art --> staging[novel-staging]
     script --> staging
-    staging -->|Copy opening blocking| storyboard[novel-storyboard]
-    refs -. Reference images .-> storyboard
-    storyboard --> production[Video production packs]
+    staging -->|오프닝 동선 복사| storyboard[novel-storyboard]
+    refs -. 참조 이미지 .-> storyboard
+    storyboard --> production[영상 제작 패키지]
 ```
 
-| Skill | What it does |
+| 스킬 | 하는 일 |
 | --- | --- |
-| [**novel-outline**](skills/novel-outline/README.en.md) | Adapts a novel into a five-piece short-drama outline: adaptation notes, cast, beats, per-episode synopses, asset list (including a narrative-prop table). All 14 quality gates are script-checked; includes a checkup mode for existing outlines |
-| [**novel-characters**](skills/novel-characters/README.en.md) | Turns the cast the outline settled on into a character bible: profiles, design prompts, voice prompts, model sheets. Seeds the roster from outline.json; report language is configurable |
-| [**character-refs**](skills/character-refs/README.en.md) | **Actually generates** reference images for characters from any story (not just novels — your own original story works too): describe a character in one message; it is split into fields, gaps filled and confirmed, then a front full-body anchor is generated and every other view (headshot, 90° profile, back, details) references only that anchor, in on-demand tiers. Every image is labeled and individually regenerable, with staleness tracked. Works with Qwen Image (ComfyUI), codex image generation, the GPT Image 2 API, or a custom command |
-| [**novel-art**](skills/novel-art/README.en.md) | Art bibles for AI production (scenes + narrative props): consistency anchors, lighting & state variants, scale references, no-people/no-hands white plates. Seeds from outline.json; all 10 quality gates script-checked |
-| [**novel-script**](skills/novel-script/README.en.md) | Screenwriting for AI short drama: scenes + beat flow (action beats alternating with dialogue lines), per-episode duration deterministically estimated from reading speed, a gated cold-open hook in the first 3 beats, a per-character line book with voice prompts that feeds straight into TTS. All 10 quality gates script-checked |
-| [**novel-staging**](skills/novel-staging/README.en.md) | Plans opening positions from the screenplay and scene images: each character’s seat or standing position, facing direction, opening presence, and extras. Produces staging.json, an editable top-view report, and opening blocking sentences for the storyboard. All 8 quality gates script-checked |
-| [**novel-storyboard**](skills/novel-storyboard/README.en.md) | Storyboarding for AI short drama: segments (one generation, ≤15s) → cuts (2–5s hard gate) → keyframes (master pinned at 0.00s, sub-frames at their cut marks), with MiniMax H3 prompt alignment and cut times audited verbatim; frames actually generated with the design sheets as references, plus one-command H3 / Seedance production packs. All 18 quality gates script-checked |
+| [**novel-outline**](skills/novel-outline/README.md) | 소설을 숏드라마 아웃라인 5종(각색 노트, 인물, 비트, 회차별 줄거리, 에셋 목록)으로 각색. 품질 게이트 14개를 스크립트로 검사 |
+| [**novel-characters**](skills/novel-characters/README.md) | 아웃라인의 인물을 인물 바이블로: 프로필, 디자인 프롬프트, 음성 프롬프트, 설정화 |
+| [**character-refs**](skills/character-refs/README.md) | 어떤 이야기의 인물이든 참조 이미지를 **실제로 생성**. 정면 전신 기준 이미지를 먼저 만들고 나머지 각도는 그것만 참조 |
+| [**novel-art**](skills/novel-art/README.md) | 장소·소품 미술 바이블: 일관성 기준, 조명·상태 변형, 크기 기준, 인물 없는 배경판. 게이트 10개 |
+| [**novel-script**](skills/novel-script/README.md) | 씬 + 비트 흐름 대본, 낭독 속도로 회차 길이 추정(한국어 6.5음절/초), 첫 3비트 훅 검사, TTS용 인물별 대사집. 게이트 10개 |
+| [**novel-staging**](skills/novel-staging/README.md) | 대본과 장소 이미지로 씬 시작 위치(자리, 방향, 등장 여부, 엑스트라)를 계획. 끌어서 고치는 평면도 리포트. 게이트 8개 |
+| [**novel-storyboard**](skills/novel-storyboard/README.md) | 세그먼트(≤15초) → 컷(2–5초) → 키프레임, MiniMax H3 / Seedance 제작 패키지. 게이트 18개 |
 
-**All six pipeline skills render their reports in English too** — reports default to a Chinese UI; pass `--lang en` to `render` for a fully English report (data content stays as authored). character-refs ships Chinese, English and Japanese UIs too, and translates on the spot for other languages.
+## 언어 규칙 요약
 
-## Scene Staging: inputs, outputs, and handoff
+- **사람이 읽는 내용**(인물 소개, 줄거리, 대사, 장면 설명, 리포트 화면)은 한국어
+- **생성용 프롬프트**(이미지·TTS·영상 프롬프트)는 원본 설계대로 영어 — 생성 엔진이 영어에서 가장 안정적입니다
+- **원문 인용**은 원문 언어 그대로
+- `--lang en`으로 영어 화면을 선택할 수 있습니다.
 
-`novel-staging` runs after the screenplay and before the storyboard. It reads `script.json` for scenes and cast; `art.json` supplies locations, `outline.json` supplies character names, and scene images show the objects people can stand beside or sit on. The screenplay is required; the other inputs improve the result. Without scene images, positions inferred from the art specification are marked provisional. These files can come from any producer; no other skill installation is required.
-
-| Output | What it provides |
-| --- | --- |
-| `staging.json` | Opening presence, anchor object, side, position, posture, facing, and extras for every scene |
-| `staging.md` (optional) | Text export with inventories, position tables, and opening blocking sentences |
-| **`staging-report.html` (default)** | Interactive tool report with a draggable top view and live checks; export edits back to JSON |
-| `blocking` command output | One opening blocking sentence per scene, ready to copy into its first storyboard segment |
-
-An Agent reads the scene images and plans the staging; the bundled Node.js tools seed the data, check the eight gates, render reports, and generate the blocking sentences. The HTML tool report is the default user-facing result and opens locally in a browser. JSON is working data; Markdown is generated only on request. To try the completed sample from the repository root:
+## 설치
 
 ```bash
-node skills/novel-staging/scripts/novel-staging.mjs validate skills/novel-staging/examples/渡口-staging.json --script skills/novel-staging/references/test-fixtures/upstream/渡口-script.json --art skills/novel-staging/references/test-fixtures/upstream/渡口-art.json
-node skills/novel-staging/scripts/novel-staging.mjs render skills/novel-staging/examples/渡口-staging.json --lang en > staging-report.html
-node skills/novel-staging/scripts/novel-staging.mjs blocking skills/novel-staging/examples/渡口-staging.json --lang en
-```
-
-**The storyboard does not automatically import `staging.json` yet.** Give the Agent the accepted opening blocking sentences and ask it to copy each one into the first segment of its scene. This stage outputs staging data and reports; it does not generate images or video. See the [skill guide](skills/novel-staging/README.en.md) for authoring a new staging plan.
-
-## One page for five stage reports
-
-The assembler currently supports **outline, characters, art, screenplay, and storyboard**. It does not include the staging report or character-refs gallery. These five supported reports can be merged into a single page with a left-hand nav — **you get a pane for every supported stage you actually have**:
-
-```bash
-node scripts/report.mjs --from <demo-dir> --out report.html
-```
-
-`--from` discovers the five json files using the [working-directory convention](#repository-conventions); you can also point at each one directly (`--outline` `--cast` `--art` `--script` `--storyboard`). Ran only the character pass? You get one pane, no error.
-
-It is an **assembler, not a separate skill**: it imports no skill code, it shells out to each skill's own `render --html` and stitches the results. So the five skills stay untouched, still run standalone, and are still copyable on their own — and when a skill changes its rendering, this picks it up for free.
-
-Merging solves three problems, **all of them inside the assembler, none inside the skills**:
-
-- **Style bleed.** The five reports share 57 class names, 13 of which mean different things in different reports (`.copy`, `.kpis`, `.badge`, `.chip`…), so every selector gets a scope prefix
-- **Script bleed.** Each report's script does document-wide lookups like `document.querySelector('.expo')`. Merged, that only ever finds the first one — all five export buttons would break. Each script gets wrapped in a scoping proxy
-- **Asset paths.** Each report's images are relative to its own json directory (`images/…`, `E01-01/f1.png`) and get rebased against the output file
-
-One pane shows at a time by default (the five together run to roughly 600k characters). "Show all" in the bottom-left expands every pane so Cmd+F reaches the whole document. Number keys `1`–`5` switch panes, and `#pane-script` deep-links straight to one.
-
-```bash
-node scripts/report-selftest.mjs   # 92 assertions, no browser needed
-```
-
-Reports from the six production stages:
-
-**novel-outline · short-drama adaptation outline**
-
-![Adaptation outline report](skills/novel-outline/assets/report.webp)
-
-**novel-characters · character bible**
-
-![Character bible report](skills/novel-characters/assets/report.webp)
-
-**novel-art · art bible (scenes + props, sheets actually generated by the skill)**
-
-![Art bible report](skills/novel-art/assets/report.webp)
-
-**novel-script · screenplay (duration gauge + episode scripts + line book)**
-
-![Screenplay report](skills/novel-script/assets/report.webp)
-
-**novel-staging · opening staging (a top view you drag people on, then export)**
-
-![Staging report with English UI](skills/novel-staging/assets/report-en.jpg)
-
-**novel-storyboard · storyboard (cut rhythm strip + master/sub keyframes actually generated by the skill + H3 prompts)**
-
-![Storyboard report](skills/novel-storyboard/assets/report.webp)
-
-No novel needed for this one — real reference images for any character:
-
-**character-refs · character references (anchor by GPT, the rest by Qwen, all actually generated by the skill)**
-
-![Character references report](skills/character-refs/assets/report.webp)
-
-## Install
-
-```bash
-git clone https://github.com/eternityspring/shuohao-skills.git
-cd shuohao-skills
+git clone https://github.com/yunho0000/ai-dramaskill.git
+cd ai-dramaskill
 ./scripts/install.sh
 ```
 
-The installer currently detects Claude Code and Codex and **symlinks** every skill into place — so `git pull` takes effect immediately, with no reinstall. The skills themselves are not tied to either runtime. For any other Agent, copy or symlink the skill directory into its skills directory, or load its `SKILL.md` directly.
+Claude Code(`~/.claude/skills`)와 codex(`~/.codex/skills`)를 감지해 각 스킬을 **심볼릭 링크**로 연결합니다. 그래서 이 폴더를 옮기거나 지우면 링크가 끊깁니다.
 
 ```bash
-./scripts/install.sh novel-characters   # just one skill
-./scripts/install.sh --codex            # only into codex
-./scripts/install.sh --uninstall        # remove the symlinks
+./scripts/install.sh novel-characters   # 스킬 하나만
+./scripts/install.sh --claude           # Claude Code에만
+./scripts/install.sh --uninstall        # 링크 제거
 ```
 
-Prefer to do it by hand:
+설치 후 Claude Code에서 예를 들어 이렇게 요청하면 됩니다.
 
-```bash
-AGENT_SKILLS_DIR=/path/to/your-agent/skills
-ln -s "$PWD/skills/novel-characters" "$AGENT_SKILLS_DIR/novel-characters"
-ln -s "$PWD/skills/novel-characters" ~/.claude/skills/novel-characters
-ln -s "$PWD/skills/novel-characters" ~/.codex/skills/novel-characters
+```
+/novel-outline ./내소설.txt
+/novel-characters ./내소설.txt
 ```
 
-## Requirements
+## 필요한 것
 
-| | Required? | Notes |
+| | 필수? | 설명 |
 | --- | --- | --- |
-| **Node** | Yes | ≥ 18. The skill scripts use only the standard library — **no npm dependencies, nothing to install** |
-| **Model quota** | Yes | Uses your current session's quota. **No API key needed** |
-| **Agent runtime** | Yes | Any Agent that can read `SKILL.md` and run the bundled Node.js scripts. Claude Code and Codex are supported examples |
-| **Image model** | Only for character-refs | One of: your own ComfyUI (Qwen Image), local codex image generation (uses your ChatGPT plan quota), an OpenAI API key (GPT Image 2), or a custom command. Chosen on first use |
+| **Node** | 예 | 18 이상. npm 의존성 없음 |
+| **모델 사용량** | 예 | 현재 세션의 사용량을 씀. API 키 불필요 |
+| **이미지 모델** | character-refs만 | ComfyUI(Qwen Image), codex 이미지 생성, OpenAI API 키(GPT Image 2), 직접 지정한 명령 중 하나 |
 
-> **Note on output language.** These skills are Chinese-first. `novel-characters` produces Chinese character profiles even for an English source novel, and its validator actively rejects English in those fields. See that skill's README for what it would take to change.
+## 통합 리포트
 
-## Repository conventions
+다섯 단계(아웃라인, 인물, 미술, 대본, 스토리보드)의 리포트를 한 페이지로 합칩니다.
 
-One directory per skill, **self-contained and copyable on its own**:
-
-```
-skills/<skill-name>/
-├── SKILL.md          the workflow the agent reads (required)
-├── README.md         the docs a human reads
-├── scripts/
-│   ├── <name>.mjs    deterministic helpers, zero dependencies
-│   └── selftest.mjs  self-test, never calls a model (required)
-├── references/       detailed instructions, loaded on demand
-├── examples/         bundled samples that double as test fixtures
-└── assets/           screenshots
+```bash
+node scripts/report.mjs --from <데모 폴더> --out report.html
 ```
 
-Two hard requirements:
-
-- Every skill must have a `SKILL.md`
-- Every skill must have a `scripts/selftest.mjs` that **calls no model and costs no quota**, covering all deterministic logic
-
-Run every self-test before adding a skill:
+## 자체 테스트
 
 ```bash
 for f in skills/*/scripts/selftest.mjs; do node "$f"; done
+node scripts/report-selftest.mjs
 ```
 
-There is no CI — the self-tests run in about a second, so running them locally beats waiting on a pipeline. **Only tested on macOS with Node 24**; there is no platform-specific code, so Linux and older Node releases should be fine, but that is unverified.
+자체 테스트는 모델을 호출하지 않습니다.
 
+## 라이선스
 
-## Star history
-
-[![Star History Chart](https://api.star-history.com/svg?repos=eternityspring/shuohao-skills&type=Date)](https://star-history.com/#eternityspring/shuohao-skills&Date)
-
-
-## License
-
-[Apache 2.0](LICENSE)
+[Apache 2.0](LICENSE) — 원저작자 eternityspring. 한국어화 변경은 이 포크에서 이뤄졌습니다.

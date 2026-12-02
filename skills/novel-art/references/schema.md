@@ -1,33 +1,33 @@
 # art.json 구조
 
-미술 설정집(장면 + 서사 소품)을 담는 그릇. `dynasty`는 문서 수준이다 — 작품 전체에 구체적인 실제 왕조나 시대 하나(`明` / `北宋` / `民国` / `조선 후기` / `1970년대 서울`), 장면과 소품의 양식과 문양을 모두 이에 맞춰 쓴다. 「고대」「가상」 같은 모호한 말은 쓰지 않는다. 이유는 `scene-pass.md` 1번. **모델은 설계 필드만 채운다.** 장면과 소품의 등장 회차, 싣는 사이다 포인트는 모두 `seed`가 outline.json에서 옮겨 온다. 개요에 `props`가 없으면 소품 표는 비워 두고, 모델이 `prop-pass.md`를 따라 원문에서 추출한다. Markdown과 보고서는 `render`가 렌더링한다.
+미술 설정집(장면 + 서사 소품)을 담는 그릇입니다. 이국적인 실제 왕조나 시대의 하나(`조선 후기` / `1970년대 서울`), 장면과 소품의 형태와 양을 모두 가지고 있었습니다. 「고대」 「가상」 같은 모호한 말은 그렇지 않습니다. `scene-pass.md` 1번. 포인트는 모두 `seed`가 outline.json에서 나옵니다. Markdown과 보상은 `render`가 전송됩니다.
 
 ```json
 {
-  "source": "渡口",
-  "dynasty": "民国",
+  "source": "나루터",
+  "dynasty": "중화민국",
   "scenes": [{
-    "id": "S01", "name": "渡船船舱", "primary": true,
-    "summary": "设计意图：这个空间讲什么故事……",
-    "anchors": [{ "name": "补丁船篷", "desc": "……" }],
-    "lighting": [{ "state": "晨雾", "prompt": "dense white morning fog ..." }],
+    "id": "S01", "name": "페리 선실", "primary": true,
+    "summary": "디자인 의도: 이 공간은 어떤 이야기를 전하는가...",
+    "anchors": [{ "name": "패치된 캐노피", "desc": "..." }],
+    "lighting": [{ "state": "아침 안개", "prompt": "짙은 하얀 아침 안개 ..." }],
     "image": { "prompt": "…", "negativePrompt": "…", "sheet": "…", "tags": [] },
-    "variantOf": "S02", "changes": "换背板 + 芦苇前景",
-    "usage": { "episodes": [1, 6], "beats": ["悬念钩"] }
+    "variantOf": "S02", "changes": "후면 패널 + 리드 전망 변경",
+    "사용법": { "에피소드": [1, 6], "비트": ["서스펜스훅"] }
   }],
   "props": [{
-    "id": "P01", "name": "旧皮箱", "scale": "手持级",
-    "summary": "戏剧功能：全剧悬念核心……",
-    "anchors": [{ "name": "绿锈铜扣", "desc": "……" }],
-    "states": [{ "state": "合上", "prompt": "the suitcase closed ..." }],
-    "relatedScenes": ["S01"], "carriedBy": ["沈知微"],
+    "id": "P01", "name": "낡은 가방", "scale": "휴대급",
+    "summary": "드라마 기능: 전체 드라마의 핵심 서스펜스...",
+    "anchors": [{ "name": "Green Rust Copper Button", "desc": "..." }],
+    "states": [{ "state": "closed", "prompt": "가방이 닫혔습니다 ..." }],
+    "relatedScenes": ["S01"], "carriedBy": ["심지유"],
     "image": { "prompt": "…", "negativePrompt": "…", "sheet": "…", "tags": [] },
-    "usage": { "episodes": [1, 6], "beats": ["悬念钩"] }
+    "사용법": { "에피소드": [1, 6], "비트": ["서스펜스훅"] }
   }]
 }
 ```
 
-(위 예시는 내장 픽스처 《渡口》의 중국어 데이터다. 한국어 작품이면 사람용 필드를 한국어로 쓴다.)
+(위 예시는 내장 픽스처 《나루터》의 한국어 데이터다. 한국어 작품이면 사람용 필드를 한국어로 쓴다.)
 
 ## 최상위
 
@@ -36,7 +36,7 @@
 | `source` | 예 | 작품명/책 제목 |
 | `scenes` | 예 | 장면 배열 |
 | `props` | 아니요 | **서사 소품** 배열 — 클로즈업이 있고, 여러 회차에 나오고, 이야기를 싣는 것만(3–8개가 적당). 장면 진열 소품은 장면 앵커가 맡는다. 고르는 법은 `prop-pass.md` |
-| `lang` | 아니요 | 보고서 화면 언어 `ko` / `zh` / `en`. 없으면 `ko`, `--lang`이 우선 |
+| `lang` | 아니요 | 보고서 화면 언어 `ko` / `en`. 없으면 `ko`, `--lang`이 우선 |
 
 ## 장면 하나(검증기가 기준)
 
@@ -62,7 +62,7 @@
 | --- | --- | --- | --- |
 | `id` | 예 | — | `P01` 형식, 전체에서 유일 |
 | `name` | 예 | 한국어 | 소품 이름 |
-| `scale` | 예 | 열거값 | `手持级` / `桌面级` / `家具级`(한국어 별칭 `휴대급` / `탁상급` / `가구급`도 받음). 대응 영어 구절이 프롬프트에 반드시 있어야 한다 |
+| `scale` | 예 | 흐름값 | 상호작용을 해야 한다 |
 | `summary` | 예 | 한국어 | **극적 기능**: 이 소품이 어떤 이야기를 싣는가 |
 | `anchors` | 3–5개 | 한국어 | 클로즈업을 견디는 디테일(구리 걸쇠의 새 긁힌 자국, 먹못의 초승달 마모) |
 | `states` | ≥1개 | state 한국어 / prompt 영어 | **상태 변형**: 닫힘/열림, 숨김/펼침 — 상태마다 참조 이미지 한 장 |
@@ -73,7 +73,7 @@
 | `image.sheet` | 예 | **영어** | 설정화 레이아웃 지시, **pure white background 명시 필수** + 같은 두 단계 표면 처리 문장 중 하나 |
 | `usage` | 아니요 | — | `{episodes, beats}` |
 
-크기 열거값 ↔ 영어 구절: `手持级`(휴대급) = `handheld scale`, `桌面级`(탁상급) = `tabletop scale`, `家具级`(가구급) = `furniture scale`.
+소품 크기 값은 `휴대급`, `탁상급`, `가구급`입니다. 영어 프롬프트에는 각각 `handheld scale`, `tabletop scale`, `furniture scale`을 넣습니다.
 
 ## 하드 규칙(품질 게이트 10개, 전부 코드)
 

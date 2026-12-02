@@ -1,36 +1,36 @@
 {
-  "source": "渡口",
+  "source": "나루터",
   "scenes": [
     {
       "id": "S01",
-      "name": "渡船船舱",
+      "name": "페리 선실",
       "primary": true,
-      "summary": "全剧的主舞台：一条老木船的敞篷客舱，六排坐板，篷布漏光。空间要小到人与人躲不开视线，又要有足够的前后景层次给正反打留位置。所有秘密都在这里被逼出来，舱体本身要像个沉默的审讯室。",
+      "summary": "전체 연극의 주요 무대는 6열의 좌석과 빛이 새는 방수포가 있는 오래된 목조 선박의 개방형 선실입니다. 공간은 사람들이 서로 숨길 수 없을 만큼 작아야 하며, 앞뒤 공간이 충분히 남을 정도로 앞뒤 높이가 충분해야 합니다. 모든 비밀은 이곳으로 밀려나고, 선실 자체도 조용한 심문실과 같아야 합니다.",
       "anchors": [
         {
-          "name": "补丁船篷",
-          "desc": "篷布右后角一块颜色更深的方形补丁，漏下一道光缝"
+          "name": "패치 캐노피",
+          "desc": "방수포의 오른쪽 뒷면 모서리에 더 어두운 사각형 패치가 있어 빛의 균열이 남습니다."
         },
         {
-          "name": "磨白的坐板",
-          "desc": "第二排坐板中段被四十年乘客磨出浅色包浆，木纹发亮"
+          "name": "폴리싱 처리된 화이트 시트",
+          "desc": "2열 시트 패널의 중간 부분은 밝은 색상의 녹청으로 40년 승객이 착용했으며, 나뭇결이 반짝반짝 빛납니다."
         },
         {
-          "name": "船头铜铃",
-          "desc": "拳头大的旧铜铃挂在篷杆前端，绿锈斑驳，缆绳打着水手结"
+          "name": "활 종",
+          "desc": "천막 기둥 앞쪽 끝에는 녹색 녹이 얼룩덜룩한 주먹만 한 낡은 구리 종을 걸어 놓고, 그 케이블은 선원매듭으로 묶어 놓았습니다."
         },
         {
-          "name": "舱底积水线",
-          "desc": "舱板接缝处一条深色水渍线，随戏可见微微反光"
+          "name": "빌지 워터 라인",
+          "desc": "캐빈 보드의 이음새에 어두운 물 얼룩 선이 있는데, 이는 플레이 중에 약간 반사될 수 있습니다."
         }
       ],
       "lighting": [
         {
-          "state": "晨雾",
+          "state": "아침 안개",
           "prompt": "dense white morning fog outside the canopy, soft diffuse light with no shadows, cool grey palette, visibility beyond the gunwale fading to white"
         },
         {
-          "state": "雾散近岸",
+          "state": "해상 안개가 걷히다",
           "prompt": "fog thinning to warm haze, low golden sunlight entering through the canopy seam, long soft shadows across the benches, mood lifting"
         }
       ],
@@ -54,35 +54,35 @@
           6
         ],
         "beats": [
-          "悬念钩",
-          "身份揭破",
-          "反转",
-          "收束"
+          "서스펜스 훅",
+          "신원 공개",
+          "반전",
+          "마무리"
         ]
       }
     },
     {
       "id": "S02",
-      "name": "渡口栈桥",
+      "name": "나루터 잔교",
       "primary": true,
-      "summary": "开场与收尾的门面景：一条探进雾里的旧木栈桥，岸端连着土坡，水端消失在白雾里。它承担「进入故事」和「离开故事」两个仪式性时刻，构图要有明确的纵深引导——栈桥就是一条通往未知的走廊。",
+      "summary": "개폐식 외관 장면: 오래된 나무 가대가 안개 속으로 튀어나오고, 둑이 경사면에 연결되고 물 끝이 하얀 안개 속으로 사라집니다. '이야기 속으로 들어가는 것'과 '이야기를 떠나는 것'이라는 두 가지 의례적인 순간을 거칩니다. 구성에는 명확한 깊이 지침이 있어야 합니다. 가대는 미지의 세계로 이어지는 복도입니다.",
       "anchors": [
         {
-          "name": "断裂的第七块桥板",
-          "desc": "从岸边数第七块桥板断了一角，用麻绳捆着一截圆木补上"
+          "name": "부러진 일곱 번째 교량판",
+          "desc": "해안에서 7번째 교판 모퉁이가 파손되어 삼줄로 묶인 통나무로 수리하였다."
         },
         {
-          "name": "系缆石桩",
-          "desc": "岸端一只矮石桩，缆绳勒出深槽，顶面被磨得发亮"
+          "name": "계류용 돌 더미",
+          "desc": "해안 끝에는 낮은 돌무더기가 있습니다. 케이블에는 깊은 홈이 있으며, 윗면은 빛날 때까지 연마됩니다."
         },
         {
-          "name": "挑灯木杆",
-          "desc": "栈桥中段一根歪斜的木杆，铁钩上挂一盏熄着的纸灯笼"
+          "name": "전등 기둥",
+          "desc": "가대 중앙에는 구부러진 나무 기둥이 있고, 쇠 기둥에는 꺼진 등불이 걸려 있습니다."
         }
       ],
       "lighting": [
         {
-          "state": "浓雾清晨",
+          "state": "짙은 안개가 낀 새벽",
           "prompt": "thick white fog swallowing the far end of the pier, flat shadowless light, wet plank surfaces with faint sheen, cold desaturated palette"
         }
       ],
@@ -102,35 +102,35 @@
           6
         ],
         "beats": [
-          "悬念钩",
-          "收束"
+          "서스펜스 훅",
+          "마무리"
         ]
       }
     },
     {
       "id": "S03",
-      "name": "对岸芦苇滩",
+      "name": "반대편 갈대 해변",
       "primary": false,
       "variantOf": "S02",
-      "changes": "栈桥同一机位换背板：水端方向替换成大片芦苇荡前景，去掉挑灯木杆，雾更薄、色温更暖，桥板细节复用 S02 的资产",
-      "summary": "第 5 集反转戏的远景背板：船过河心时隐约可见的对岸。它只需要「存在感」不需要细节——一片被雾泡软的芦苇剪影，暗示彼岸并不比此岸更可靠。作为 S02 的变体生成，省一套环境资产。",
+      "changes": "가대의 후면 패널은 동일한 위치로 교체됩니다. 물 끝 방향은 전경의 큰 갈대 습지로 교체되고, 조명을 운반하는 나무 기둥은 제거되고, 안개는 더 얇아지고, 색온도는 더 따뜻해지며, 브리지 패널 세부 사항은 S02의 자산에서 재사용됩니다.",
+      "summary": "5화에서 반전 장면의 먼 배경: 배가 강 중앙을 건너는 동안 반대편 둑이 희미하게 보입니다. \"존재감\"만 필요하고 세부 사항은 필요하지 않습니다. 안개로 인해 부드러워진 갈대의 실루엣은 반대편이 이 것보다 더 신뢰할 수 없음을 암시합니다. S02의 변형으로 생성되어 환경 자산 세트를 저장합니다.",
       "anchors": [
         {
-          "name": "芦苇浪线",
-          "desc": "芦苇顶端在雾中连成一条起伏的灰线，是画面唯一的轮廓"
+          "name": "리드 웨이브 라인",
+          "desc": "갈대의 꼭대기는 안개 속에서 물결치는 회색 선을 형성하는데, 이것이 그림의 유일한 윤곽선입니다."
         },
         {
-          "name": "半沉的旧船骨",
-          "desc": "滩涂近水处露出一截朽烂的船肋骨，黑色，挂着水草"
+          "name": "반쯤 가라앉은 낡은 배의 뼈대",
+          "desc": "갯벌 근처에는 썩은 배의 갈비뼈가 노출되어 있고 검은색이며 수초가 걸려 있다."
         },
         {
-          "name": "一线滩涂反光",
-          "desc": "退潮泥滩在薄雾下泛一条冷光，分开水面与苇丛"
+          "name": "해변의 반사선",
+          "desc": "썰물 갯벌은 안개 아래 차가운 빛으로 빛나며 수면과 갈대를 분리한다."
         }
       ],
       "lighting": [
         {
-          "state": "薄雾午前",
+          "state": "정오 전 안개",
           "prompt": "thin warm haze, diffuse pale gold light, reed silhouettes soft-edged, mudflat sheen catching the brightest value in frame"
         }
       ],
@@ -149,7 +149,7 @@
           5
         ],
         "beats": [
-          "反转"
+          "반전"
         ]
       }
     }
@@ -157,30 +157,30 @@
   "props": [
     {
       "id": "P01",
-      "name": "旧皮箱",
-      "scale": "手持级",
-      "summary": "全剧最强的悬念道具：沈知微从第 1 集抱到第 6 集，谁碰翻谁的脸。观众要在六集里反复看到它的每个细节，最后开箱那一刻它就是主角——一致性崩了整部剧的底牌就穿帮。",
+      "name": "낡은 여행가방",
+      "scale": "휴대급",
+      "summary": "드라마 전체를 통틀어 가장 강력한 서스펜스 소품: 1화부터 6화까지 누군가의 얼굴을 강타하는 심지유. 관객은 6회에 걸쳐 그 모든 디테일을 계속해서 봐야 하고, 마침내 개봉하는 순간 주인공이 된다. 일관성이 무너지면 전체 쇼가 망가질 것입니다.",
       "anchors": [
         {
-          "name": "绿锈铜扣",
-          "desc": "两只方形铜搭扣，绿锈从缝里渗出来，右边那只有一道新划痕"
+          "name": "녹색 녹 구리 버클",
+          "desc": "두 개의 정사각형 구리 버클, 이음새에서 녹색 녹이 새어 나오고 오른쪽 버클은 새로 긁힌 부분만 있습니다."
         },
         {
-          "name": "磨白的边角",
-          "desc": "四个包角的牛皮磨得发白起毛，右下角最重"
+          "name": "광택 가장자리",
+          "desc": "네 귀퉁이의 소가죽은 하얗고 푹신푹신하게 입었으며, 오른쪽 아래 귀퉁이가 가장 무겁습니다."
         },
         {
-          "name": "提手缠布",
-          "desc": "皮质提手断过，用靛蓝土布缠了两圈，布头塞在内侧"
+          "name": "포장지를 다루다",
+          "desc": "가죽 손잡이가 부러져 쪽빛 손수 짠 천으로 두 번 감싸고 천 끝부분을 안쪽으로 집어넣었습니다."
         }
       ],
       "states": [
         {
-          "state": "合上",
+          "state": "닫기",
           "prompt": "the suitcase closed and latched, resting upright, brass clasps fastened, worn leather surfaces catching soft light"
         },
         {
-          "state": "打开",
+          "state": "열다",
           "prompt": "the suitcase lying open, lid at full angle, revealing a stack of folded petition papers and a small wooden memorial tablet inside, dark fabric lining creased"
         }
       ],
@@ -188,7 +188,7 @@
         "S01"
       ],
       "carriedBy": [
-        "沈知微"
+        "심지유"
       ],
       "image": {
         "prompt": "A weathered Republican-era Chinese leather suitcase at handheld scale, worn brown cowhide with whitened corners, two square verdigris brass clasps, broken handle wrapped in indigo cloth, isolated on a pure white background, no people, no hands",
@@ -210,37 +210,37 @@
           6
         ],
         "beats": [
-          "悬念钩",
-          "收束"
+          "서스펜스 훅",
+          "마무리"
         ]
       }
     },
     {
       "id": "P02",
-      "name": "县衙旧砚",
-      "scale": "手持级",
-      "summary": "第 3 集大爆点的实体：陆行远口袋里的「硬东西」。掏出来之前它是威胁，掏出来之后它是冤案的钥匙——砚底的县衙刻印是全剧最重要的一个特写镜头。",
+      "name": "현 정부의 오래된 벼루",
+      "scale": "휴대급",
+      "summary": "에피소드 3의 폭발적인 존재: 육행원의 주머니에 있는 \"딱딱한 물건\". 꺼내기 전에는 위협적이었지만 꺼낸 후에는 부당한 사건의 핵심이 됐다. 극 전체에서 가장 중요한 것은 벼루 밑면에 있는 현정부 인장인 클로즈업카메라이다.",
       "anchors": [
         {
-          "name": "砚底县衙刻印",
-          "desc": "底面阴刻两行小字官印，笔画里积着旧墨"
+          "name": "잉크스톤 카운티 정부 인장",
+          "desc": "밑면에는 두 줄의 작은 글씨로 관새가 새겨져 있고, 획 안에 묵묵한 묵이 쌓여 있다."
         },
         {
-          "name": "缺角",
-          "desc": "右上角磕掉指甲盖大小一块，断面颜色更深"
+          "name": "누락된 코너",
+          "desc": "오른쪽 상단 모서리에 손톱만한 조각이 떨어져 나갔고, 단면이 더 어두워졌습니다."
         },
         {
-          "name": "墨池月痕",
-          "desc": "墨池边缘磨出一圈月牙形浅痕，用了几十年的证据"
+          "name": "잉크 풀 문 마크",
+          "desc": "잉크 웅덩이 가장자리에는 초승달 모양의 얕은 자국이 원형으로 새겨져 있어 수십 년 동안 사용한 흔적이 보입니다."
         }
       ],
       "states": [
         {
-          "state": "正面",
+          "state": "앞",
           "prompt": "the inkstone face up, moon-shaped wear ring around the ink pool visible, chipped corner facing camera"
         },
         {
-          "state": "底面刻印",
+          "state": "바닥에 각인",
           "prompt": "the inkstone flipped bottom up, two lines of carved official seal characters filled with dried ink, raking light making the carving legible"
         }
       ],
@@ -248,7 +248,7 @@
         "S01"
       ],
       "carriedBy": [
-        "陆行远"
+        "육행원"
       ],
       "image": {
         "prompt": "An old Chinese ink stone at handheld scale, dark grey duan stone with a chipped upper corner, moon-shaped wear ring around the ink pool, two lines of carved official seal characters on its underside, isolated on a pure white background, no people, no hands",
@@ -267,7 +267,7 @@
           6
         ],
         "beats": [
-          "身份揭破"
+          "신원 공개"
         ]
       }
     }

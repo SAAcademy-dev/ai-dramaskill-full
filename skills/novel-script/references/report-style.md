@@ -6,7 +6,7 @@ novel-characters / novel-outline / novel-art 보고서와 같은 시각 언어�
 
 - 차가운 회색 인쇄지 + 녹슨 붉은 인장: `--paper:#eceded` `--panel:#f5f6f5` `--seal:#8a3324` `--seal-2:#c56a4e` `--ok:#3d6b4f`. 이 배색은 시각화 검증기를 통과한 것이니 임의로 바꾸지 않습니다
 - 페이지 폭 1600, 명조 제목 + 고딕 본문, 절제된 구획 배치 — 업계 검토 문서처럼
-- 글꼴 스택: 한국어 화면(`lang="ko"`)은 본문 앞쪽에 `"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic"`, 명조 앞쪽에 `"AppleMyungjo","Noto Serif KR"`. 중국어·영어 화면은 원래의 중국어 글꼴을 앞에 두고 한국어 글꼴은 뒤에 붙입니다
+- 한국어 화면은 Apple SD Gothic Neo, Noto Sans KR, Malgun Gothic을 우선 사용합니다.
 - **외부 의존성 0**: 스타일은 모두 인라인, 그래픽은 순수 CSS/SVG, 오프라인에서 더블클릭으로 열림
 - 모델이 만든 모든 글자는 `esc()`를 거칩니다. 내장 JSON의 `<`는 `<`로 바꿔 `</script` 잘림을 막습니다
 

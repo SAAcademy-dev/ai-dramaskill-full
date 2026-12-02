@@ -44,7 +44,6 @@ KPI 띠     씬（오프닝에 없는 사람이 있는 씬 수）/ 장소（그�
 
 - 모델이 만든 데이터는 모두 `esc()`로 이스케이프
 - 화면 언어: `--lang` > staging.json 최상위 `lang` > 한국어. `<html lang>`은 화면 언어를 따름
-- 글꼴: 한국어 화면은 본문 `"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic"`, 명조 `"AppleMyungjo","Noto Serif KR"`를 앞에 두고 원래 중국어 글꼴 스택을 뒤에 둠(중국어 이름이 섞여도 깨지지 않게). 중국어·영어 화면의 글꼴 스택은 그대로
-- 중국어 문구는 한 글자 단어를 쓰지 않음(坐着/站着, 正北/正东처럼, 한 글자로 쓰지 않음). 한국어 문구도 버튼은 「앉아 있음 / 서 있음」, 방위는 「북쪽 / 북동」처럼 뜻이 분명한 말로
+- 한국어 화면은 Apple SD Gothic Neo, Noto Sans KR, Malgun Gothic을 우선 사용합니다.
 - `@media print`: 버튼, 트레이, 선택 패널 숨김
 - `prefers-reduced-motion`이면 애니메이션 끔

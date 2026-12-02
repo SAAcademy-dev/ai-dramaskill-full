@@ -1,6 +1,4 @@
-[![中文](https://img.shields.io/badge/%E4%B8%AD%E6%96%87-f2e3e3?style=for-the-badge&labelColor=f2e3e3&color=b07070)](README.md)
-[![English](https://img.shields.io/badge/English-8b1a1a?style=for-the-badge)](README.en.md)
-[![Follow on X](https://img.shields.io/badge/Follow-%40eternityspring-b07070?style=for-the-badge&labelColor=8b1a1a&logo=x&logoColor=f2e3e3)](https://x.com/eternityspring)
+[한국어](README.md)
 
 # novel-characters
 
@@ -15,20 +13,18 @@ Feed it a novel or a short story, and get a complete design bible for every char
 
 Outputs `cast.json`, a Markdown report, and a self-contained `report.html` you can just double-click.
 
-**Any output language**, Chinese by default:
+**Any output language**, Korean by default:
 
 ```
 /novel-characters ./book.txt --lang en
 /novel-characters ./book.txt --lang ja
 ```
 
-Chinese, English and Japanese UI strings ship built in. **Other languages work too** — the skill translates the UI labels on the fly into the target language and stores them in `cast.json` under `ui`, so French, Korean or Spanish reports come out fully localized rather than half-English.
+Korean, English and Japanese UI strings ship built in. **Other languages work too** — the skill translates the UI labels on the fly into the target language and stores them in `cast.json` under `ui`, so French, Korean or Spanish reports come out fully localized rather than half-English.
 
-![report.html](assets/report.webp)
 
 A character model sheet (Shen Zhiwei, from the bundled sample story):
 
-![model sheet](assets/sheet.jpg)
 
 ## Upstream
 
@@ -53,7 +49,7 @@ What comes across is what the outline already decided (character id, name, tier,
 
 ## Use
 
-For installation see the [repository README](../../README.en.md). Then:
+For installation see the [repository README](../../README.md). Then:
 
 ```
 /novel-characters ./your-novel.txt
@@ -63,14 +59,14 @@ Or just say "break this book down into characters" and give it the path.
 
 ### Report language
 
-Chinese by default. Use `--lang`, or just ask in words:
+Korean by default. Use `--lang`, or just ask in words:
 
 ```
 /novel-characters ./book.txt --lang en
 /novel-characters ./book.txt --lang ja
 ```
 
-Chinese, English and Japanese UI strings ship built in. **Any other language works too** — the skill translates the UI labels into the target language on the fly and stores them in `cast.json` under `ui`, so French, Korean or Spanish reports come out fully localized rather than half-English.
+Korean, English and Japanese UI strings ship built in. **Any other language works too** — the skill translates the UI labels into the target language on the fly and stores them in `cast.json` under `ui`, so French, Korean or Spanish reports come out fully localized rather than half-English.
 
 Two things never follow the language: **image and TTS prompts stay English** (those engines work best that way), and **source quotes stay in the original language** (translate them and they stop being evidence).
 
@@ -80,7 +76,7 @@ A three-column workbench: search on top, synopsis plus a prominence-ordered cast
 
 The **relationship map** sits at the top of the left rail and takes over the main area. Its edges come straight from each character's `relationships` — no extra model pass:
 
-- Edges resolve by **name *and* alias**, so a relationship written as "老伯" still lands on 老周's node
+- Edge는 **이름 *및* 별칭**으로 확인되므로 "주 어르신"으로 작성된 관계는 여전히 주 떠의 노드에 있습니다.
 - Two one-directional accounts of the same pair collapse into one edge, keeping both wordings
 - Each chord carries a short label (6 characters, full text in the tooltip and the side list). Labels get noisy on a large cast, so they are on by default up to 14 edges and off above that, with a toggle in the header
 - Hover a character to light up every link they are part of, hover a row to isolate one link, click either to open that character
@@ -92,7 +88,7 @@ The circular layout is computed in Node and written straight into inline SVG —
 The **Export JSON** button in the top bar downloads exactly the `cast.json` shape — not some separate export format:
 
 ```json
-{ "source": "…", "lang": "zh", "summary": "…", "characters": [ … ] }
+{ "source": "…", "lang": "ko", "summary": "…", "characters": [ … ] }
 ```
 
 So an external tool can edit it and **feed it straight back into `render`**, and it still passes `validate`. Each character keeps its `sheetImage` path, so you know which sheet belongs to whom — point `render --images <dir>` at wherever the generated sheets live and it picks them up (without the flag it looks in `images/` next to cast.json).
@@ -107,7 +103,7 @@ Feeding a long text into one context window loses characters, so it runs in two 
 The text is split on paragraph boundaries into overlapping 40k-character chunks. Each chunk is scanned in parallel for character names, aliases, concrete description, and verbatim quotes. The overlap is what keeps a character introduced right at a chunk seam visible to both sides.
 
 **Merge**
-Names and aliases are indexed together, so different forms of address across chunks converge onto one person. Where exact matching cannot reach (「陆」 and 「陆行远」 share no key), the script lists containment-based `mergeCandidates` for the model to review; confirmed merges are applied deterministically from a merges.json. Characters are ranked by how many chunks mention them — that ranking is the proxy for screen time.
+이름과 별칭은 함께 색인화되므로 여러 청크에 걸쳐 다양한 형태의 주소가 한 사람으로 수렴됩니다. 정확한 일치에 도달할 수 없는 경우(「육」 및 「육행원」은 키를 공유하지 않음) 스크립트는 검토할 모델에 대한 포함 기반 `mergeCandidates`를 나열합니다. 확인된 병합은 merges.json에서 결정론적으로 적용됩니다. 캐릭터는 언급된 청크 수에 따라 순위가 매겨집니다. 순위는 화면 시간의 프록시입니다.
 
 **Pass 2 — profile**
 Only the top N characters (**30 by default**) get a full sheet, built from every observation merged for them. Each one is told the names of its siblings in the same cast, so their looks and voices don't collapse into each other. Ethnicity, era and region are inferred from the source and written explicitly into the image prompts — **they do not follow `--lang`**. Rendering the report in Japanese does not turn a Republican-era Chinese ferryman into a Japanese man.
@@ -136,7 +132,7 @@ node scripts/novel-characters.mjs merge /tmp/wk --apply m.json   # apply reviewe
 node scripts/novel-characters.mjs assemble /tmp/wk --source Book # combine card-*.json into cast.json, prominence-ordered
 node scripts/novel-characters.mjs validate cast.json book.txt   # validate
 node scripts/novel-characters.mjs render cast.json --html       # build report.html
-node scripts/novel-characters.mjs slug "胡二爷"                  # filesystem-safe name
+node scripts/novel-characters.mjs slug "호 영감"                  # filesystem-safe name
 ```
 
 ## Limits
@@ -160,12 +156,12 @@ references/
   sheet.md               layout spec for the model sheet
   report-style.md        design conventions for report.html
 examples/
-  渡口.txt                bundled short story, 4 characters
-  渡口-cast.json          its output, doubling as the validation fixture
-  渡口-cast.md            rendered result, a quality baseline
+  나루터.txt                bundled short story, 4 characters
+  나루터-cast.json          its output, doubling as the validation fixture
+  나루터-cast.md            rendered result, a quality baseline
 ```
 
-In `examples/渡口.txt` the peddler is only ever referred to by a nickname and the ferryman is addressed once as "old uncle" — the story exists specifically to exercise alias merging.
+In `examples/나루터.txt` the peddler is only ever referred to by a nickname and the ferryman is addressed once as "old uncle" — the story exists specifically to exercise alias merging.
 
 ## Self-test
 

@@ -1,185 +1,180 @@
-[![中文](https://img.shields.io/badge/%E4%B8%AD%E6%96%87-8b1a1a?style=for-the-badge)](README.md)
-[![English](https://img.shields.io/badge/English-f2e3e3?style=for-the-badge&labelColor=f2e3e3&color=b07070)](README.en.md)
-[![关注作者 X](https://img.shields.io/badge/%E5%85%B3%E6%B3%A8%E4%BD%9C%E8%80%85-%40eternityspring-b07070?style=for-the-badge&labelColor=8b1a1a&logo=x&logoColor=f2e3e3)](https://x.com/eternityspring)
+[English](README.en.md)
 
 # novel-characters
 
-丢一本小说或一篇短故事进去，输出每个角色的完整设定：
+소설이나 단편을 넣으면, 인물마다 완전한 설정을 내놓습니다:
 
-- **角色表** — 谁出场了，主角还是龙套，跨章节的不同称呼归并到同一个人
-- **人物画像** — 性别、年龄、身份、外貌、性情、动机、人物弧光、关系网，每条附**原文逐字引文**
-- **形象提示词** — 双语出图 prompt + negative prompt + 标签，直接喂 Midjourney / SD / GPT-Image。画风不写进提示词，由调用方在出图时整批附加
-- **音色提示词** — 音色、音高、语速、口音、情绪，双语 voice-design prompt，直接喂 Qwen3-TTS / ElevenLabs Voice Design
-- **角色设定图的版面指令** — **每个角色一条**：16:9 分三区，左侧约 34% 证件照式半身像（面部基准）、右上全身三视图、右下关键细节特写条，白底方便抠图。**本 skill 不出图**，交付的是这段指令
-- **关系图谱** — 报告里的一个全景视图：谁跟谁有关系、是什么关系，一眼看完。悬停一个人亮出他的全部关系，点一下跳到那个人的详情
+- **등장인물표** — 누가 나오는지, 주인공인지 단역인지. 장마다 다른 호칭을 한 사람으로 병합합니다
+- **인물상** — 성별, 나이, 신분, 외모, 성품, 동기, 캐릭터 아크, 관계망. 항목마다 **원문 그대로의 인용**이 붙습니다
+- **외형 프롬프트** — 이미지 프롬프트(영어 + 한국어 대조) + 네거티브 프롬프트 + 태그. Midjourney / SD / GPT-Image 에 바로 넣을 수 있습니다. 화풍은 프롬프트에 쓰지 않고, 이미지를 만들 때 호출 측이 배치 전체에 붙입니다
+- **음색 프롬프트** — 음색, 음높이, 말 속도, 억양, 감정(한국어 항목) + 영어 voice-design 프롬프트. Qwen3-TTS / ElevenLabs Voice Design 에 바로 넣을 수 있습니다
+- **캐릭터 설정화 레이아웃 지시** — **인물당 한 줄**: 16:9 를 세 구역으로, 왼쪽 약 34% 는 증명사진식 흉상(얼굴 기준), 오른쪽 위는 전신 삼면도, 오른쪽 아래는 핵심 디테일 클로즈업 줄. 누끼 따기 좋은 흰 배경. **이 스킬은 이미지를 만들지 않고**, 이 지시문을 넘겨줍니다
+- **관계도** — 보고서 안의 전체 보기: 누가 누구와 어떤 관계인지 한눈에. 인물 위에 마우스를 올리면 그의 관계가 모두 밝아지고, 클릭하면 그 인물 상세로 갑니다
 
-产出 `cast.json` + Markdown + 一个双击就能开的 `report.html`。
+`cast.json` + Markdown + 더블클릭으로 열리는 `report.html` 을 만듭니다.
 
-**报告语言可指定**，默认中文：
+**보고서 언어를 지정할 수 있고**, 기본은 한국어입니다:
 
 ```
+/novel-characters ./book.txt --lang ko
 /novel-characters ./book.txt --lang en
 /novel-characters ./book.txt --lang ja
 ```
 
-内置 **中文 / English / 日本語** 三套界面文案。**其他语言一样支持**——skill 会现场把界面文案翻译成目标语言，存进 `cast.json` 的 `ui` 字段，渲染时合并进去。所以法语、韩语、西班牙语都能出完整报告，不会露出英文界面。
+한국어, 영어, 일본어 화면을 제공합니다. 다른 언어는 번역한 화면 문구를 `cast.json`의 `ui`에 넣어 사용합니다.
 
-想自己准备翻译：
+번역을 직접 준비하려면:
 
 ```bash
-node scripts/novel-characters.mjs ui-template fr   # 打印待翻译的骨架
+node scripts/novel-characters.mjs ui-template fr   # 번역할 골격 출력
 ```
 
-![report.html](assets/report.webp)
 
-角色设定图（自带样例《渡口》的沈知微）：
+캐릭터 설정화(내장 예제 《나루터》의 심지유):
 
-![角色设定图](assets/sheet.jpg)
 
-## 上游
+## 업스트림
 
-管线里**大纲在角色的上游**：
+파이프라인에서 **아웃라인은 인물의 업스트림**입니다:
 
 ```
-novel-outline    → outline.json （什么：结构与分集，谁进谁不进）
-novel-characters → cast.json    （谁：角色资产）
+novel-outline    → outline.json （무엇: 구조와 회차 구성, 누가 들어가고 빠지는지）
+novel-characters → cast.json    （누구: 인물 자산）
 ```
 
-有 `outline.json` 就走 `seed`——它的 `characters` 块已经定死了角色清单：
+`outline.json` 이 있으면 `seed` 로 시작합니다 — 그 `characters` 블록이 이미 인물 명단을 확정해 두었습니다:
 
 ```bash
 node scripts/novel-characters.mjs seed outline.json > seed.json
 ```
 
-搬过来的是大纲拍板过的事实（角色码、名字、分档、人物线、由原著的谁合并而来），留空的是这一层才该做的设计（别名、画像、形象提示词、音色提示词）。`tier` 映射成 `importance`：`lead` → protagonist、`support` → supporting、`functional` → minor。
+옮겨 오는 것은 아웃라인이 결정한 사실(인물 코드, 이름, 등급, 인물 줄기, 원작의 누구를 합친 인물인지)이고, 비워 두는 것은 이 단계에서 해야 할 설계(별명, 인물상, 외형 프롬프트, 음색 프롬프트)입니다. `tier` 는 `importance` 로 매핑됩니다: `lead` → protagonist, `support` → supporting, `functional` → minor.
 
-**大纲定的分档不要在这一层推翻**，觉得不对回去改大纲。主角组内部可以细分——`lead` 是「男女主 + 主反派」一整组，seed 一律给 protagonist，照 `seedNote` 里的定位把主角之外的改成 major。
+**아웃라인이 정한 등급을 이 단계에서 뒤집지 마세요.** 틀렸다고 생각되면 아웃라인으로 돌아가 고칩니다. 주인공 그룹 안에서는 세분해도 됩니다 — `lead` 는 「남녀 주인공 + 주요 악역」 한 묶음이라 seed 는 모두 protagonist 로 주고, `seedNote` 의 포지션을 보고 주인공이 아닌 인물을 major 로 바꿉니다.
 
-**没有 `outline.json` 也照常跑**，本 skill 不依赖它——跳过 seed，直接丢一本小说进去，自己从原文拆角色表。
+**`outline.json` 이 없어도 그대로 돌아갑니다.** 이 스킬은 아웃라인에 의존하지 않습니다 — seed 를 건너뛰고 소설을 바로 넣으면 원문에서 직접 등장인물표를 뽑습니다.
 
-## 使用
+## 사용법
 
-安装见[仓库根 README](../../README.md)。装好后：
+설치는 [저장소 루트 README](../../README.md)를 보세요. 설치한 뒤:
 
 ```
-/novel-characters ./你的小说.txt
+/novel-characters ./내소설.txt
 ```
 
-或者直接说「帮我拆一下这本书的角色」并给出路径。
+또는 「이 책의 등장인물 좀 정리해 줘」라고 말하고 경로를 주면 됩니다.
 
-### 报告语言
+### 보고서 언어
 
-默认中文。用 `--lang`，或者直接说「用英文」「日本語で」：
+기본적으로는 영어입니다.
 
 ```
 /novel-characters ./book.txt --lang en
-/novel-characters ./book.txt --lang ja
+/novel-characters ./book.txt --lang ko
 ```
 
-内置 **中文 / English / 日本語** 三套界面文案。**其他语言一样支持**——skill 会现场把界面文案翻译成目标语言，存进 `cast.json` 的 `ui` 字段，渲染时合并。法语、韩语、西班牙语都能出完整报告，不会露出英文界面。
+언어를 따르지 않는 것이 두 가지 있습니다: **이미지와 TTS 프롬프트는 언제나 영어**(엔진이 영어에서 가장 안정적), **원문 인용은 언제나 원문 언어**(번역하면 증거가 아님).
 
-两条不跟随语言：**出图和 TTS 提示词永远英文**（引擎吃英文最稳）；**原文引文永远保持原文语言**（翻译了就不是证据了）。
+## 보고서 모양
 
-## 报告长什么样
+세 단 작업대: 상단 바에 검색, 왼쪽 패널에 줄거리 요약 + 비중순 인물 목록, 메인에는 한 번에 한 인물.
 
-三栏工作台：顶栏搜索，左栏是故事摘要 + 按戏份排的角色列表，主区一次只看一个角色。
+**관계도**는 왼쪽 패널 맨 위에 있고 인물 상세와 배타적입니다. 간선은 각 인물의 `relationships` 에서 바로 나오므로 모델을 다시 돌릴 필요가 없습니다:
 
-**关系图谱**在左栏顶部，跟角色详情互斥。边直接来自每个角色的 `relationships`，不用模型再跑一趟：
+- **이름 + 관계**로 연결 — 주 떠오름의 관계에「주 어르신」라고 써져야 할 동일한 것으로 이어집니다
+- 같은 두 사람에 대한 단방향 기술 두 개는 간선 하나로 합치고, 양쪽 설명을 모두 남깁니다
+- 현 위에 관계 라벨을 표시(6자까지, 전문은 마우스 툴팁과 오른쪽 관계 표에). 간선이 많으면 엉키므로
+  ≤ 14 개면 기본 표시, 더 많으면 기본으로 접고 상단에 스위치
+- 인물 위에 마우스를 올리면 그의 관계선이 모두 밝아지고, 관계 표의 한 줄 위에 올리면 그 선만 밝아지며, 클릭하면 그 인물로 갑니다
 
-- 按**名字 + 别名**连边——老周的关系里写「老伯」也连到同一个节点
-- 同一对人的两条单向记述合并成一条边，两个方向的说法都留着
-- 弦上标一段关系文字（截到 6 字，全文在悬停提示和右侧关系表里）。边多了会糊，
-  ≤ 14 条默认标出来，再多默认收起，顶部有开关
-- 悬停一个人亮出他的全部关系线，悬停关系表某一行只亮那一条，点谁跳谁
+원형 배치는 Node 에서 계산해 인라인 SVG 로 바로 써 넣으므로 **라이브러리를 하나도 쓰지 않습니다** — report.html 은 언제나 오프라인에서 더블클릭으로 열리는 단일 파일입니다.
 
-圆环布局在 Node 里算好直接写进内联 SVG，**不引任何库**——report.html 始终是一个能离线双击打开的单文件。
+### JSON 내보내기
 
-### 导出 JSON
-
-顶栏的「导出 JSON」下载的**就是 `cast.json` 本身的形状**，不是另一套导出格式：
+상단 바의 「JSON 내보내기」가 내려받는 것은 **`cast.json` 그 모양 그대로**이며, 별도 형식이 아닙니다:
 
 ```json
-{ "source": "…", "lang": "zh", "summary": "…", "characters": [ … ] }
+{ "source": "…", "lang": "ko", "summary": "…", "characters": [ … ] }
 ```
 
-所以外部工具改完可以**直接喂回 `render` 重新出报告**，也能过 `validate`。角色卡里的 `sheetImage` 一并带出，拿得到哪张图对应哪个人——图由下游出，`render --images <目录>` 指到图所在的目录就会捡起来（不给就找 cast.json 同级的 `images/`）。
+그래서 외부 도구로 고친 뒤 **바로 `render` 에 다시 넣어 보고서를 다시 만들 수** 있고, `validate` 도 통과합니다. 캐릭터 카드의 `sheetImage` 도 함께 나가서 어느 이미지가 누구의 것인지 알 수 있습니다 — 이미지는 다운스트림이 만들고, `render --images <디렉터리>` 로 이미지 디렉터리를 지정하면 가져옵니다(지정하지 않으면 cast.json 옆의 `images/` 를 찾음).
 
-数据以 `<script type="application/json">` 内嵌在报告里，点导出只是把它包成 Blob 下载，**不发任何网络请求**。
+데이터는 `<script type="application/json">` 으로 보고서에 내장되어 있고, 내보내기는 그것을 Blob 으로 감싸 내려받을 뿐 **네트워크 요청을 하나도 보내지 않습니다.**
 
-## 它是怎么工作的
+## 작동 방식
 
-长文本一次性塞进上下文会丢角色，所以拆成两趟：
+긴 텍스트를 한 번에 컨텍스트에 넣으면 인물을 놓치므로 두 패스로 나눕니다:
 
-**第一趟 · 扫描**（便宜）
-按段落切成 4 万字符的重叠块，每块并发抽「角色名 + 别名 + 该块里的具体描写 + 逐字引文」。重叠是为了让卡在切口上的角色两边都能看见。
+**1차 패스 · 스캔**(저렴)
+문단 단위로 4만 자씩 겹치는 청크로 나누고, 청크마다 병렬로 「인물 이름 + 별명 + 그 청크의 구체적 묘사 + 원문 그대로의 인용」을 뽑습니다. 겹치게 나누는 것은 경계에 걸린 인물을 양쪽에서 다 볼 수 있게 하려는 것입니다.
 
-**归并**
-按名字和别名建索引，`陆行远` / `陆` / `姑娘` 这类跨块的不同叫法收敛成同一个人。精确匹配管不到的（「陆」和「陆行远」没有共同键），脚本会按名字包含关系列成 `mergeCandidates` 疑似同人候选，由模型复核后写成 merges.json 确定性落地合并。按出现块数当戏份权重排序。
+**병합**
+이름과 경쟁으로 인종을 만들어, `육행원` / `육` / `심 학생` 처럼 청크마다 다른 호칭을 한 사람으로 합쳤습니다. 펼쳐져 있는 관계로 `mergeCandidates` 운전자와 같은 것을 알고 있고, 모델이 검토해 merges.json 으로 조용하게 압축됩니다.
 
-**第二趟 · 出卡**
-只对戏份最重的 N 位（**默认 30**），把归并后的全部描写喂进去，一次生成完整角色卡。同批角色互相知道对方的名字，避免长相和声线撞车。族裔、年代、地域从原文推断后写死进出图提示词——**不跟报告语言走**，报告出成日文不会把民国的老船夫画成日本人。
+**2차 패스 · 카드 생성**
+비중이 가장 큰 N명(**기본 30명**)만, 병합된 묘사 전체를 넣어 완전한 캐릭터 카드를 한 번에 만듭니다. 같은 배치 인물들은 서로의 이름을 알고 있어 외모와 목소리가 겹치지 않게 합니다. 민족, 시대, 지역은 원문에서 추론해 이미지 프롬프트에 박아 둡니다 — **보고서 언어를 따르지 않으므로**, 보고서를 한국어로 낸다고 민국 시기의 늙은 뱃사공이 한국인으로 그려지지 않습니다.
 
-**校验**（这步不能跳）
-三类硬规则，全部由脚本确定性检查，不靠模型自觉：
+**검증**(건너뛸 수 없음)
+강제 규칙을 모두 스크립트가 결정적으로 검사하며, 모델의 자각에 기대지 않습니다:
 
-| 规则 | 为什么 |
+| 규칙 | 이유 |
 | --- | --- |
-| `evidence` 必须是原文**逐字连续**片段 | 防编造。被「他说」断开的对白不许拼接 |
-| 出图 prompt **不许出现人名** | 图像模型对人名偏见极重，会画成它记忆里的角色 |
-| 字段**语言分工** | 人类字段跟随 `--lang`、出图和 TTS 提示词永远英文，模型会漂 |
-| 结构 + 枚举 | `importance` 只能是那四个值 |
+| `evidence` 는 반드시 원문 **그대로 연속된** 구절 | 지어내기 방지. 「그가 말했다」로 끊긴 대사는 이어 붙일 수 없음 |
+| 이미지 프롬프트에 **인물 이름 금지** | 이미지 모델은 이름에 편향이 매우 심해서 기억 속 인물을 그림 |
+| 필드 **언어 분담** | 사람용 필드는 `--lang` 을 따르고 이미지·TTS 프롬프트는 언제나 영어. 모델이 새어 나감. `ko` 에서 음색 항목을 영어로 쓰면 걸림 |
+| 구조 + 열거값 | `importance` 는 네 값만 허용 |
 
-这三条不是拍脑袋定的——是模型输出真的违反过、被校验脚本当场抓住才立起来的。
+이 규칙들은 머릿속에서 정한 것이 아니라, 모델 출력이 실제로 어겼다가 검증 스크립트에 그 자리에서 잡히면서 세워진 것입니다.
 
-## 命令行直接用
+## 명령줄로 직접 쓰기
 
-脚本本身不需要 agent 也能跑，只有两趟模型调用需要：
+스크립트 자체는 에이전트 없이도 돌아가고, 두 번의 모델 패스만 모델이 필요합니다:
 
 ```bash
-node scripts/novel-characters.mjs seed outline.json              # 有大纲就从它预填角色表骨架
-node scripts/novel-characters.mjs chunk book.txt /tmp/wk        # 切块
-node scripts/novel-characters.mjs merge /tmp/wk                 # 归并 roster-*.json，附疑似同人候选
-node scripts/novel-characters.mjs merge /tmp/wk --apply m.json   # 落地复核后的合并
-node scripts/novel-characters.mjs assemble /tmp/wk --source 书名 # card-*.json 合成 cast.json，同档按戏份排序
-node scripts/novel-characters.mjs validate cast.json book.txt   # 校验
-node scripts/novel-characters.mjs render cast.json --html       # 出 report.html
-node scripts/novel-characters.mjs slug "胡二爷"                  # 安全文件名
+node scripts/novel-characters.mjs seed outline.json              # 아웃라인이 있으면 등장인물표 골격을 미리 채움
+node scripts/novel-characters.mjs chunk book.txt /tmp/wk        # 청크 분할
+node scripts/novel-characters.mjs merge /tmp/wk                 # roster-*.json 병합, 동일 인물 후보 포함
+node scripts/novel-characters.mjs merge /tmp/wk --apply m.json   # 검토한 병합 반영
+node scripts/novel-characters.mjs assemble /tmp/wk --source 작품명 # card-*.json 을 cast.json 으로, 같은 등급은 비중순
+node scripts/novel-characters.mjs validate cast.json book.txt   # 검증
+node scripts/novel-characters.mjs render cast.json --html       # report.html 출력
+node scripts/novel-characters.mjs slug "호 영감"                  # 안전한 파일 이름
 ```
 
-## 边界
+## 한계
 
-- 单次上限 24 块（净覆盖约 93 万字符）。超了会明确报 `truncated`，**不静默截断**
-- 人类可读字段跟随 `--lang`；出图和 TTS 提示词**永远英文**，那些引擎吃英文最稳，跟报告语言无关
-- 默认取戏份最重的 30 位角色，每位一份完整角色卡。想少要就直接给个数，或者说只要主要角色
-- **画风不进提示词**：它是出图那一刻由下游整批附加在提示词前面的一层。早期把画风写死进每条提示词能压住一部分漂移，代价是换风格要逐条改，而且跟当时选的那一档正面打架。同一批角色的一致性因此也归下游管，见 `references/sheet.md`
+- 1회 최대 24개 청크(순수 커버리지 약 93만 자). 넘으면 `truncated` 를 분명히 보고하고 **조용히 자르지 않습니다**
+- 사람용 필드는 `--lang` 을 따르고(기본 한국어), 이미지와 TTS 프롬프트는 **언제나 영어**입니다. 그 엔진들은 영어에서 가장 안정적이고, 보고서 언어와는 관계가 없습니다
+- 기본으로 비중이 가장 큰 30명을 골라 한 명당 완전한 카드 한 장을 만듭니다. 더 적게 원하면 숫자를 주거나 주요 인물만 달라고 하면 됩니다
+- **화풍은 프롬프트에 들어가지 않습니다**: 이미지를 만드는 순간 다운스트림이 배치 전체 프롬프트 앞에 붙이는 한 겹입니다. 예전에는 화풍을 프롬프트마다 박아 두어 흔들림을 어느 정도 눌렀지만, 화풍을 바꾸려면 하나씩 고쳐야 했고 그때 고른 화풍과 정면으로 부딪쳤습니다. 같은 배치 인물의 일관성도 그래서 다운스트림의 몫입니다. `references/sheet.md` 참고
 
-## 文件
+## 파일
 
 ```
-SKILL.md                 给 agent 读的工作流
+SKILL.md                 에이전트가 읽는 작업 흐름
 scripts/
   novel-characters.mjs   chunk / merge / assemble / validate / render / slug
-  selftest.mjs           329 项断言，不调模型
+  selftest.mjs           369개 단언, 모델 호출 없음
 references/
-  roster-pass.md         第一趟：扫描角色
-  profile-pass.md        第二趟：生成角色卡（8 条硬规则）
-  schema.md              角色卡结构 + 字段语言归属
-  sheet.md               角色设定图的版面规格
-  report-style.md        report.html 的设计约定
+  roster-pass.md         1차 패스: 인물 스캔
+  profile-pass.md        2차 패스: 캐릭터 카드 생성(강제 규칙 8개)
+  schema.md              캐릭터 카드 구조 + 필드별 언어
+  sheet.md               캐릭터 설정화 레이아웃 규격
+  report-style.md        report.html 디자인 규약
 examples/
-  渡口.txt                自带短故事，4 个角色
-  渡口-cast.json          产出，同时是校验自检夹具
-  渡口-cast.md            渲染结果，质量基准
+  나루터.txt                내장 한국어 단편, 인물 4명
+  나루터-cast.json          산출물이자 검증 자체 점검 픽스처(lang: ko)
+  나루터-cast.md            렌더링 결과, 품질 기준
 ```
 
-`examples/渡口.txt` 里货郎全程只有绰号、船夫只被叫过「老伯」——专门用来验别名归并。
+`examples/나루터.txt`에서 행상(hawker)은 처음부터 뭉개져만, 뱃사공은 「주 어르신」로만 불립니다 — 잭을 캡슐화하려고 일부러 그렇게 합니다. 그대로예요.
 
-## 自测
+## 자체 테스트
 
 ```bash
 node scripts/selftest.mjs
 ```
 
-329 项断言，覆盖分块 / 别名归并 / 合成 / 多语言 / 校验 / 渲染。不调模型、不花额度、1 秒跑完。改完脚本先跑这个。
+369개 단언으로 분할 / 별명 병합 / 합성 / 다국어(한국어 기본 + ko/en/ja) / 검증 / 렌더링을 다룹니다. 모델을 부르지 않고 크레딧도 쓰지 않으며 1초면 끝납니다. 스크립트를 고쳤으면 먼저 이것을 돌리세요.
 
-**只在 macOS + Node 24 上实测过。** 代码没有平台相关调用，Linux 和更低版本 Node 理论上没问题，但**没验过**。
+**macOS + Node 24 에서만 실측했습니다.** 코드에 플랫폼 의존 호출은 없어 Linux 와 낮은 버전 Node 에서도 이론상 문제없지만 **검증하지는 않았습니다.**

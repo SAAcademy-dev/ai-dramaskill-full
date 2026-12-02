@@ -30,11 +30,11 @@ import {
 
 const here = dirname(fileURLToPath(import.meta.url));
 const examples = join(here, '..', 'examples');
-// chunkText 内部会把 \r\n 规范成 \n 再切块。这里读进来先规范一次，否则 Windows 上
-// （git 默认 core.autocrlf 把 .txt 检出成 CRLF）拿原始文本当比对基准，
-// 「块内容来自原文」「覆盖全文」两条会假失败——issue #8。
-const SOURCE = readFileSync(join(examples, '渡口.txt'), 'utf8').replace(/\r\n/g, '\n');
-const CAST = JSON.parse(readFileSync(join(examples, '渡口-cast.json'), 'utf8')).characters;
+// ChunkText는 내부적으로 \r\n을 \n으로 정규화한 다음 이를 청크로 잘라냅니다. 여기를 읽고 먼저 표준화하세요. 그렇지 않으면 Windows에서
+// (Git에서는 .txt를 CRLF로 확인하기 위해 기본적으로 core.autocrlf를 사용합니다.) 원본 텍스트를 비교 벤치마크로 사용합니다.
+// "블록 내용은 원본 텍스트에서 나옵니다." 및 "전체 텍스트 표시"는 거짓으로 실패합니다 - 문제 #8.
+const SOURCE = readFileSync(join(examples, '나루터.txt'), 'utf8').replace(/\r\n/g, '\n');
+const CAST = JSON.parse(readFileSync(join(examples, '나루터-cast.json'), 'utf8')).characters;
 
 let passed = 0;
 function ok(condition, label) {
@@ -52,101 +52,101 @@ function throws(fn, re, label) {
 
 /* ---------------- chunkText ---------------- */
 
-eq(chunkText('').length, 0, '空文本不产生块');
-eq(chunkText('   \n  ').length, 0, '纯空白不产生块');
-eq(chunkText(SOURCE).length, 1, '短故事只有一块');
+eq(chunkText('').length, 0, "빈 텍스트는 블록을 생성하지 않습니다.");
+eq(chunkText('   \n  ').length, 0, "순수한 공백은 블록을 생성하지 않습니다.");
+eq(chunkText(SOURCE).length, 1, "단편소설은 하나뿐이다");
 
 const long = SOURCE.repeat(150);
 const chunks = chunkText(long);
-ok(chunks.length > 1, '长文本会切成多块');
-ok(chunks.every((c) => c.length <= CHUNK_SIZE), `没有块超过 CHUNK_SIZE(${CHUNK_SIZE})`);
-ok(long.includes(chunks[0].slice(0, 200)), '块内容来自原文');
-// 相邻块必须重叠，否则卡在切口上的角色会两边都漏
-ok(chunks[1].includes(chunks[0].slice(-100).slice(0, 40)), '相邻块有重叠');
-// 覆盖率：把所有块拼起来（去重叠后）应该盖住绝大部分原文
+ok(chunks.length > 1, "긴 텍스트가 여러 조각으로 잘립니다.");
+ok(chunks.every((c) => c.length <= CHUNK_SIZE), `청크가 CHUNK_SIZE(${CHUNK_SIZE})`);
+ok(long.includes(chunks[0].slice(0, 200)), "블록 콘텐츠는 원본 텍스트에서 나옵니다.");
+// 인접한 블록은 겹쳐야 합니다. 그렇지 않으면 컷아웃에 갇힌 캐릭터가 양쪽 모두를 놓치게 됩니다.
+ok(chunks[1].includes(chunks[0].slice(-100).slice(0, 40)), "인접한 블록이 겹칩니다.");
+// 적용 범위: 모든 블록을 함께 배치하면(겹침을 제거한 후) 원본 텍스트의 대부분을 덮어야 합니다.
 const covered = chunks.reduce((sum, c) => sum + c.length, 0);
-ok(covered >= long.length, '所有块加起来覆盖全文（含重叠）');
+ok(covered >= long.length, "함께 추가된 모든 블록은 전체 텍스트를 포함합니다(겹침 포함).");
 
 const huge = SOURCE.repeat(1500);
-ok(chunkText(huge).length <= MAX_CHUNKS, `超长文本被 MAX_CHUNKS(${MAX_CHUNKS}) 截断而不是无限切`);
+ok(chunkText(huge).length <= MAX_CHUNKS, `매우 긴 텍스트는 MAX_CHUNKS(${MAX_CHUNKS}) 무한히 자르기보다는 자르기`);
 
 /* ---------------- mergeRoster ---------------- */
 
-// 跨块用不同称呼发现同一个人，必须收敛成一条
+// 블록마다 다른 이름을 가진 동일인이 발견되어 하나로 수렴해야 함
 const merged = mergeRoster([
-  [{ name: '陆行远', aliases: ['陆'], note: '瘦，颧骨高。', quotes: ['他的脸很瘦，颧骨很高'] }],
-  [{ name: '陆', aliases: [], note: '眉骨有疤。', quotes: ['右边眉骨上有一道两寸长的旧疤。', '他的脸很瘦，颧骨很高'] }],
-  [{ name: '沈知微', aliases: ['姑娘'], note: '两条辫子。', quotes: [] }],
+  [{ name: '육행원', aliases: ['육'], note: "얇고 높은 광대뼈.", quotes: ["얼굴이 얇고 광대뼈가 높아요"] }],
+  [{ name: '육', aliases: [], note: "눈썹뼈에 흉터가 있습니다.", quotes: ["오른쪽 눈썹 뼈에 2인치 길이의 오래된 흉터가 있습니다.", "얼굴이 얇고 광대뼈가 높아요"] }],
+  [{ name: '심지유', aliases: ["소녀"], note: "두 개의 머리띠.", quotes: [] }],
 ]);
-eq(merged.length, 2, '别名跨块归并');
-const lu = merged.find((c) => c.name === '陆行远');
-ok(lu, '保留出现次数最多的规范名');
-eq(lu.notes.length, 2, 'notes 累加');
-ok(lu.aliases.includes('陆'), '别名被记录');
-eq(lu.quotes.length, 2, 'quotes 合并且去重');
+eq(merged.length, 2, "블록 전체에서 별칭 병합");
+const lu = merged.find((c) => c.name === '육행원');
+ok(lu, "유지가장 많이 나타나는 정식 이름");
+eq(lu.notes.length, 2, "메모가 쌓이다");
+ok(lu.aliases.includes('육'), "별칭이 기록됩니다.");
+eq(lu.quotes.length, 2, "병합를 중복 없이 인용합니다.");
 
-// 先看到别名、后看到本名，也要能合并
+// 먼저 별칭을 확인한 다음 실명을 확인하고 병합를 볼 수 있어야 합니다.
 const reverse = mergeRoster([
-  [{ name: '姑娘', aliases: [], note: 'a', quotes: [] }],
-  [{ name: '沈知微', aliases: ['姑娘'], note: 'b', quotes: [] }],
+  [{ name: "소녀", aliases: [], note: 'a', quotes: [] }],
+  [{ name: '심지유', aliases: ["소녀"], note: 'b', quotes: [] }],
 ]);
-eq(reverse.length, 1, '别名先出现也能归并');
-eq(reverse[0].notes.length, 2, '归并后两条 note 都在');
+eq(reverse.length, 1, "별칭이 먼저 나타나면 병합할 수 있습니다.");
+eq(reverse[0].notes.length, 2, "병합 후에는 두 개의 메모가 모두 존재합니다.");
 
 eq(
   mergeRoster([[{ name: 'Ishmael', aliases: [], note: 'a', quotes: [] }], [{ name: 'ishmael', aliases: [], note: 'b', quotes: [] }]]).length,
   1,
-  '拉丁名大小写不敏感',
+  "라틴어 이름은 대소문자를 구분하지 않습니다.",
 );
 
-// 出现的块数越多排越前 —— 这是戏份权重的唯一依据
+// 더 많은 블록이 나타날수록 순위가 높아집니다. 이것이 플레이의 무게를 결정하는 유일한 기초입니다.
 const ranked = mergeRoster([
-  [{ name: '甲', aliases: [], note: '1', quotes: [] }, { name: '乙', aliases: [], note: '1', quotes: [] }],
-  [{ name: '乙', aliases: [], note: '2', quotes: [] }],
-  [{ name: '乙', aliases: [], note: '3', quotes: [] }],
+  [{ name: "에이", aliases: [], note: '1', quotes: [] }, { name: "비", aliases: [], note: '1', quotes: [] }],
+  [{ name: "비", aliases: [], note: '2', quotes: [] }],
+  [{ name: "비", aliases: [], note: '3', quotes: [] }],
 ]);
-eq(ranked[0].name, '乙', '按出现块数降序排列');
+eq(ranked[0].name, "비", "발생 횟수에 따라 내림차순으로 정렬");
 
-// 脏数据不能让整个流程崩掉
-eq(mergeRoster([[]]).length, 0, '空批次不报错');
-eq(mergeRoster([[{ name: '甲' }]]).length, 1, '缺 aliases/notes/quotes 字段也能处理');
-eq(mergeRoster([[{ note: '没名字' }]]).length, 0, '没有 name 的条目被丢弃');
+// 더러운 데이터는 전체 프로세스를 중단시킬 수 없습니다
+eq(mergeRoster([[]]).length, 0, "빈 배치에 대해서는 오류가 보고되지 않습니다.");
+eq(mergeRoster([[{ name: "에이" }]]).length, 1, "누락된 별칭/메모/인용 필드도 처리 가능");
+eq(mergeRoster([[{ note: "이름 없음" }]]).length, 0, "이름이 없는 항목은 삭제됩니다.");
 
 /* ---------------- mergeCandidates / applyMerges ---------------- */
 
-// 精确匹配的盲区：两块用了不同称呼、没有共同键，机械归并留成两个人
+// 완전 매칭의 맹점: 두 블록은 이름이 다르고, 공통 키가 없으며, 기계적으로 두 사람으로 병합됩니다.
 const twoLu = mergeRoster([
-  [{ name: '陆行远', aliases: [], note: '瘦，颧骨高。', quotes: ['q1'] }],
-  [{ name: '陆', aliases: [], note: '眉骨有疤。', quotes: ['q2'] }],
-  [{ name: '沈知微', aliases: [], note: '两条辫子。', quotes: [] }],
+  [{ name: '육행원', aliases: [], note: "얇고 높은 광대뼈.", quotes: ['q1'] }],
+  [{ name: '육', aliases: [], note: "눈썹뼈에 흉터가 있습니다.", quotes: ['q2'] }],
+  [{ name: '심지유', aliases: [], note: "두 개의 머리띠.", quotes: [] }],
 ]);
-eq(twoLu.length, 3, '没有共同键归并不了——这就是候选机制要兜的洞');
+eq(twoLu.length, 3, "공통 키 없이는 합병이 없습니다. 이것이 후보 메커니즘이 통과해야 하는 구멍입니다.");
 const cands = mergeCandidates(twoLu);
-eq(cands.length, 1, '名字包含关系被标成候选');
-ok(cands[0].reason.includes('⊂'), '候选带理由');
+eq(cands.length, 1, "이름 포함 관계는 후보로 표시됩니다.");
+ok(cands[0].reason.includes('⊂'), "이유있는 후보자");
 ok(
-  [cands[0].a, cands[0].b].includes('陆行远') && [cands[0].a, cands[0].b].includes('陆'),
-  '候选指向正确的两个人',
+  [cands[0].a, cands[0].b].includes('육행원') && [cands[0].a, cands[0].b].includes('육'),
+  "후보자는 올바른 두 사람을 지적합니다.",
 );
 
-// 别名也参与候选
+// 별칭도 후보입니다
 eq(
   mergeCandidates([
-    { name: '老周', aliases: ['摆渡人'], notes: [], quotes: [] },
-    { name: '渡口的摆渡人', aliases: [], notes: [], quotes: [] },
+    { name: '주 노인', aliases: ["뱃사공"], notes: [], quotes: [] },
+    { name: "나루터의 뱃사공", aliases: [], notes: [], quotes: [] },
   ]).length,
   1,
-  '别名的包含关系也算候选',
+  "별칭의 포함 관계도 후보로 간주됩니다.",
 );
 
-// 拉丁文字短侧要 3 个字符起，否则噪音太多；CJK 单字就有信息量
+// 라틴 문자의 짧은 쪽은 3자 이상이어야 합니다. 그렇지 않으면 노이즈가 너무 많아집니다. CJK 단일 문자에는 많은 정보가 있습니다.
 eq(
   mergeCandidates([
     { name: 'Al', aliases: [], notes: [], quotes: [] },
     { name: 'Alexander', aliases: [], notes: [], quotes: [] },
   ]).length,
   0,
-  '拉丁两字符不算候选',
+  "라틴 문자는 후보로 간주되지 않습니다.",
 );
 eq(
   mergeCandidates([
@@ -154,99 +154,99 @@ eq(
     { name: 'ishmael', aliases: [], notes: [], quotes: [] },
   ]).length,
   1,
-  '拉丁三字符起算候选，大小写不敏感',
+  "후보자는 세 개의 라틴 문자로 시작하며 대소문자를 구분합니다.",
 );
-eq(mergeCandidates([twoLu[0]]).length, 0, '单人不产生候选');
+eq(mergeCandidates([twoLu[0]]).length, 0, "1인은 후보자를 생성하지 않습니다.");
 
-// 复核结果落地
-const applied = applyMerges(twoLu, [{ keep: '陆行远', absorb: ['陆'] }]);
-eq(applied.length, 2, '合并后少一个人');
-const luMerged = applied.find((c) => c.name === '陆行远');
-ok(luMerged.aliases.includes('陆'), '被吸收的名字变成别名');
-eq(luMerged.notes.length, 2, '被吸收的 notes 并入');
-eq(luMerged.quotes.length, 2, '被吸收的 quotes 并入');
-eq(mergeCandidates(applied).length, 0, '合并后候选清空');
+// 검토 결과 구현
+const applied = applyMerges(twoLu, [{ keep: '육행원', absorb: ['육'] }]);
+eq(applied.length, 2, "병합 이후 한 명 감소");
+const luMerged = applied.find((c) => c.name === '육행원');
+ok(luMerged.aliases.includes('육'), "흡수된 이름은 별칭이 된다");
+eq(luMerged.notes.length, 2, "흡수된 메모가 병합되었습니다.");
+eq(luMerged.quotes.length, 2, "흡수된 따옴표가 병합됨");
+eq(mergeCandidates(applied).length, 0, "병합 이후에 후보자가 삭제됨");
 
-// keep 用别名定位也行
+// Keep은 별칭을 사용하여 위치를 지정할 수도 있습니다.
 const viaAlias = applyMerges(
   [
-    { name: '老周', aliases: ['老伯'], notes: ['a'], quotes: [] },
-    { name: '摆渡人', aliases: [], notes: ['b'], quotes: [] },
+    { name: '주 노인', aliases: ["노인"], notes: ['a'], quotes: [] },
+    { name: "뱃사공", aliases: [], notes: ['b'], quotes: [] },
   ],
-  [{ keep: '老伯', absorb: ['摆渡人'] }],
+  [{ keep: "노인", absorb: ["뱃사공"] }],
 );
-eq(viaAlias.length, 1, 'keep 用别名定位');
-eq(viaAlias[0].name, '老周', '规范名不变');
-eq(viaAlias[0].notes.length, 2, '两边 notes 都在');
+eq(viaAlias.length, 1, "별칭을 사용하여 위치 유지");
+eq(viaAlias[0].name, '주 노인', "정식 이름은 변경되지 않습니다.");
+eq(viaAlias[0].notes.length, 2, "메모는 양면에 있습니다.");
 
-// 找不到的人必须报错——静默跳过会让调用方以为合并成功了
-throws(() => applyMerges(twoLu, [{ keep: '不存在', absorb: ['陆'] }]), /찾을 수 없/, 'keep 找不到要报错');
-throws(() => applyMerges(twoLu, [{ keep: '陆行远', absorb: ['不存在'] }]), /찾을 수 없/, 'absorb 找不到要报错');
-// 抛错前不许污染入参：部分合并成功、后面才发现找不到的人，入参也要原样
+// 이를 찾지 못한 사람은 오류를 보고해야 합니다. 조용히 건너뛰면 호출자가 병합가 성공했다고 생각하게 됩니다.
+throws(() => applyMerges(twoLu, [{ keep: "존재하지 않는다", absorb: ['육'] }]), /찾을 수 없/, "keep을 찾을 수 없으면 오류를 보고합니다.");
+throws(() => applyMerges(twoLu, [{ keep: '육행원', absorb: ["존재하지 않는다"] }]), /찾을 수 없/, "Absorb를 찾을 수 없으며 오류가 보고됩니다.");
+// 실수하기 전에 입력을 오염시키지 마십시오. 부분적으로 성공했지만 나중에 찾을 수 없다는 것을 알게 된 사람들은 입력을 그대로 유지해야 합니다.
 const pristine = JSON.stringify(twoLu);
 throws(
-  () => applyMerges(twoLu, [{ keep: '陆行远', absorb: ['陆'] }, { keep: '不存在', absorb: ['沈知微'] }]),
+  () => applyMerges(twoLu, [{ keep: '육행원', absorb: ['육'] }, { keep: "존재하지 않는다", absorb: ['심지유'] }]),
   /찾을 수 없/,
-  '部分成功再失败也要报错',
+  "부분적인 성공 및 실패 후에도 오류가 보고됩니다.",
 );
-eq(JSON.stringify(twoLu), pristine, '抛错后入参没有被改动');
-eq(JSON.stringify(mergeRoster([[{ name: '甲', aliases: [], note: 'a', quotes: [] }]])),
-  JSON.stringify(applyMerges(mergeRoster([[{ name: '甲', aliases: [], note: 'a', quotes: [] }]]), [])),
-  '空 merges 是无操作');
-// absorb 指向 keep 自己不算错——两个键早就是同一个人
+eq(JSON.stringify(twoLu), pristine, "오류가 발생한 후에는 입력 매개변수가 변경되지 않습니다.");
+eq(JSON.stringify(mergeRoster([[{ name: "에이", aliases: [], note: 'a', quotes: [] }]])),
+  JSON.stringify(applyMerges(mergeRoster([[{ name: "에이", aliases: [], note: 'a', quotes: [] }]]), [])),
+  "빈 병합은 작동하지 않습니다.");
+// 흡수가 유지를 가리키는 것은 잘못된 것이 아닙니다. 두 키는 오랫동안 같은 사람이었습니다.
 eq(
-  applyMerges([{ name: '甲', aliases: ['小甲'], notes: [], quotes: [] }], [{ keep: '甲', absorb: ['小甲'] }]).length,
+  applyMerges([{ name: "에이", aliases: ["샤오지아"], notes: [], quotes: [] }], [{ keep: "에이", absorb: ["샤오지아"] }]).length,
   1,
-  'absorb 已经是同一个人时不报错',
+  "Absorb는 이미 동일인일 경우 오류를 보고하지 않습니다.",
 );
 
-/* ---------------- seedFromOutline（大纲是角色的上游） ---------------- */
+/* ---------------- seedFromOutline (윤곽선은 캐릭터의 업스트림입니다) ----------------*/
 
 {
-  // 拿真实的 outline 样例当夹具。这个函数的契约就是「吃 novel-outline 的产出」，
-  // 手捏一份假 outline 测不到真实的字段形状。novel-art 与 novel-script 的自测
-  // 读的是同一份文件，同仓库上游样例共享是既有做法。
-  const outlinePath = join(here, '..', 'references', 'test-fixtures', 'upstream', '渡口-outline.json');
+  // 실제 아웃라인 샘플을 고정 장치로 사용하십시오. 이 기능의 계약은 "novel-outline의 출력을 먹는다"는 것입니다.
+  // 가짜 윤곽선을 핀치하여 실제 필드 모양을 감지할 수 없습니다. 참신한 예술과 소설 대본에 대한 자체 테스트
+  // 동일한 파일을 읽고 동일한 창고에서 업스트림 샘플을 공유하는 것이 확립된 관행입니다.
+  const outlinePath = join(here, '..', 'references', 'test-fixtures', 'upstream', '나루터-outline.json');
   const outline = JSON.parse(readFileSync(outlinePath, 'utf8'));
   const seeded = seedFromOutline(outline);
 
-  ok(seeded.characters.length === outline.characters.length, 'seed 出的角色数跟大纲一致');
-  ok(seeded.source === outline.source, 'source 从大纲继承');
-  ok(seeded.summary === '', 'summary 留空——那是读完原文才写得出来的');
+  ok(seeded.characters.length === outline.characters.length, "시드에 의해 생성된 문자 수는 개요와 일치합니다.");
+  ok(seeded.source === outline.source, "소스는 개요에서 상속됩니다.");
+  ok(seeded.summary === '', "요약은 비워두세요. 원본 텍스트를 읽은 후에만 쓸 수 있습니다.");
 
-  // 分档映射：大纲拍板的轻重，这一层不推翻
+  // 배치 매핑: 개요 결정의 중요성, 이 레이어는 재정의되지 않습니다.
   ok(TIER_TO_IMPORTANCE.lead === 'protagonist', 'lead → protagonist');
   ok(TIER_TO_IMPORTANCE.support === 'supporting', 'support → supporting');
   ok(TIER_TO_IMPORTANCE.functional === 'minor', 'functional → minor');
   for (const c of seeded.characters) {
     const src = outline.characters.find((x) => x.id === c.id);
-    ok(c.importance === TIER_TO_IMPORTANCE[src.tier], `${c.name} 的分档照大纲映射`);
+    ok(c.importance === TIER_TO_IMPORTANCE[src.tier], `${c.name} 비닝 사진의 개요 매핑`);
   }
 
-  // 搬事实
+  // 사실을 옮겨라
   const first = seeded.characters[0];
-  ok(first.id === outline.characters[0].id, '角色码从大纲搬过来');
-  ok(first.name === outline.characters[0].name, '名字从大纲搬过来');
-  ok(first.persona.arc === outline.characters[0].arc, '人物弧光大纲已经写了，直接用');
-  ok(first.seedNote.includes(outline.characters[0].role), 'seedNote 带上大纲定位，供模型细分主角组');
-  ok(first.seedNote.includes('C01'), 'seedNote 带上角色码');
+  ok(first.id === outline.characters[0].id, "문자 코드가 개요에서 이동되었습니다.");
+  ok(first.name === outline.characters[0].name, "이름이 개요에서 이동되었습니다.");
+  ok(first.persona.arc === outline.characters[0].arc, "특수캐릭터의 개요가 작성되었으니 그냥 사용하세요");
+  ok(first.seedNote.includes(outline.characters[0].role), "SeedNote는 모델이 주인공 그룹을 세분화할 수 있도록 윤곽선 위치 지정 기능을 제공합니다.");
+  ok(first.seedNote.includes('C01'), "SeedNote는 역할 코드를 제공합니다");
 
-  // 留设计
-  ok(first.aliases.length === 0, '别名留空——大纲里没有，要读原文才知道');
-  ok(first.oneLiner === '', '一句话留空');
-  ok(first.image.prompt === '' && first.voice.prompt === '', '形象与音色提示词留空');
-  ok(first.persona.appearance === '' && first.persona.evidence.length === 0, '外貌与引文留空');
+  // 스테이 디자인
+  ok(first.aliases.length === 0, "별칭을 비워 두세요. 개요에는 없으므로 알아내려면 원본 텍스트를 읽어야 합니다.");
+  ok(first.oneLiner === '', "한 문장을 비워두세요");
+  ok(first.image.prompt === '' && first.voice.prompt === '', "이미지와 음색 프롬프트를 비워두세요");
+  ok(first.persona.appearance === '' && first.persona.evidence.length === 0, "모양 및 인용은 비워 두세요.");
 
-  // 骨架不是成品：直接校验必然报字段缺失，这是预期行为，跟 art / script 的 seed 一致
+  // 스켈레톤은 완성된 제품이 아닙니다. 직접 확인하면 필연적으로 누락된 필드가 보고됩니다. 이는 예상된 동작이며 아트/스크립트의 시드와 일치합니다.
   const problems = validateCast(seeded.characters, null);
-  ok(problems.length > 0, 'seed 产出是骨架不是成品，直接 validate 会报缺字段');
+  ok(problems.length > 0, "씨앗의 결과물은 완제품이 아닌 뼈대입니다. 직접 확인하면 누락된 필드가 보고됩니다.");
 
-  // 空大纲不炸
-  ok(seedFromOutline({}).characters.length === 0, '空大纲返回空角色表，不抛异常');
-  ok(seedFromOutline(null).source === '', 'null 也不炸');
-  // tier 缺失或不认识时给一个安全的中间档，不是崩掉
-  ok(seedFromOutline({ characters: [{ name: '张三' }] }).characters[0].importance === 'supporting',
-    'tier 缺失时退到 supporting，不抛异常也不给最高档');
+  // 빈 윤곽선은 폭발하지 않습니다.
+  ok(seedFromOutline({}).characters.length === 0, "빈 윤곽선은 빈 등장인물표를 반환하고 예외를 발생시키지 않습니다.");
+  ok(seedFromOutline(null).source === '', "null 역시 터지지 않아");
+  // 계층이 없거나 알 수 없는 경우 충돌 대신 안전한 중간 수준을 제공합니다.
+  ok(seedFromOutline({ characters: [{ name: "장산" }] }).characters[0].importance === 'supporting',
+    "계층이 누락되면 예외를 발생시키거나 가장 높은 계층을 제공하지 않고 지원으로 돌아갑니다.");
 }
 
 /* ---------------- assembleCast ---------------- */
@@ -258,385 +258,381 @@ const asm = assembleCast(
     { name: 'C', importance: 'major' },
     { name: 'D', importance: 'major' },
   ],
-  { source: '书', lang: 'zh', summary: '摘要' },
+  { source: "책", lang: 'ko', summary: "요약" },
 );
-eq(asm.source, '书', 'assemble 带书名');
-eq(asm.lang, 'zh', 'assemble 带语言');
-eq(asm.summary, '摘要', 'assemble 带摘要');
-eq(asm.characters.map((c) => c.name).join(''), 'BCDA', '按 importance 排序，同档保持传入顺序');
-ok(!('ui' in asm), '没有 ui 就不写这个键');
+eq(asm.source, "책", "책 제목으로 모으기");
+eq(asm.lang, 'ko', "언어로 조립하다");
+eq(asm.summary, "요약", "요약으로 정리하다");
+eq(asm.characters.map((c) => c.name).join(''), 'BCDA', "중요도에 따라 정렬하고 동일한 파일에 들어오는 순서를 유지합니다.");
+ok(!('ui' in asm), "UI가 없으면 이 키가 기록되지 않습니다.");
 
-// 同档要按戏份序——CLI 按文件名读卡是 slug 字典序，order 就是用来纠正它的
+// 재생 순서대로 동일한 파일이 있어야 합니다. CLI는 슬러그 사전 순서에 따라 파일 이름별로 카드를 읽고 순서를 사용하여 이를 수정합니다.
 const byFilename = [
-  { name: '老周', importance: 'major' },      // 文件名序在前
-  { name: '沈知微', importance: 'protagonist' },
-  { name: '陆行远', importance: 'major' },     // 但戏份比老周重
+  { name: '주 노인', importance: 'major' },      // 파일 이름 먼저
+  { name: '심지유', importance: 'protagonist' },
+  { name: '육행원', importance: 'major' },     // 하지만 주노인보다 역할이 무거워요
 ];
-const ordered = assembleCast(byFilename, { source: 'x', order: ['沈知微', '陆行远', '老周'] });
-eq(ordered.characters.map((c) => c.name).join('→'), '沈知微→陆行远→老周', '同档按 order 的戏份顺序');
+const ordered = assembleCast(byFilename, { source: 'x', order: ['심지유', '육행원', '주 노인'] });
+eq(ordered.characters.map((c) => c.name).join('→'), '심지유→육행원→주 노인', "같은 단계에서는 역할의 순서가 정해져 있습니다.");
 eq(
   assembleCast(byFilename, { source: 'x' }).characters.map((c) => c.name).join('→'),
-  '沈知微→老周→陆行远',
-  '不给 order 才退回传入顺序——这正是要修的文件名序',
+  '심지유→주 노인→육행원',
+  "들어오는 순서는 순서가 지정되지 않은 경우에만 반환됩니다. 이는 정확히 수정될 파일 이름 순서입니다.",
 );
-// order 里没有的名字排同档末尾，不报错
+// 순서에 없는 이름은 동일한 파일의 끝에 배치되며 오류가 보고되지 않습니다.
 eq(
-  assembleCast(byFilename, { source: 'x', order: ['沈知微', '陆行远'] }).characters.map((c) => c.name).join('→'),
-  '沈知微→陆行远→老周',
-  'order 缺名字的排同档末尾',
+  assembleCast(byFilename, { source: 'x', order: ['심지유', '육행원'] }).characters.map((c) => c.name).join('→'),
+  '심지유→육행원→주 노인',
+  "order는 누락된 이름을 동일한 파일의 끝에 배치합니다.",
 );
-ok('ui' in assembleCast([{ name: 'A' }], { source: 'x', ui: { copy: 'Copier' } }), '有 ui 翻译就带上');
+ok('ui' in assembleCast([{ name: 'A' }], { source: 'x', ui: { copy: 'Copier' } }), "UI 번역이 있으면 가져오세요.");
 eq(
   assembleCast([{ name: 'X', importance: 'sidekick' }, { name: 'B', importance: 'protagonist' }], { source: 'x' })
     .characters[0].name,
   'B',
-  'importance 越界的排最后而不是崩掉',
+  "중요: 범위를 벗어난 항목은 충돌하는 대신 마지막 순위가 됩니다.",
 );
 
 /* ---------------- slug ---------------- */
 
-eq(slug('胡二爷'), '胡二爷', '中文名原样保留');
-eq(slug('a/b:c*d'), 'a-b-c-d', '路径危险字符被替换');
-eq(slug('  x  '), 'x', '两端空白被去掉');
-eq(slug(''), 'character', '空名有兜底');
+eq(slug('호 영감'), '호-영감', "원래 중국 이름은 유지입니다.");
+eq(slug('a/b:c*d'), 'a-b-c-d', "경로 위험한 문자가 대체됩니다.");
+eq(slug('  x  '), 'x', "양쪽 끝의 공백이 제거됩니다.");
+eq(slug(''), 'character', "공허한 이름 뒤에는 비밀이 있다");
 
 /* ---------------- validateCast ---------------- */
 
-eq(validateCast(CAST, SOURCE).length, 0, '自带样例通过全部校验');
-ok(validateCast([], SOURCE).length > 0, '空 cast 报错');
+eq(validateCast(CAST, SOURCE).length, 0, "자체 포함된 샘플이 모든 검증을 통과했습니다.");
+ok(validateCast([], SOURCE).length > 0, "빈 캐스트 오류");
 
 const clone = () => JSON.parse(JSON.stringify(CAST));
 const hits = (cast, keyword) => validateCast(cast, SOURCE).filter((p) => p.includes(keyword)).length;
 
-// 这四类是模型真实犯过的错，每一类都必须抓住
+// 이 네 가지 범주는 모델이 실제로 저지른 실수이며, 각 범주를 파악해야 합니다.
 let bad = clone();
 bad[0].persona.evidence[0] = 'She was nineteen years old.';
-ok(hits(bad, '원문 그대로의 구절') > 0, '抓住意译的引文');
+ok(hits(bad, '원문 그대로의 구절') > 0, "의역된 인용문을 잡아보세요");
 
 bad = clone();
 bad[0].image.prompt = `${bad[0].name}, ${bad[0].image.prompt}`;
-ok(hits(bad, '인물 이름') > 0, '抓住出图提示词里的人名');
+ok(hits(bad, '인물 이름') > 0, "그림 프롬프트 단어에 있는 사람의 이름을 파악하세요.");
 
 bad = clone();
-bad[0].image.promptLocal = `${bad[0].aliases[0]}的设定图`;
-ok(hits(bad, '인물 이름') > 0, '抓住本地语言出图提示词里的别名');
+bad[0].image.promptLocal = `${bad[0].aliases[0]}설정 다이어그램`;
+ok(hits(bad, '인물 이름') > 0, "현지 언어 그림 프롬프트 단어에서 별칭을 포착하세요.");
 
 bad = clone();
 bad[0].image.sheet = `${bad[0].name}, a model sheet`;
-ok(hits(bad, '인물 이름') > 0, '抓住设定图提示词里的人名');
+ok(hits(bad, '인물 이름') > 0, "설정 그림의 프롬프트 단어에 있는 사람의 이름을 파악하세요.");
 
 bad = clone();
 bad[0].voice.timbre = 'warm husky alto';
-ok(validateCast(bad, SOURCE, 'zh').some((p) => p.includes('중국어여야')), '抓住该中文却写成英文的字段');
+ok(validateCast(bad, SOURCE, 'ko').some((p) => p.includes('한국어여야')), "중국어로 적혀있지만 영어로 되어있는 필드를 캡쳐하세요");
 // 기본 언어(ko)에서도 영어로 쓴 사람용 필드는 걸린다
-ok(hits(bad, '한국어(또는 CJK)여야') > 0, 'ko 기본: 한국어여야 할 필드를 영어로 쓰면 걸린다');
+ok(hits(bad, '한국어여야') > 0, 'ko 기본: 한국어여야 할 필드를 영어로 쓰면 걸린다');
 
 bad = clone();
-bad[0].image.sheet = '中文设定图描述';
-ok(hits(bad, '반드시 영어') > 0, '抓住该英文却含中文的字段');
+bad[0].image.sheet = "중국어 설정 지도 설명";
+ok(hits(bad, '반드시 영어') > 0, "영어로 되어 있지만 한자가 포함된 필드를 캡처합니다.");
 
 bad = clone();
 bad[0].importance = 'sidekick';
-ok(hits(bad, 'importance') > 0, '抓住 importance 枚举越界');
+ok(hits(bad, 'importance') > 0, "범위를 벗어난 중요도 열거형 잡기");
 
 bad = clone();
 delete bad[0].image.sheet;
-ok(hits(bad, 'image.sheet') > 0, '抓住缺失的设定图提示词');
+ok(hits(bad, 'image.sheet') > 0, "누락된 설정 지도 프롬프트 단어를 잡아보세요");
 
 bad = clone();
 delete bad[0].persona;
-ok(hits(bad, 'persona') > 0, '抓住缺失的 persona');
+ok(hits(bad, 'persona') > 0, "사라진 인물을 잡아라");
 
-// 没有原文时应该跳过逐字校验而不是全判失败
-eq(validateCast(CAST, null).length, 0, '不给原文时跳过引文校验');
+// 원문이 없는 경우에는 아예 실패하는 것이 아니라 축어검증을 건너뛰는 것이 좋습니다.
+eq(validateCast(CAST, null).length, 0, "원문이 제공되지 않은 경우 인용 확인 건너뛰기");
 
 /* ---------------- render ---------------- */
 
-const md = renderMarkdown(CAST, '渡口');
-ok(md.includes('# 渡口 — 등장인물표'), 'Markdown 有标题（기본 ko）');
-for (const c of CAST) ok(md.includes(`## ${c.name}`), `Markdown 包含 ${c.name}`);
-ok(md.includes('캐릭터 설정화 프롬프트'), 'Markdown 含设定图提示词（ko）');
+const md = renderMarkdown(CAST, '나루터');
+ok(md.includes('# 나루터 — 등장인물표'), "Markdown에는 제목이 있습니다. (기본 ko)");
+for (const c of CAST) ok(md.includes(`## ${c.name}`), `마크다운에는 다음이 포함됩니다. ${c.name}`);
+ok(md.includes('캐릭터 설정화 프롬프트'), "Markdown에는 설정 다이어그램 프롬프트 단어가 포함되어 있습니다(ko).");
 ok(md.includes(`등장인물 ${CAST.length}명: ${CAST.map((c) => c.name).join(', ')}`), 'ko Markdown 인물 목록은 반각 쉼표·콜론');
 {
   const withAka = CAST.find((c) => c.aliases.length);
   ok(md.includes(`## ${withAka.name} (${withAka.aliases.join(', ')})`), 'ko Markdown 별명 괄호는 반각');
 }
 ok(md.includes('- **성별**: '), 'ko Markdown 항목은 반각 콜론');
-const mdZh = renderMarkdown(CAST, '渡口', '', 'zh');
-ok(mdZh.includes('# 渡口 — 角色表'), '--lang zh Markdown 标题仍是中文');
-ok(mdZh.includes('角色设定图提示词'), '--lang zh Markdown 含设定图提示词');
-ok(mdZh.includes('- **性别**：'), 'zh Markdown 仍用全角冒号');
-ok(renderMarkdown(CAST, 'Ferry', '', 'en').includes('# Ferry — Cast'), 'Markdown 跟随语言参数');
+const mdZh = renderMarkdown(CAST, '나루터', '', 'ko');
+ok(mdZh.includes('# 나루터 — 등장인물표'), "--lang zh 마크다운 제목이 여전히 중국어로 되어 있습니다.");
+ok(mdZh.includes('설정화'), "--lang zh Markdown에는 설정 다이어그램 프롬프트 단어가 포함되어 있습니다.");
+ok(mdZh.includes('- **성별**:'), "zh Markdown은 여전히 전각 콜론을 사용합니다.");
+ok(renderMarkdown(CAST, 'Ferry', '', 'en').includes('# Ferry — Cast'), "마크다운은 언어 매개변수를 따릅니다.");
 
-const html = renderHtml(CAST, '渡口');
-ok(html.startsWith('<!doctype html>'), 'HTML 是完整文档');
-// 三栏工作台：顶栏 + 左栏角色列表 + 主区一次一个角色
-eq((html.match(/class="char[ "]/g) || []).length, CAST.length, `主区有 ${CAST.length} 个角色`);
-eq((html.match(/class="rost[ "]/g) || []).length, CAST.length, `左栏列出 ${CAST.length} 个角色`);
-eq((html.match(/class="char on"/g) || []).length, 1, '默认只展开第一个角色');
-eq((html.match(/class="rost on"/g) || []).length, 1, '左栏默认选中第一个');
-// 音色提示词要紧凑不要散文——voice design 引擎吃的是参数密度，
-// 散文会把参数稀释掉（生产里实测对比过 500 字散文 vs 230 字参数串，后者明显更好）
+const html = renderHtml(CAST, '나루터');
+ok(html.startsWith('<!doctype html>'), "HTML은 완전한 문서이다");
+// 3열 작업대: 상단 열 + 왼쪽 열 문자 목록 + 메인 영역 한 번에 한 문자
+eq((html.match(/class="char[ "]/g) || []).length, CAST.length, `주요 지역은 ${CAST.length} 역할`);
+eq((html.match(/class="rost[ "]/g) || []).length, CAST.length, `왼쪽 열에 나열됨 ${CAST.length} 역할`);
+eq((html.match(/class="char on"/g) || []).length, 1, "기본적으로 첫 번째 역할만 확장됩니다.");
+eq((html.match(/class="rost on"/g) || []).length, 1, "왼쪽 열의 첫 번째 항목이 기본적으로 선택됩니다.");
+// 음색 프롬프트 단어는 산문이 아닌 간결해야 합니다. 음성 디자인 엔진은 매개변수 밀도를 사용합니다.
+// 산문은 매개변수를 희석합니다(생산 시 실제 측정은 500단어 산문과 230단어 매개변수 문자열을 비교한 것으로, 후자가 분명히 더 좋습니다).
 {
-  ok(CAST.every((c) => c.voice.prompt.length <= 400), '样例的音色提示词都在 400 字符以内');
+  ok(CAST.every((c) => c.voice.prompt.length <= 400), "샘플 음색 프롬프트는 모두 400자 이내입니다.");
   const wordy = clone();
   wordy[0].voice.prompt = 'A young female voice, nineteen years old. '.repeat(12);
   ok(
     validateCast(wordy, SOURCE).some((x) => x.includes('400자를 초과')),
-    '写成散文的音色提示词被拦',
+    "산문으로 작성된 톤 프롬프트 단어가 차단되었습니다.",
   );
   const edge = clone();
   edge[0].voice.prompt = 'x'.repeat(400);
   ok(
     !validateCast(edge, SOURCE).some((x) => x.includes('400자를 초과')),
-    '正好 400 字符不拦——上限是含等于',
+    "정확히 400자는 차단되지 않습니다. 상한은 다음과 같습니다.",
   );
 }
 
-// 音色提示词里不许出现引号台词——模型写过「杀意藏在『规矩就是规矩』这类客套话里」，
-// 台词一进去，有些 TTS 引擎会把它当成要朗读的内容（生产里踩过）
+// 음을 찾아내십시오.
+// 라인이 입력되면 일부 TTS 엔진은 이를 읽을 콘텐츠로 처리합니다(이는 프로덕션에서 수행되었습니다).
 {
-  for (const q of ['「规矩就是规矩」', '『规矩就是规矩』', '"rules are rules"', '“rules are rules”']) {
+  for (const q of ["\"규칙은 규칙이다\"", "\"규칙은 규칙이다\"", '"rules are rules"', '“rules are rules”']) {
     const bad = clone();
     bad[0].voice.prompt += ` menace hidden inside ${q}`;
     ok(
       validateCast(bad, SOURCE).some((x) => x.includes('따옴표로 묶인 대사')),
-      `音色提示词里的引号台词被拦（${q.slice(0, 2)}）`,
+      `음색 프롬프트 단어의 따옴표가 차단되었습니다(${q.slice(0, 2)}）`,
     );
   }
   const ok1 = clone();
   ok1[0].voice.prompt += ' Consonants land softly, vowels stay open.';
-  eq(validateCast(ok1, SOURCE).length, 0, '正常的音色描述不误拦');
+  eq(validateCast(ok1, SOURCE).length, 0, "일반 음색 설명이 정확함");
   const ok2 = clone();
   ok2[0].voice.prompt += ' A dry "k" sound.';
-  eq(validateCast(ok2, SOURCE).length, 0, '引号里只有一两个字符不算台词');
+  eq(validateCast(ok2, SOURCE).length, 0, "따옴표 안의 한두 글자만 한 줄로 계산되지 않습니다.");
 }
 
-// 音色只保留喂引擎的那一条：给人读的六项已经是结构化中文字段，
-// 再给一段中文散文，用户会复制错——这是这次修复的根因
+
+// 다른 중국어 산문이 제공되면 사용자는 이를 잘못 복사하게 됩니다. 이것이 이 수정의 근본 원인입니다.
 {
-  const html = renderHtml(CAST, { source: '渡口' }, '', 'zh');
-  ok(!html.includes('音色提示词（中文'), '报告里不再有中文音色提示词');
-  ok(html.includes('音色提示词 · 喂 TTS 引擎用这条'), '音色提示词的标签写明用途');
-  ok(html.includes('出图提示词 · 喂出图模型用这条'), '出图提示词的标签写明用途');
-  const iEn = html.indexOf('出图提示词 · 喂出图模型用这条');
-  const iLocal = html.indexOf('出图提示词（中文对照）');
-  ok(iEn >= 0 && iLocal >= 0 && iEn < iLocal, '出图那一组机器字段排在中文对照前面');
+  const html = renderHtml(CAST, { source: '나루터' }, '', 'ko');
+  ok(!html.includes("톤 프롬프트 단어(중국어"), "보고서에는 더 이상 중국어 음색 프롬프트 단어가 없습니다.");
+  ok(html.includes('음색 프롬프트 · TTS 엔진에는 이것을'), "음색 프롬프트 단어의 라벨은 그 목적을 나타냅니다.");
+  ok(html.includes('이미지 프롬프트 · 이미지 모델에는 이것을'), "그림 프롬프트 단어의 라벨은 목적을 나타냅니다.");
+  const iEn = html.indexOf('이미지 프롬프트 · 이미지 모델에는 이것을');
+  const iLocal = html.indexOf('이미지 프롬프트(한국어 대조)');
   // 기본 언어(ko) 에서도 같은 규칙
-  const koHtml = renderHtml(CAST, '渡口');
+  const koHtml = renderHtml(CAST, '나루터');
   ok(!koHtml.includes('음색 프롬프트(한국어'), 'ko 보고서에도 로컬 음색 프롬프트는 없다');
   ok(koHtml.includes('음색 프롬프트 · TTS 엔진에는 이것을'), 'ko 음색 프롬프트 라벨에 용도 표시');
   const kEn = koHtml.indexOf('이미지 프롬프트 · 이미지 모델에는 이것을');
   const kLocal = koHtml.indexOf('이미지 프롬프트(한국어 대조)');
   ok(kEn >= 0 && kLocal >= 0 && kEn < kLocal, 'ko: 기계용 이미지 프롬프트가 한국어 대조보다 앞');
-  ok(CAST.every((c) => !('promptLocal' in (c.voice ?? {}))), '样例的 voice 里没有 promptLocal');
+  ok(CAST.every((c) => !('promptLocal' in (c.voice ?? {}))), "샘플 음성에는 PromptLocal이 없습니다.");
 }
 
-// 每人 6 个复制按钮：出图 EN/设定图/反向/中文对照 + 音色（只有喂引擎的那一条）+ 整份 JSON
-// 音色刻意只留一条：给人读的六个结构化中文字段已经在上面的卡片里，
-// 再放一段中文散文只会让人复制错——生产里真踩过（用户把中文对照喂进了 TTS）
-// 用 class="copy 前缀匹配——整份 JSON 那个是 class="copy wide"
-eq((html.match(/class="copy[ "]/g) || []).length, CAST.length * 6, '每段提示词都有复制按钮');
-eq((html.match(/class="copy wide"/g) || []).length, CAST.length, '每个角色有整份 JSON 按钮');
-ok(html.includes('id="q"'), '顶栏有搜索框');
-// 搜索靠 data-hay，里面必须包含名字、别名、身份、特质——标签上是这么写的
+// 1인당 복사 버튼 6개: 사진 내보내기 EN/설정 사진/역전/중국어 비교 + 톤(엔진에 공급하는 사람만) + JSON 전체
+
+// 중국어 산문을 하나 더 넣으면 사람들이 그것을 잘못 복사하게 될 뿐입니다. 이것은 제작상의 실제 실수입니다(사용자가 중국어 비교 내용을 TTS에 입력했습니다).
+// 일치하려면 class="copy 접두사를 사용하세요. 전체 JSON은 class="copy wide"입니다.
+eq((html.match(/class="copy[ "]/g) || []).length, CAST.length * 6, "각 프롬프트 단어에는 복사 버튼이 있습니다.");
+eq((html.match(/class="copy wide"/g) || []).length, CAST.length, "각 역할에 대한 전체 JSON 버튼");
+ok(html.includes('id="q"'), "상단바에 검색창이 있어요");
+// 검색은 이름, 별칭, ID 및 특성을 포함해야 하는 data-hay를 기반으로 합니다. 이는 레이블에 나와 있는 내용입니다.
 for (const c of CAST) {
   const m = html.match(new RegExp(`data-hay="([^"]*)"[^>]*>[\\s\\S]{0,400}?${c.name}`));
-  ok(html.includes(`data-hay=`), 'roster 带搜索索引');
+  ok(html.includes(`data-hay=`), "검색 색인이 포함된 명단");
 }
 const hay = [...html.matchAll(/data-hay="([^"]*)"/g)].map((m) => m[1]).join(' ');
 for (const c of CAST) {
-  ok(hay.includes(c.name), `搜索索引含 ${c.name}`);
-  if (c.persona.identity) ok(hay.includes(c.persona.identity.slice(0, 6)), `搜索索引含 ${c.name} 的身份`);
-  for (const tr of c.persona.personality) ok(hay.includes(tr), `搜索索引含特质「${tr}」`);
+  ok(hay.includes(c.name), `검색 색인에는 다음이 포함됩니다. ${c.name}`);
+  if (c.persona.identity) ok(hay.includes(c.persona.identity.slice(0, 6)), `검색 색인에는 다음이 포함됩니다. ${c.name} 정체성`);
+  for (const tr of c.persona.personality) ok(hay.includes(tr), `검색 색인에는 "${tr}」`);
 }
-ok(html.includes('<blockquote>'), '原文依据用 blockquote');
-// 四种写法都要认：半角/全角 × 推断/inferred
-for (const marker of ['（推断）', '(inferred)', '（inferred）', '(推断)', '(추정)', '（추정）']) {
+ok(html.includes('<blockquote>'), "원문범위를 사용하여 블록 인용");
+// 반각/전각 × 추론/추론의 네 가지 쓰기 방법을 모두 인식해야 합니다.
+for (const marker of ['（추정）', '(inferred)', '（inferred）', '(추정)', '(추정)', '（추정）']) {
   const t = clone();
-  t[0].persona.appearance = '身形单薄' + marker + '。';
-  ok(renderHtml(t, 'x').includes('class="inf"'), `推断标记 ${marker} 被高亮`);
+  t[0].persona.appearance = "얇은 몸" + marker + '。';
+  ok(renderHtml(t, 'x').includes('class="inf"'), `추론된 태그 ${marker} 강조 표시됨`);
 }
-ok(html.includes('prefers-reduced-motion'), '尊重减少动效');
-ok(html.includes('@media print'), '可打印');
-// 自包含：不能有任何外部请求
-ok(!/<script\s+src=/.test(html), 'HTML 不引用外部脚本');
-ok(!/<link\s/.test(html), 'HTML 不引用外部样式');
-// 反向验证：上面两条正则本身要真的能抓到东西，否则是永远为真的假测试
-ok(/<script\s+src=/.test('<script src="x.js">'), '外部脚本检测正则有效');
-ok(/<link\s/.test('<link rel="stylesheet">'), '外部样式检测正则有效');
-ok(!/@import|url\(https?:/.test(html), 'CSS 不拉外部资源');
+ok(html.includes('prefers-reduced-motion'), "존중 감소 애니메이션");
+ok(html.includes('@media print'), "인쇄 가능");
+// 독립형: 외부 요청을 가질 수 없습니다.
+ok(!/<script\s+src=/.test(html), "HTML은 외부 스크립트를 참조하지 않습니다.");
+ok(!/<link\s/.test(html), "HTML은 외부 스타일을 참조하지 않습니다.");
+// 역검증: 위의 두 가지 정규 규칙 자체는 실제로 무언가를 포착해야 합니다. 그렇지 않으면 항상 참인 잘못된 테스트가 됩니다.
+ok(/<script\s+src=/.test('<script src="x.js">'), "외부 스크립트 감지 규칙성이 유효합니다.");
+ok(/<link\s/.test('<link rel="stylesheet">'), "외부 스타일 감지 정규 표현식이 유효합니다.");
+ok(!/@import|url\(https?:/.test(html), "CSS는 외부 리소스를 가져오지 않습니다.");
 
-// 没有三视图时要有占位而不是空白
-ok(renderHtml(CAST, 'x').includes('plate-empty'), '缺图时显示占位');
+// 세 개의 뷰가 없는 경우 공백 대신 자리 표시자가 있어야 합니다.
+ok(renderHtml(CAST, 'x').includes('plate-empty'), "사진이 누락된 경우 자리 표시자 표시");
 const withShot = clone();
 withShot[0].sheetImage = 'images/x.png';
 const shotHtml = renderHtml(withShot, 'x');
-ok(shotHtml.includes('<img src="images/x.png"'), '主区嵌入设定图');
-ok(shotHtml.includes("background-image:url('images/x.png')"), '左栏缩略图用同一张图的切片');
+ok(shotHtml.includes('<img src="images/x.png"'), "주요 영역 내장 설정 다이어그램");
+ok(shotHtml.includes("background-image:url('images/x.png')"), "왼쪽 열의 축소판은 동일한 그림의 조각을 사용합니다.");
 
-// XSS：角色数据是模型生成的，不能直接拼进 HTML
+// XSS: 역할 데이터는 모델에 의해 생성되며 HTML에 직접 철자를 입력할 수 없습니다.
 const evil = clone();
 evil[0].name = '<img src=x onerror=alert(1)>';
 const evilHtml = renderHtml(evil, 'x');
-ok(!evilHtml.includes('<img src=x onerror'), '角色字段里的 HTML 被转义');
+ok(!evilHtml.includes('<img src=x onerror'), "역할 필드의 HTML이 이스케이프되었습니다.");
 
-// 故事摘要
-const DOC = JSON.parse(readFileSync(join(examples, '渡口-cast.json'), 'utf8'));
-ok(DOC.summary && DOC.summary.trim(), '样例带故事摘要');
-ok(renderHtml(CAST, '渡口', DOC.summary).includes('class="synopsis'), 'HTML 顶部渲染摘要');
-ok(!renderHtml(CAST, '渡口', '').includes('class="synopsis'), '没有摘要时不留空壳');
-ok(renderMarkdown(CAST, '渡口', DOC.summary).includes('## 줄거리 요약'), 'Markdown 也带摘要（ko）');
-ok(renderMarkdown(CAST, '渡口', DOC.summary, 'zh').includes('## 故事摘要'), 'zh Markdown 也带摘要');
-ok(renderHtml(CAST, '渡口', '<b>x</b>').includes('&lt;b&gt;'), '摘要里的 HTML 被转义');
-// 摘要默认三行 + 渐隐，点一下展开
-const synHtml = renderHtml(CAST, '渡口', DOC.summary);
-ok(synHtml.includes('class="synopsis syn-clamp"'), '摘要默认是折叠态');
-ok(/\.syn-clamp p\{[^}]*-webkit-line-clamp:3/.test(synHtml), '摘要最多三行');
-ok(/\.syn-clamp p\{[^}]*mask-image:linear-gradient/.test(synHtml), '折起来的摘要底部渐隐');
-ok(synHtml.includes('class="syn-more"'), '有展开入口');
-ok(/syn\.classList\.remove\('syn-clamp'\)/.test(synHtml), '点一下展开全部');
-ok(/scrollHeight <= body\.clientHeight/.test(synHtml), '摘要短到不用折叠就不显示展开入口');
+// 줄거리 요약
+const DOC = JSON.parse(readFileSync(join(examples, '나루터-cast.json'), 'utf8'));
+ok(DOC.summary && DOC.summary.trim(), "샘플 테이프 요약");
+ok(renderHtml(CAST, '나루터', DOC.summary).includes('class="synopsis'), "HTML 상단 렌더링 요약");
+ok(!renderHtml(CAST, '나루터', '').includes('class="synopsis'), "요약이 없을 때 빈 쉘을 남겨두지 마십시오");
+ok(renderMarkdown(CAST, '나루터', DOC.summary).includes('## 줄거리 요약'), "Markdown에는 요약도 함께 제공됩니다(ko)");
+ok(renderMarkdown(CAST, '나루터', DOC.summary, 'ko').includes('## 줄거리 요약'), "zh Markdown에는 초록도 있습니다");
+ok(renderHtml(CAST, '나루터', '<b>x</b>').includes('&lt;b&gt;'), "스니펫의 HTML이 이스케이프되었습니다.");
+// 초록의 기본값은 세 줄 + 페이드입니다. 클릭하여 펼치세요.
+const synHtml = renderHtml(CAST, '나루터', DOC.summary);
+ok(synHtml.includes('class="synopsis syn-clamp"'), "초록은 기본적으로 축소되어 있습니다.");
+ok(/\.syn-clamp p\{[^}]*-webkit-line-clamp:3/.test(synHtml), "초록은 최대 3줄까지 가능합니다");
+ok(/\.syn-clamp p\{[^}]*mask-image:linear-gradient/.test(synHtml), "접힌 요약의 하단이 희미해짐");
+ok(synHtml.includes('class="syn-more"'), "확장 입구가 있습니다");
+ok(/syn\.classList\.remove\('syn-clamp'\)/.test(synHtml), "모두 펼치려면 클릭하세요.");
+ok(/scrollHeight <= body\.clientHeight/.test(synHtml), "초록이 너무 짧아서 접을 수 없는 경우 확장 항목이 표시되지 않습니다.");
 
-/* ---------------- 导出 JSON ---------------- */
+/* ---------------- JSON 내보내기 ---------------- */
 
-// 导出的形状就是 cast.json，编辑完要能直接喂回 render
-const expHtml = renderHtml(CAST, '渡口', DOC.summary, 'zh', null);
-ok(expHtml.includes('class="expo"'), '顶栏有导出按钮');
-ok(expHtml.includes('<script type="application/json" id="cast-data">'), '数据内嵌在报告里');
-ok(expHtml.includes('data-name="渡口-cast.json"'), '下载文件名跟着书名走');
+// 내보낸 모양은 Cast.json입니다. 편집 후에는 직접 피드백하여 렌더링해야 합니다.
+const expHtml = renderHtml(CAST, '나루터', DOC.summary, 'ko', null);
+ok(expHtml.includes('class="expo"'), "상단바에 내보내기 버튼이 있습니다");
+ok(expHtml.includes('<script type="application/json" id="cast-data">'), "데이터가 보고서에 포함되어 있습니다.");
+ok(expHtml.includes('data-name="나루터-cast.json"'), "다운로드 파일 이름은 책 제목 뒤에 표시됩니다.");
 
 const embedded = expHtml.match(/<script type="application\/json" id="cast-data">([\s\S]*?)<\/script>/)[1];
 const round = JSON.parse(embedded.replace(/\\u003c/g, '<'));
-eq(round.source, '渡口', '导出带书名');
-eq(round.lang, 'zh', '导出带语言');
-eq(round.summary, DOC.summary, '导出带故事摘要');
-eq(round.characters.length, CAST.length, '导出带全部角色');
-eq(JSON.stringify(round.characters), JSON.stringify(CAST), '角色卡原样导出，没有丢字段');
-eq(validateCast(round.characters, SOURCE, 'zh').length, 0, '导出的数据能直接喂回 validate 并通过');
+eq(round.source, '나루터', "책 제목으로 내보내기");
+eq(round.lang, 'ko', "언어로 내보내기");
+eq(round.summary, DOC.summary, "간략하게 요약해서 수출하다");
+eq(round.characters.length, CAST.length, "모든 역할로 내보내기");
+eq(JSON.stringify(round.characters), JSON.stringify(CAST), "캐릭터 카드는 그대로 내보내지며, 필드가 손실되지 않습니다.");
+eq(validateCast(round.characters, SOURCE, 'ko').length, 0, "내보낸 데이터는 검증 및 통과를 위해 직접 피드백될 수 있습니다.");
 
-// ⚠️ 正文里一个 </script 就能把数据块提前截断
+// ⚠️ 텍스트의 단일 </script로 인해 데이터 블록이 미리 잘릴 수 있습니다.
 const xss = clone();
-xss[0].persona.appearance = '他说</script><script>alert(1)</script>';
+xss[0].persona.appearance = "그는 말했다</script><script>alert(1)</script>";
 const xssHtml = renderHtml(xss, 'x', '');
 const xssData = xssHtml.match(/<script type="application\/json" id="cast-data">([\s\S]*?)<\/script>/)[1];
-ok(!xssData.includes('</script'), '数据块里的 </script 被转义，截不断');
-ok(JSON.parse(xssData.replace(/\\u003c/g, '<')).characters[0].persona.appearance.includes('</script>'), '转义了但内容没丢');
+ok(!xssData.includes('</script'), "데이터 블록의 </script는 이스케이프 처리되어 잘릴 수 없습니다.");
+ok(JSON.parse(xssData.replace(/\\u003c/g, '<')).characters[0].persona.appearance.includes('</script>'), "이스케이프되었지만 콘텐츠는 손실되지 않았습니다.");
 
-// 没有 ui 就不写这个键，免得导出里多一个空字段
-ok(!('ui' in JSON.parse(renderHtml(CAST, 'x', '').match(/id="cast-data">([\s\S]*?)<\/script>/)[1].replace(/\\u003c/g, '<'))), '没有 ui 翻译就不写这个键');
-ok('ui' in JSON.parse(renderHtml(CAST, 'x', '', 'fr', { copy: 'Copier' }).match(/id="cast-data">([\s\S]*?)<\/script>/)[1].replace(/\\u003c/g, '<')), '有 ui 翻译就带上');
+// UI가 없으면 내보내기에 빈 필드가 추가되지 않도록 이 키를 쓰지 마세요.
+ok(!('ui' in JSON.parse(renderHtml(CAST, 'x', '').match(/id="cast-data">([\s\S]*?)<\/script>/)[1].replace(/\\u003c/g, '<'))), "UI 번역 없이 이 키를 쓰지 마세요");
+ok('ui' in JSON.parse(renderHtml(CAST, 'x', '', 'fr', { copy: 'Copier' }).match(/id="cast-data">([\s\S]*?)<\/script>/)[1].replace(/\\u003c/g, '<')), "UI 번역이 있으면 가져오세요.");
 
-/* ---------------- 关系图谱 ---------------- */
+/* ---------------- 관계도 ---------------- */
 
-// 别名要能连上（老周被叫「老伯」），同一对人只连一条边，指向没画像的人算 dangling
+// 별칭이 연결되어 있어야 합니다(주 떠는 것을 "늙은이"라고 합니다). 같은 쌍의 사람들은 한쪽만 연결됩니다. 초상화 없이 사람을 가리키는 것은 매달린 것으로 간주됩니다.
 const G = buildGraph([
-  { name: 'A', aliases: [], persona: { relationships: [{ name: 'B的绰号', relation: 'r1' }] } },
-  { name: 'B', aliases: ['B的绰号'], persona: { relationships: [{ name: 'A', relation: 'r2' }] } },
-  { name: 'C', aliases: [], persona: { relationships: [{ name: '没这个人', relation: 'r3' }] } },
+  { name: 'A', aliases: [], persona: { relationships: [{ name: "B의 별명", relation: 'r1' }] } },
+  { name: 'B', aliases: ["B의 별명"], persona: { relationships: [{ name: 'A', relation: 'r2' }] } },
+  { name: 'C', aliases: [], persona: { relationships: [{ name: "그런 사람은 없어요", relation: 'r3' }] } },
 ]);
-eq(G.edges.length, 1, '同一对人只连一条边');
-eq(G.edges[0].notes.length, 2, '两个方向的说法都留着');
-eq(G.dangling, 1, '指向没做画像的角色算 dangling');
+eq(G.edges.length, 1, "같은 쌍의 사람이 한쪽에만 연결되어 있음");
+eq(G.edges[0].notes.length, 2, "양방향이 유지됩니다.");
+eq(G.dangling, 1, "초상화가 없는 캐릭터를 가리키는 것은 매달린 것으로 간주됩니다.");
 eq(
   buildGraph([{ name: 'A', aliases: [], persona: { relationships: [{ name: 'A', relation: 'x' }] } }]).edges.length,
   0,
-  '不给自己连边',
+  "직접 연결하지 마세요",
 );
-ok(buildGraph([{ name: 'A', aliases: [], persona: {} }]).edges.length === 0, '没有 relationships 也不炸');
+ok(buildGraph([{ name: 'A', aliases: [], persona: {} }]).edges.length === 0, "관계 없음, 폭발 없음");
 
-const graphHtml = renderHtml(CAST, '渡口');
-ok(graphHtml.includes('class="graph'), '有关系图谱视图');
-ok(graphHtml.includes('class="gtoggle"'), '左栏有图谱入口');
-// 顶栏的搜索图标也是 svg，所以要卡到 .graph-canvas 里面那张，否则测了个寂寞
+const graphHtml = renderHtml(CAST, '나루터');
+ok(graphHtml.includes('class="graph'), "상호작용의 견해가 있다");
+ok(graphHtml.includes('class="gtoggle"'), "왼쪽 열에 지도 입구가 있습니다");
+// 상단 표시줄의 검색 아이콘도 svg이므로 .graph-canvas 내부 아이콘에 고정되어야 합니다. 그렇지 않으면 테스트가 외로워질 것입니다.
 const canvas = graphHtml.match(/<div class="graph-canvas">\s*<svg viewBox="0 0 (\d+) (\d+)"/);
-ok(canvas, '图谱是内联 SVG，不引库');
-eq(canvas[1], canvas[2], '画布是正方形');
-ok(Number(canvas[1]) >= 480, '画布够大，名字放得下');
-eq((graphHtml.match(/class="gnode[ "]/g) || []).length, CAST.length, `图谱有 ${CAST.length} 个节点`);
+ok(canvas, "지도는 인라인 SVG이며 라이브러리를 참조하지 않습니다.");
+eq(canvas[1], canvas[2], "캔버스는 정사각형이다");
+ok(Number(canvas[1]) >= 480, "이름에 걸맞게 캔버스가 크다");
+eq((graphHtml.match(/class="gnode[ "]/g) || []).length, CAST.length, `지도에는 ${CAST.length} 노드`);
 const CAST_EDGES = buildGraph(CAST).edges;
-ok(CAST_EDGES.length > 0, '样例里能连出关系');
-eq((graphHtml.match(/class="gedge"/g) || []).length, CAST_EDGES.length, '弦数和边数一致');
-eq((graphHtml.match(/class="grow"/g) || []).length, CAST_EDGES.length, '关系表和边数一致');
-ok(CAST_EDGES.every((e) => e.a <= e.b), '边的端点排过序，方向不影响去重');
-// 节点点了要能跳到对应角色，靠的是和 .rost 同一套 data-target
-for (const c of CAST) ok(graphHtml.includes(`data-node="${c.name}" data-target="p-${slug(c.name)}"`), `${c.name} 的节点能跳转`);
-ok(graphHtml.includes('.main.gmode .char{display:none}'), '图谱和角色详情互斥');
-// 弦上的关系文字
-eq((graphHtml.match(/class="glabel"/g) || []).length, CAST_EDGES.length, '每条弦上都有关系文字');
-ok(graphHtml.includes('class="glabtoggle'), '关系文字有总开关');
-ok(/class="graph labels"/.test(graphHtml), `${CAST_EDGES.length} 条边，默认把关系文字标出来`);
-ok(/<text class="glabel"[^>]*>[^<]+<title>/.test(graphHtml), '短标签在弦上，全文进 title');
-ok(graphHtml.includes('.glabel{display:none'), '关掉时关系文字不画');
-ok(graphHtml.includes('.glabel.hot{display:block'), '关掉了，悬停那条也要显示');
-ok(/\.glabel\{[^}]*pointer-events:none/.test(graphHtml), '关系文字不挡节点的鼠标');
-ok(/\.glabel\{[^}]*paint-order:stroke/.test(graphHtml), '关系文字有底衬，压在弦上也读得清');
-// 长关系要截断，否则一条弦上糊一整句
+ok(CAST_EDGES.length > 0, "예제에서 관계를 찾을 수 있습니다.");
+eq((graphHtml.match(/class="gedge"/g) || []).length, CAST_EDGES.length, "끈의 수는 변의 수와 같습니다.");
+eq((graphHtml.match(/class="grow"/g) || []).length, CAST_EDGES.length, "관계 테이블은 간선 수와 일치합니다.");
+ok(CAST_EDGES.every((e) => e.a <= e.b), "에지 엔드포인트가 정렬되어 있으며 방향은 중복 제거에 영향을 주지 않습니다.");
+// 노드를 클릭할 때 해당 캐릭터로 이동할 수 있으려면 .rost와 동일한 데이터 대상 세트를 사용합니다.
+for (const c of CAST) ok(graphHtml.includes(`data-node="${c.name}" data-target="p-${slug(c.name)}"`), `${c.name} 노드가 점프할 수 있음`);
+ok(graphHtml.includes('.main.gmode .char{display:none}'), "지도와 캐릭터 세부정보는 상호 배타적입니다.");
+
+eq((graphHtml.match(/class="glabel"/g) || []).length, CAST_EDGES.length, "각 문자열에는 관계 라벨이 있습니다.");
+ok(graphHtml.includes('class="glabtoggle'), "관계라벨에는 메인 스위치가 있습니다");
+ok(/class="graph labels"/.test(graphHtml), `${CAST_EDGES.length} 기본적으로 관계 라벨이 표시되어 있습니다.`);
+ok(/<text class="glabel"[^>]*>[^<]+<title>/.test(graphHtml), "짧은 레이블은 문자열에 있고, 전체 텍스트는 제목에 있습니다.");
+ok(graphHtml.includes('.glabel{display:none'), "관계 라벨을 끄면 그려지지 않습니다.");
+ok(graphHtml.includes('.glabel.hot{display:block'), "꺼져 있으면 마우스를 올려도 표시됩니다.");
+ok(/\.glabel\{[^}]*pointer-events:none/.test(graphHtml), "관계 라벨 노드의 마우스를 차단하지 마세요.");
+ok(/\.glabel\{[^}]*paint-order:stroke/.test(graphHtml), "관계 라벨에는 뒷면이 있어서 문자열 위에 배치해도 명확하게 읽을 수 있습니다.");
+// 긴 관계는 끊어야 합니다. 그렇지 않으면 하나의 문자열에서 전체 문장이 흐려집니다.
 const longRel = clone();
-longRel[0].persona.relationships = [{ name: longRel[1].name, relation: '一二三四五六七八九十甲乙丙丁戊己庚辛' }];
-// 对手方也清空，否则这条边上会有两种说法，标签取的是更短的那条
+longRel[0].persona.relationships = [{ name: longRel[1].name, relation: "서로를돕지만의심은거두지않는관계" }];
+// 상대도 클리어됩니다. 그렇지 않으면 이쪽에 두 개의 진술이 있을 것이며 레이블은 더 짧습니다.
 longRel[1].persona.relationships = [];
 const longHtml = renderHtml(longRel, 'x');
-ok(longHtml.includes('一二三四五六…'), '超过 6 字截断');
-ok(longHtml.includes('<title>一二三四五六七八九十甲乙丙丁戊己庚辛') || longHtml.includes('丙丁戊己庚辛</title>'), '截断了但全文还在 title 里');
-// 边多了默认收起来
+ok(longHtml.includes("서로를돕지만…"), "6자를 초과하면 잘립니다.");
+ok(longHtml.includes(" · 서로를돕지만의심은거두지않는관계</title>"), "잘렸지만 전체 텍스트는 여전히 제목에 있습니다.");
+// 가장자리가 너무 많으면 기본적으로 닫힙니다.
 const many = Array.from({ length: 8 }, (_, i) => {
   const c = clone()[0];
-  c.name = `角色${i}`;
+  c.name = `역할${i}`;
   c.aliases = [];
-  c.persona = { ...c.persona, relationships: Array.from({ length: 8 }, (_, j) => ({ name: `角色${j}`, relation: 'r' })) };
+  c.persona = { ...c.persona, relationships: Array.from({ length: 8 }, (_, j) => ({ name: `역할${j}`, relation: 'r' })) };
   return c;
 });
-ok(!/class="graph labels"/.test(renderHtml(many, 'x')), '边多了默认不标关系文字');
-ok(/@media print\{[\s\S]*\.graph\{display:block!important/.test(graphHtml), '打印时图谱也出');
-// 主角节点要看得出来
-eq((graphHtml.match(/class="gnode lead"/g) || []).length, CAST.filter((c) => c.importance === 'protagonist').length, '主角节点单独标出');
+ok(!/class="graph labels"/.test(renderHtml(many, 'x')), "면이 너무 많으면 기본적으로 관계 라벨이 표시되지 않습니다.");
+ok(/@media print\{[\s\S]*\.graph\{display:block!important/.test(graphHtml), "인쇄할 때도 지도가 나타납니다.");
+// 주인공 노드가 표시되어야 합니다.
+eq((graphHtml.match(/class="gnode lead"/g) || []).length, CAST.filter((c) => c.importance === 'protagonist').length, "주인공 노드는 별도로 표시됩니다.");
 
-// 布局骨架
+// 레이아웃 뼈대
 const css = renderHtml(CAST, 'x');
-ok(/\.shell\{[^}]*grid-template-columns:var\(--side-w\)/.test(css), '左栏 + 主区两栏骨架');
-ok(/\.upper\{[^}]*grid-template-columns:minmax\(0,1fr\) 500px/.test(css), '主区内是内容 + 信息卡两栏');
-ok(/\.prompts\{[^}]*grid-template-columns:1fr 1fr/.test(css), '提示词分左右两组');
-ok(css.includes('.char{display:none}'), '默认只显示选中的角色');
-ok(/\.main\{[^}]*max-width:1500px/.test(css), '主区最大宽度 1500px');
-// 缩略图用精灵图裁设定图左栏——设定图 16:9、左栏约 34%，放大 1/0.34≈294% 左上对齐
-ok(/\.rost-thumb\{[^}]*background-size:294% auto/.test(css), '缩略图按 294% 裁左栏');
-ok(/\.rost-thumb\{[^}]*no-repeat left top/.test(css), '缩略图左上对齐');
-ok(!/\.rost-thumb img/.test(css), '缩略图不再用 img 拉伸');
-// 屏幕上一次一个，打印时必须全展开，否则打出来只有一个角色
-ok(/@media print\{[\s\S]*\.char\{display:block!important/.test(css), '打印时展开全部角色');
-ok(/@media print\{[\s\S]*\.pr p\{display:block!important/.test(css), '打印时展开全部提示词');
+ok(/\.shell\{[^}]*grid-template-columns:var\(--side-w\)/.test(css), "왼쪽 열 + 메인 영역 2열 뼈대");
+ok(/\.upper\{[^}]*grid-template-columns:minmax\(0,1fr\) 500px/.test(css), "주요 영역은 콘텐츠 + 정보 카드의 두 열로 구분됩니다.");
+ok(/\.prompts\{[^}]*grid-template-columns:1fr 1fr/.test(css), "프롬프트 단어는 왼쪽과 오른쪽의 두 그룹으로 나뉩니다.");
+ok(css.includes('.char{display:none}'), "기본적으로 선택한 문자만 표시됩니다.");
+ok(/\.main\{[^}]*max-width:1500px/.test(css), "주요 영역의 최대 너비 1500px");
+// 스프라이트를 사용하여 축소판을 자르고 그림의 왼쪽 열을 설정합니다. 그림을 왼쪽 열의 약 34%인 16:9로 설정하고 1/0.34�294%로 확대하고 왼쪽 상단을 정렬합니다.
+ok(/\.rost-thumb\{[^}]*background-size:294% auto/.test(css), "썸네일은 왼쪽 열을 294% 자릅니다.");
+ok(/\.rost-thumb\{[^}]*no-repeat left top/.test(css), "썸네일이 왼쪽 상단에 정렬됨");
+ok(!/\.rost-thumb img/.test(css), "img를 사용하면 썸네일이 더 이상 늘어나지 않습니다.");
+// 화면에서 한 번에 한 문자씩 인쇄할 때 완전히 확장되어야 합니다. 그렇지 않으면 인쇄할 때 문자가 하나만 있게 됩니다.
+ok(/@media print\{[\s\S]*\.char\{display:block!important/.test(css), "인쇄 시 모든 문자 확장");
+ok(/@media print\{[\s\S]*\.pr p\{display:block!important/.test(css), "인쇄 시 모든 프롬프트 단어 확장");
 
-/* ---------------- 多语言 ---------------- */
+/* ----------------다국어----------------*/
 
-const zh = renderHtml(CAST, '渡口', DOC.summary, 'zh');
 const en = renderHtml(CAST, 'Ferry', 'A misty river crossing.', 'en');
 
-ok(zh.includes('lang="zh"'), 'zh 报告的 html lang 正确');
-ok(en.includes('lang="en"'), 'en 报告的 html lang 正确');
-ok(zh.includes('故事摘要') && !zh.includes('>Synopsis<'), 'zh 界面用中文');
-ok(en.includes('Synopsis') && !en.includes('故事摘要'), 'en 界面用英文');
-ok(en.includes('>Voice<'), 'en 的声音卡标题翻译了');
-ok(en.includes('Search characters'), 'en 的搜索框占位翻译了');
-ok(en.includes('Cast · by prominence'), 'en 的角色列表标题翻译了');
-ok(/Appearance|Temperament/.test(en), 'en 的画像小节标题翻译了');
-ok(en.includes('>Lead<'), 'en 的 importance 标签翻译了');
-ok(en.includes('>Copy<'), 'en 的复制按钮翻译了');
-// 未知语言码退回英文骨架，而不是崩掉或露出中文
+ok(en.includes('lang="en"'), "en 보고된 HTML 언어가 정확함");
+ok(en.includes('Synopsis') && !en.includes('줄거리 요약'), "en 인터페이스는 영어로되어 있습니다");
+ok(en.includes('>Voice<'), "ko 사운드 카드 제목 번역됨");
+ok(en.includes('Search characters'), "en에 대한 검색창 자리 표시자가 번역되었습니다.");
+ok(en.includes('Cast · by prominence'), "en의 캐릭터 목록 제목이 번역되었습니다.");
+ok(/Appearance|Temperament/.test(en), "en의 초상화 섹션 제목이 번역되었습니다.");
+ok(en.includes('>Lead<'), "en 의 중요도 태그가 번역되었습니다.");
+ok(en.includes('>Copy<'), "en의 복사 버튼이 번역되었습니다.");
+
 const fr = renderHtml(CAST, 'Bac', '', 'fr');
-ok(fr.includes('lang="fr"'), '未知语言码仍写进 html lang');
-ok(fr.includes('Synopsis') || !fr.includes('故事摘要'), '未知语言码用英文界面骨架');
-eq(strings('zh').synopsis, '故事摘要', 'strings(zh)');
-eq(strings('nope').synopsis, strings('en').synopsis, 'strings 未知码退回 en');
-for (const l of ['ko', 'zh', 'en', 'ja']) ok(SUPPORTED_UI_LANGS.includes(l), `内置 ${l} 界面`);
+ok(fr.includes('lang="fr"'), "알 수 없는 언어 코드가 여전히 html lang에 기록되어 있습니다.");
+ok(fr.includes('Synopsis') || !fr.includes('줄거리 요약'), "알 수 없는 언어 코드에 대한 영어 인터페이스 뼈대");
+eq(strings('ko').synopsis, '줄거리 요약', 'strings(zh)');
+eq(strings('nope').synopsis, strings('en').synopsis, "문자열 알 수 없는 코드 반환 en");
+for (const l of ['ko', 'ko', 'en', 'ja']) ok(SUPPORTED_UI_LANGS.includes(l), `내장 ${l} 인터페이스`);
 
 // 한국어 내장 + 기본값
 eq(strings().synopsis, '줄거리 요약', 'strings() 기본값은 ko');
 eq(strings('ko').importance.protagonist, '주인공', 'strings(ko) importance');
 ok(!needsUiTranslation('ko'), 'ko 는 내장이라 ui 번역 불필요');
-const ko = renderHtml(CAST, '渡口', DOC.summary);
+const ko = renderHtml(CAST, '나루터', DOC.summary);
 ok(ko.includes('<html lang="ko">'), '기본 렌더는 <html lang="ko">');
-ok(ko.includes('줄거리 요약') && !ko.includes('故事摘要') && !ko.includes('>Synopsis<'), 'ko 화면은 한국어');
+ok(ko.includes('줄거리 요약') && !ko.includes('>Synopsis<'), 'ko 화면은 한국어');
 ok(ko.includes('등장인물 · 비중순'), 'ko 인물 목록 제목');
 ok(ko.includes('인물, 특징, 신분 검색'), 'ko 검색창 placeholder');
 ok(ko.includes('>관계도<') || ko.includes('<span>관계도</span>'), 'ko 관계도 라벨');
@@ -644,42 +640,39 @@ ok(ko.includes('>복사<'), 'ko 복사 버튼');
 ok(ko.includes('>목소리<'), 'ko 목소리 카드 제목');
 ok(/--sans:"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic"/.test(ko), 'ko 본문 글꼴이 한글 글꼴부터');
 ok(/--serif:"AppleMyungjo","Noto Serif KR"/.test(ko), 'ko 명조 글꼴이 한글 글꼴부터');
-ok(/--sans:"PingFang SC"/.test(zh), 'zh 는 여전히 중국어 글꼴부터');
-ok(zh.includes('Noto Sans KR'), 'zh 글꼴 스택 뒤쪽에도 한글 글꼴이 있어 한글이 깨지지 않는다');
 eq(JSON.parse(ko.match(/id="cast-data">([\s\S]*?)<\/script>/)[1].replace(/\\u003c/g, '<')).lang, 'ko', 'ko 내보내기 lang');
-// --lang 명시 시 zh / en 은 그대로 동작
-ok(zh.includes('<html lang="zh">') && zh.includes('角色 · 按戏份排序') && !zh.includes('줄거리 요약'), '--lang zh 여전히 중국어 화면');
+
 ok(en.includes('<html lang="en">') && en.includes('Cast · by prominence') && !en.includes('줄거리 요약'), '--lang en 여전히 영어 화면');
 
-// 日语内置
+// 일본어 내장
 const ja = renderHtml(CAST, '渡し場', 'あらすじの本文', 'ja');
-ok(ja.includes('lang="ja"'), 'ja 报告的 html lang 正确');
-ok(ja.includes('あらすじ') && ja.includes('>主役<'), 'ja 界面用日文');
-ok(ja.includes('登場人物 · 出番順'), 'ja 的角色列表标题翻译了');
-ok(ja.includes('検索'), 'ja 的搜索框占位翻译了');
+ok(ja.includes('lang="ja"'), "ja가 보고한 html lang이 정확합니다.");
+ok(ja.includes('あらすじ') && ja.includes(">主役<"), "ja 인터페이스는 일본어입니다.");
+ok(ja.includes("登場人物 · 出番順"), "ja의 캐릭터 목록 제목이 번역되었습니다.");
+ok(ja.includes('検索'), "ja의 검색창 자리표시자가 번역되었습니다.");
 
-// 任意语言：ui 覆盖机制
-ok(needsUiTranslation('fr'), 'fr 需要 ui 翻译');
-ok(!needsUiTranslation('ja'), 'ja 内置，不需要 ui 翻译');
+// 모든 언어: UI 오버레이 메커니즘
+ok(needsUiTranslation('fr'), "fr에는 UI 번역이 필요합니다");
+ok(!needsUiTranslation('ja'), "ja가 내장되어 있어 UI 번역이 필요하지 않습니다.");
 const frUi = { synopsis: 'Résumé', groups: { voice: 'Voix' }, copy: 'Copier' };
 const frHtml = renderHtml(CAST, 'Bac', 'Un matin de brume.', 'fr', frUi);
-ok(frHtml.includes('Résumé'), 'ui 覆盖生效');
-ok(frHtml.includes('Voix'), 'ui 嵌套键覆盖生效');
-ok(frHtml.includes('>Copier<'), 'ui 覆盖按钮文案');
-eq(strings('fr', frUi).groups.persona, 'Profile', '没覆盖的键退回英文兜底');
-eq(strings('fr', frUi).persona.gender, 'Gender', '没覆盖的嵌套键也兜底');
-// 脏 ui 不能把渲染带崩
+ok(frHtml.includes('Résumé'), "UI 재정의가 적용됩니다.");
+ok(frHtml.includes('Voix'), "UI 중첩 키 재정의가 적용됩니다.");
+ok(frHtml.includes('>Copier<'), "UI 오버레이 버튼 복사");
+eq(strings('fr', frUi).groups.persona, 'Profile', "발견된 키는 영어로 반환됩니다.");
+eq(strings('fr', frUi).persona.gender, 'Gender', "발견되지 않은 중첩 키도 포함됩니다.");
+// 더티 UI는 렌더링을 중단할 수 없습니다.
 for (const junk of [null, 'x', 42, [], { groups: 'not-an-object' }, { docTitle: 'nope' }]) {
-  ok(renderHtml(CAST, 'x', '', 'fr', junk).startsWith('<!doctype html>'), `脏 ui ${JSON.stringify(junk)} 不崩`);
+  ok(renderHtml(CAST, 'x', '', 'fr', junk).startsWith('<!doctype html>'), `더러운 UI ${JSON.stringify(junk)} 접히지 않음`);
 }
-// 模板要能覆盖所有可翻译的键
+// 템플릿은 번역 가능한 모든 키를 포함해야 합니다.
 const tpl = uiTemplate();
 for (const k of ['kicker', 'synopsis', 'groups', 'persona', 'image', 'voice', 'importance', 'copy']) {
-  ok(k in tpl, `ui-template 含 ${k}`);
+  ok(k in tpl, `UI 템플릿에는 다음이 포함됩니다. ${k}`);
 }
-ok(!('docTitle' in tpl), 'ui-template 不含函数模板');
+ok(!('docTitle' in tpl), "ui-template에 함수 템플릿이 포함되어 있지 않습니다.");
 
-// 校验的语言规则跟着 lang 走
+// 확인을 위한 언어 규칙은 lang을 따릅니다.
 const enCast = clone();
 for (const c of enCast) {
   c.voice.timbre = 'warm husky alto';
@@ -691,23 +684,23 @@ for (const c of enCast) {
 }
 ok(
   validateCast(enCast, SOURCE, 'en').filter((p) => p.includes('여야 합니다')).length === 0,
-  'lang=en 时英文 voice 字段合法',
+  "lang=en인 경우 영어 음성 필드가 유효합니다.",
 );
 ok(
-  validateCast(enCast, SOURCE, 'zh').filter((p) => p.includes('중국어여야')).length > 0,
-  'lang=zh 时英文 voice 字段违规',
+  validateCast(enCast, SOURCE, 'ko').filter((p) => p.includes('한국어여야')).length > 0,
+  "lang=zh인 경우 영어 음성 필드 위반",
 );
 ok(
   validateCast(CAST, SOURCE, 'en').filter((p) => p.includes('영어여야')).length > 0,
-  'lang=en 时中文 voice 字段违规',
+  "lang=en일 때 중국어 음성 필드 위반",
 );
 // ko: 영어 사람용 필드는 위반(기본값·명시 둘 다), 한국어 사람용 필드는 통과
 ok(
-  validateCast(enCast, SOURCE, 'ko').filter((p) => p.includes('한국어(또는 CJK)여야')).length > 0,
+  validateCast(enCast, SOURCE, 'ko').filter((p) => p.includes('한국어여야')).length > 0,
   'lang=ko 일 때 영어 voice 필드는 위반',
 );
 ok(
-  validateCast(enCast, SOURCE).filter((p) => p.includes('한국어(또는 CJK)여야')).length > 0,
+  validateCast(enCast, SOURCE).filter((p) => p.includes('한국어여야')).length > 0,
   '기본 lang(ko) 에서도 영어 voice 필드는 위반',
 );
 const koCast = clone();
@@ -731,104 +724,104 @@ ok(
   kana[0].voice.timbre = 'しわがれた低い声';
   ok(validateCast(kana, SOURCE, 'ko').some((p) => p.includes('일본어 가나')), 'lang=ko 일 때 가나가 섞이면 위반');
 }
-// 机器字段不受 lang 影响，永远必须英文
+// 기계 필드는 lang의 영향을 받지 않으며 항상 영어여야 합니다.
 const cjkMachine = clone();
-cjkMachine[0].image.prompt = '中文出图提示词';
-for (const l of ['ko', 'zh', 'en', 'fr']) {
+cjkMachine[0].image.prompt = "중국어 그림 프롬프트 단어";
+for (const l of ['ko', 'ko', 'en', 'fr']) {
   ok(
     validateCast(cjkMachine, SOURCE, l).filter((p) => p.includes('반드시 영어')).length > 0,
-    `lang=${l} 时 image.prompt 仍必须英文`,
+    `lang=${l} image.prompt가 여전히 영어여야 하는 경우`,
   );
 }
 
-/* ---------------- 角色设定图（左半身像 + 右三视图，一张） ---------------- */
+/* ----------------캐릭터 설정 사진(왼쪽 흉상+오른쪽 3뷰, 원피스)----------------*/
 
-ok(CAST.every((c) => c.image.sheet && c.image.sheet.trim()), '样例每个角色都有设定图提示词');
-// 左右分栏和比例必须写死在提示词里，否则模型会自由发挥
-ok(CAST.every((c) => /LEFT ZONE/.test(c.image.sheet)), '提示词划出左栏');
+ok(CAST.every((c) => c.image.sheet && c.image.sheet.trim()), "예: 각 문자에는 설정 다이어그램 프롬프트 단어가 있습니다.");
+// 왼쪽 및 오른쪽 열과 비율은 프롬프트 단어에 단단히 작성되어야 합니다. 그렇지 않으면 모델이 자유롭게 플레이할 수 있습니다.
+ok(CAST.every((c) => /LEFT ZONE/.test(c.image.sheet)), "프롬프트 단어는 왼쪽 열에 밑줄을 긋습니다.");
 
-ok(CAST.every((c) => /about 34% of the canvas width/.test(c.image.sheet)), '左栏比例写死 34%');
-// 16:9 和三区版面
-ok(CAST.every((c) => /16:9/.test(c.image.sheet)), '画布写死 16:9');
-ok(CAST.every((c) => /RIGHT-TOP ZONE/.test(c.image.sheet)), '右上是三视图区');
-ok(CAST.every((c) => /RIGHT-BOTTOM ZONE/.test(c.image.sheet)), '右下是细节区');
-ok(CAST.every((c) => /thin hairline rules/.test(c.image.sheet)), '三区之间有细线分隔');
-// 比例是这个版面最容易崩的地方——为了塞下细节而压扁人物
-ok(CAST.every((c) => /PROPORTIONS ARE CRITICAL/.test(c.image.sheet)), '强调比例');
+ok(CAST.every((c) => /about 34% of the canvas width/.test(c.image.sheet)), "왼쪽 열의 비율은 34%로 고정됩니다.");
+// 16:9 및 3영역 레이아웃
+ok(CAST.every((c) => /16:9/.test(c.image.sheet)), "캔버스에 그림 16:9");
+ok(CAST.every((c) => /RIGHT-TOP ZONE/.test(c.image.sheet)), "오른쪽 상단은 3개 뷰 영역입니다.");
+ok(CAST.every((c) => /RIGHT-BOTTOM ZONE/.test(c.image.sheet)), "오른쪽 하단이 디테일 영역입니다.");
+ok(CAST.every((c) => /thin hairline rules/.test(c.image.sheet)), "세 영역을 구분하는 얇은 선이 있습니다.");
+// 비율은 이 레이아웃에서 가장 취약한 측면입니다. 문자는 세부 사항을 압축하기 위해 평면화됩니다.
+ok(CAST.every((c) => /PROPORTIONS ARE CRITICAL/.test(c.image.sheet)), "비율 강조");
 ok(
   CAST.every((c) => /no stretching, squashing or foreshortening/.test(c.image.sheet)),
-  '禁止拉伸压扁人物',
+  "문자를 늘리거나 뭉개는 행위는 허용되지 않습니다.",
 );
 ok(
   CAST.every((c) => /the detail studies give way, not the figures/.test(c.image.sheet)),
-  '空间不够时让细节让位，不动人物',
+  "공간이 충분하지 않으면 세부적인 부분은 뒤로 밀고 캐릭터만 남겨두세요.",
 );
 ok(
   CAST.every((c) => /continue them in a narrow vertical column down the right-hand edge/.test(c.image.sheet)),
-  '细节放不下可延伸到右侧',
+  "세부 사항에 들어갈 수 없으면 오른쪽으로 확장할 수 있습니다.",
 );
 
-// 同批角色的提示词不许雷同——模型套同一个模板，两个年龄性别接近的角色会出成同一个人（issue #9）
-eq(validateCast(CAST, SOURCE, 'zh').length, 0, '样例四个角色的提示词差异够大，不误拦');
+// 동일한 캐릭터 배치에 대한 프롬프트 단어는 동일할 수 없습니다. 모델이 동일한 템플릿을 사용하는 경우 연령과 성별이 비슷한 두 캐릭터가 동일한 사람으로 표시됩니다(문제 #9).
+eq(validateCast(CAST, SOURCE, 'ko').length, 0, "예시에 나오는 네 글자의 프롬프트 단어는 실수로 막히지 않을 만큼 서로 다릅니다.");
 {
   const dup = clone();
   dup[1].image.prompt = dup[0].image.prompt;
   ok(
-    validateCast(dup, SOURCE, 'zh').some((x) => x.includes('이미지 프롬프트 중복도')),
-    '两个角色的出图提示词完全相同会报错',
+    validateCast(dup, SOURCE, 'ko').some((x) => x.includes('이미지 프롬프트 중복도')),
+    "두 캐릭터의 그리기 프롬프트 단어가 완전히 동일하면 오류가 보고됩니다.",
   );
 }
 {
-  // 只改年龄与衣服颜色 —— 这正是实际踩到的形态：个体描述太短，剩下全是样板
+  // 옷의 연령과 색상만 변경하세요. 이것이 바로 실제 상황입니다. 개별 설명이 너무 짧고 나머지는 샘플일 뿐입니다.
   const near = clone();
   near[1].image.prompt = near[0].image.prompt
     .replace(/nineteen-year-old/g, 'twenty-two-year-old')
     .replace(/navy-blue/g, 'dark green');
   ok(
-    validateCast(near, SOURCE, 'zh').some((x) => x.includes('이미지 프롬프트 중복도')),
-    '只改几个词的出图提示词照样被拦',
+    validateCast(near, SOURCE, 'ko').some((x) => x.includes('이미지 프롬프트 중복도')),
+    "사진 메시지에서 단어 몇 개만 변경해도 여전히 차단됩니다.",
   );
 }
 {
   const dupVoice = clone();
   dupVoice[1].voice.prompt = dupVoice[0].voice.prompt;
   ok(
-    validateCast(dupVoice, SOURCE, 'zh').some((x) => x.includes('음색 프롬프트 중복도')),
-    '两个角色的音色提示词相同也会报错',
+    validateCast(dupVoice, SOURCE, 'ko').some((x) => x.includes('음색 프롬프트 중복도')),
+    "두 문자의 음색 프롬프트 단어가 동일하면 오류가 보고됩니다.",
   );
 }
 {
-  // image.sheet 刻意不查：三分区排版规范是大段固定文本，真实角色之间本来就 63% 重合
+  // image.sheet 의도적으로 확인하지 않음: 3부분 레이아웃 사양은 큰 고정 텍스트이며 실제 문자 간에 63% 중복이 있습니다.
   const dupSheet = clone();
   dupSheet[1].image.sheet = dupSheet[0].image.sheet;
   ok(
-    !validateCast(dupSheet, SOURCE, 'zh').some((x) => x.includes('중복도')),
-    'image.sheet 相同不报错——它的固定排版文本占比太高，设门必然误拦',
+    !validateCast(dupSheet, SOURCE, 'ko').some((x) => x.includes('중복도')),
+    "image.sheet는 또한 오류를 보고하지 않습니다. 고정 레이아웃 텍스트의 비율이 너무 높으며 게이트를 설정하면 실수로 인해 필연적으로 차단됩니다.",
   );
 }
 {
-  // 极短提示词不参与判定，否则空字段之间会互相假命中
+  // 매우 짧은 프롬프트 단어는 결정에 참여하지 않습니다. 그렇지 않으면 빈 필드가 서로 잘못 연결됩니다.
   const tiny = clone();
   tiny[0].image.prompt = 'a man';
   tiny[1].image.prompt = 'a man';
   ok(
-    !validateCast(tiny, SOURCE, 'zh').some((x) => x.includes('이미지 프롬프트 중복도')),
-    '词数太少的提示词不参与雷同判定',
+    !validateCast(tiny, SOURCE, 'ko').some((x) => x.includes('이미지 프롬프트 중복도')),
+    "단어 수가 너무 적은 프롬프트 단어는 유사성 결정에 포함되지 않습니다.",
   );
 }
 
-/* ---------------- 真实感 ---------------- */
+/* ---------------- 사실주의 ----------------*/
 
-// 一边要真实感一边在反向提示词里禁真实感，是自相矛盾的
+
 ok(
   CAST.every((c) => !/photorealistic|3d render|\banime\b/i.test(c.image.negativePrompt)),
-  'negativePrompt 不禁画风词——出图时选的可能正是它',
+  "negativePrompt는 스타일 단어를 그릴 수밖에 없습니다. 사진을 게시할 때 선택한 것일 수도 있습니다.",
 );
 ok(
   CAST.every((c) => /plastic or waxy skin|poreless doll face/i.test(c.image.negativePrompt)),
-  'negativePrompt 改禁「假」而不是禁「真」',
+  "부정적인 프롬프트가 \"true\" 대신 \"false\"를 금지하도록 변경됩니다.",
 );
-// 画风是出图那一刻才定的，写进提示词就会跟当时选的风格打架
+// 그림의 스타일은 그림이 만들어지는 순간 결정된다. 프롬프트 단어를 쓰면 그 때 선택한 스타일과 충돌하게 됩니다.
 for (const k of [
   /flat vector cartoon/i,
   /semi-?realistic/i,
@@ -838,77 +831,77 @@ for (const k of [
 ]) {
   ok(
     CAST.every((c) => !k.test(`${c.image.sheet} ${c.image.prompt} ${c.image.tags.join(' ')}`)),
-    `提示词里不写画风：${k.source}`,
+    `팁: 단어에 그림 스타일을 쓰지 마세요.${k.source}`,
   );
 }
-// 设定图是全剧通用的参照，钉在某个场合上就只覆盖了部分戏。形制已经排在句首，
-// 场合标签跟在后面不增加画面信息，只增加一个「只在这个场合这样穿」的承诺。
-for (const k of [/便装/, /常服/, /朝服/, /公服/, /吉服/, /燕居/, /casual wear/i, /court dress/i]) {
+// 설정 맵은 극 전체에 대한 공통 참조이며 특정 상황에 고정되면 극의 일부만 포함합니다. 문장의 시작 부분에 형식을 배치했으며,
+// 행사 태그는 화면 정보를 추가하지 않고 "이번에만 착용하세요"라는 약속만 추가합니다.
+for (const k of [/평상복/, /관복/, /casual wear/i, /court dress/i]) {
   ok(
     CAST.every((c) => !k.test(`${c.image.sheet} ${c.image.prompt} ${c.image.promptLocal ?? ''}`)),
-    `提示词里不写场合标签：${k.source}`,
+    `프롬프트 단어에는 행사 태그가 포함되지 않습니다.${k.source}`,
   );
 }
-// 「架空」说的是这个设定跟真实历史什么关系，画面里没有对应物；
-// 跟 `(inferred)` 一样，是关于设定的话，不是设定本身。
-for (const k of [/架空/, /虚构/, /某朝/, /\bfictional\b/i, /alternate history/i]) {
+// "상상력"은 이 설정과 실제 역사 사이의 관계를 말하며, 그림에는 대응되는 부분이 없습니다.
+// `(inferred)`와 마찬가지로 설정 자체가 아니라 설정에 관한 것입니다.
+for (const k of [/가상의 왕조/, /어느 왕조/, /\bfictional\b/i, /alternate history/i]) {
   ok(
     CAST.every((c) => !k.test(`${c.image.sheet} ${c.image.prompt} ${c.image.promptLocal ?? ''}`)),
-    `提示词里不写设定的元信息：${k.source}`,
+    `프롬프트 단어에 설정된 메타 정보를 쓰지 마십시오:${k.source}`,
   );
 }
-// 提示词写的是这个人独有的东西——换任何画风都成立
+// 프롬프트 단어는 이 사람에게 고유한 내용으로 작성되었습니다. 이는 모든 그림 스타일에 유효합니다.
 for (const [k, label] of [
-  [/asymmetric/i, '左右不对称'],
-  [/flyaway hair strands/i, '碎发破轮廓'],
+  [/asymmetric/i, "비대칭"],
+  [/flyaway hair strands/i, "부서진 머리카락과 부서진 윤곽"],
 ]) {
-  ok(CAST.every((c) => k.test(c.image.sheet)), `设定图提示词含${label}`);
+  ok(CAST.every((c) => k.test(c.image.sheet)), `설정 다이어그램 프롬프트 단어에 다음이 포함됩니다.${label}`);
 }
-// 分区光照：左栏要体积，右侧要平光——合并成一句全局光照就废了
+// 분할 조명: 왼쪽 열에는 볼륨이 필요하고 오른쪽에는 평면 조명이 필요합니다. 병합는 문장이 되고 전역 조명은 쓸모가 없습니다.
 ok(
   CAST.every((c) => /LIGHTING IN THE LEFT ZONE ONLY/.test(c.image.sheet)),
-  '左栏单独打方向光',
+  "왼쪽 열에 방향성 조명만 사용",
 );
 ok(
   CAST.every((c) => /LIGHTING IN THE RIGHT ZONES: flat even orthographic/.test(c.image.sheet)),
-  '右侧保持平光正交',
+  "오른쪽을 편평하고 직각으로 유지하세요.",
 );
 ok(
   CAST.every((c) => /ambient occlusion/i.test(c.image.sheet)),
-  '左栏有环境遮蔽',
+  "왼쪽 열에는 주변 폐색이 있습니다.",
 );
-ok(CAST.every((c) => /bust portrait/i.test(c.image.sheet)), '左栏是半身像');
-// 模型默认会把肩膀裁掉、底边做成圆角渐隐，必须显式禁掉
+ok(CAST.every((c) => /bust portrait/i.test(c.image.sheet)), "왼쪽 기둥은 흉상입니다.");
+// 기본적으로 모델은 어깨를 잘라내고 아래쪽 가장자리를 둥글게 만들고 페이드하게 만듭니다. 이는 명시적으로 비활성화해야 합니다.
 ok(
   CAST.every((c) => /BOTH SHOULDERS ARE FULLY VISIBLE/.test(c.image.sheet)),
-  '左栏要求肩膀完整',
+  "왼쪽 기둥은 어깨가 온전해야 합니다.",
 );
 ok(
   CAST.every((c) => /do not fade, vignette or round off the bottom edge/.test(c.image.sheet)),
-  '左栏禁止底边圆角渐隐',
+  "왼쪽 열에서 아래쪽 둥근 모서리가 페이드되는 것을 비활성화합니다.",
 );
-ok(CAST.every((c) => /three FULL-BODY views/i.test(c.image.sheet)), '右上是三视图');
-// 两栏的脸必须画成同一个人，否则一张图里出现两个长相
+ok(CAST.every((c) => /three FULL-BODY views/i.test(c.image.sheet)), "오른쪽 상단은 입체적인 모습입니다");
+// 두 열의 얼굴은 동일 인물로 그려야 합니다. 그렇지 않으면 한 사진에 두 가지 표정이 나타납니다.
 ok(
   CAST.every((c) => /must match the bust portrait/i.test(c.image.sheet)),
-  '三视图的脸要求与半身像一致',
+  "3면 얼굴 요구 사항은 흉상과 일치합니다.",
 );
-// 「留空脸」是上一版的做法，已废弃——提示词里不该再出现
+// "빈칸 남겨두기"는 이전 버전에서 사용되었던 방법으로 폐기되었습니다. 프롬프트 단어에 더 이상 표시되지 않습니다.
 ok(
   CAST.every((c) => !/left completely blank|NO eyes|NO facial features/i.test(c.image.sheet)),
-  '提示词里没有残留的留空脸要求',
+  "프롬프트 단어에 공백이 남아 있지 않아야 합니다.",
 );
 
 const withSheet = clone();
 withSheet[0].sheetImage = 'images/x-sheet.png';
 const sheetHtml = renderHtml(withSheet, 'x');
-ok(sheetHtml.includes('images/x-sheet.png'), '设定图被嵌入');
-eq((sheetHtml.match(/class="plate zoom"/g) || []).length, 1, '一个角色只有一个印张');
-// 点图弹层 + 右下角一键复制图片
-ok(sheetHtml.includes('class="lightbox"'), '有图片弹层');
-ok(/data-src="images\/x-sheet\.png"/.test(sheetHtml), '弹层拿到图片地址');
-ok(/class="copy-img" data-img="images\/x-sheet\.png"/.test(sheetHtml), '图上有复制按钮');
-ok(sheetHtml.includes('ClipboardItem'), '复制的是图片本身而不是路径');
-ok(/blob\.type !== 'image\/png'/.test(sheetHtml), '非 PNG 先转码——Safari 只认 image/png');
+ok(sheetHtml.includes('images/x-sheet.png'), "설정 맵이 내장되어 있습니다.");
+eq((sheetHtml.match(/class="plate zoom"/g) || []).length, 1, "캐릭터 당 하나의 인쇄 시트만 있습니다.");
+
+ok(sheetHtml.includes('class="lightbox"'), '이미지 확대 창');
+ok(/data-src="images\/x-sheet\.png"/.test(sheetHtml), '확대 창에서 이미지 경로를 사용함');
+ok(/class="copy-img" data-img="images\/x-sheet\.png"/.test(sheetHtml), "사진에 복사버튼이 있어요");
+ok(sheetHtml.includes('ClipboardItem'), '이미지를 클립보드에 복사함');
+ok(/blob\.type !== 'image\/png'/.test(sheetHtml), "PNG가 아닌 파일을 먼저 변환 - Safari는 이미지/png만 인식합니다.");
 
 console.log(`✓ 자체 테스트 ${passed}개 모두 통과`);

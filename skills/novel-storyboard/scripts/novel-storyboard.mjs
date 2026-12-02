@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// novel-storyboard — deterministic helpers for the novel-storyboard skill (分镜).
+// 소설 스토리보드 - 소설 스토리보드 기술(스토리보드)을 위한 결정론적 도우미입니다.
 // Zero dependencies on purpose: the skill must work in any directory
 // without an npm install. Node 18+ (stdlib only).
 
@@ -8,27 +8,27 @@ import { basename, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /* ------------------------------------------------------------------ */
-/* 常量                                                                */
+/* 상수*/
 /* ------------------------------------------------------------------ */
 /*
- * AI 短剧的前提刻在骨子里，三层结构也由此而来：
+ * AI 스킷의 전제는 내 뼈에 새겨져 있으며, 3층 구조는 다음과 같습니다.
  *
- *   段（segment）＝ 一次视频生成调用，上限就是模型单段时长（默认 15 秒）
- *   分镜（cut）  ＝ 段内的一次剪切，2–5 秒——短剧观众的注意力节奏
- *   分镜图       ＝ 每个分镜一张关键帧：第 1 个分镜的是主分镜图（钉在
- *                  0.00 秒），其余是子分镜图（各钉在自己的切点时刻）
+ *   세그먼트 = 비디오 생성 호출, 상한은 모델의 단일 세그먼트 길이입니다(기본값 15초).
+ *   컷 = 세그먼트 내의 컷, 2~5초 – 촌극 청중의 주의 집중 시간
+ *   스토리보드 = 각 스토리보드에 대해 하나의 키프레임: 첫 번째 스토리보드는 기본 스토리보드입니다(다음에 고정됨).
+ *                  0.00초), 나머지는 하위 스토리보드입니다(각각 자체 컷오프 순간이 정해져 있음).
  *
- * 一段的画面由这串分镜图 + 一条 H3 提示词共同控制：多图对齐指令
- * 把每张图钉在对应秒数上，[Shot k] 的切点时刻和分镜秒数逐一对账。
- * 多切一刀的成本几乎为零，所以不心疼分镜数量，只守节奏。
+ * 그림의 한 섹션은 이 일련의 스토리보드 + H3 프롬프트 단어: 다중 그림 정렬 명령에 의해 공동으로 제어됩니다.
+ * 각 사진을 해당 초 수에 고정하고 [Shot k]의 컷오프 순간과 촬영 초 수를 하나씩 조정합니다.
+ * 추가 컷을 만드는 데 드는 비용이 거의 0에 가깝기 때문에 콘티 수는 걱정하지 않고 리듬에 충실합니다.
  */
 
 export const DEFAULT_PARAMS = {
-  maxSegmentSeconds: 15, // 视频模型单段生成上限（秒）
-  minCutSeconds: 2,      // 单个分镜下限
-  maxCutSeconds: 5,      // 单个分镜上限——3 秒左右是短剧的呼吸
-  maxOnScreen: 3,        // 单个分镜同框人数上限，超了必须带拆解说明
-  tolerance: 0.15,       // 每集总时长对剧本目标的容差
+  maxSegmentSeconds: 15, // 비디오 모델 단일 세그먼트 생성 상한(초)
+  minCutSeconds: 2,      // 단일 스토리보드의 하한
+  maxCutSeconds: 5,      // 스토리보드 한 장의 상한 - 약 3초가 짧은 연극의 숨결
+  maxOnScreen: 3,        // 단일 스토리보드에는 동일한 프레임에 참여할 수 있는 최대 인원이 있습니다. 한계를 초과하는 경우 분해 지침을 제공해야 합니다.
+  tolerance: 0.15,       // 스크립트 목표에 대한 총 에피소드 길이의 허용 범위
 };
 
 export function paramsOf(doc) {
@@ -37,54 +37,29 @@ export function paramsOf(doc) {
 
 /**
  * 숏 사이즈 enum: 보드의 내용 언어(contentLangOf)에 맞는 단어가 그 컷의 콘티 이미지 프롬프트에
- * 들어 있어야 한다(ko → `ko` 단어, zh → `zh` 단어). 겹치는 단어는 원본과 같은 방식으로 다룬다:
- * 特写 가 大特写 안에 들어 있듯 클로즈업은 익스트림 클로즈업 안에 들어 있어서, close 컷에
+ * 클로즈업 가 익스트림 클로즈업 내부에 있을 것 같은 느낌은 내부에 들어오고 닫습니다.
  * 익스트림 클로즈업이라고 써도 통과한다(원본도 그렇게 느슨했다). 한국어는 띄어쓰기 차이
  * (와이드 샷 / 와이드샷)를 무시하고 비교한다.
  */
 export const SHOT_SIZES = {
-  'extreme-wide': { zh: '大远景', ko: '익스트림 와이드샷', phrase: 'extreme wide shot' },
-  wide: { zh: '全景', ko: '와이드샷', phrase: 'wide shot' },
-  medium: { zh: '中景', ko: '미디엄샷', phrase: 'medium shot' },
-  close: { zh: '特写', ko: '클로즈업', phrase: 'close-up' },
-  'extreme-close': { zh: '大特写', ko: '익스트림 클로즈업', phrase: 'extreme close-up' },
+  'extreme-wide': { ko: '익스트림 와이드샷', phrase: 'extreme wide shot' },
+  wide: { ko: '와이드샷', phrase: 'wide shot' },
+  medium: { ko: '미디엄샷', phrase: 'medium shot' },
+  close: { ko: '클로즈업', phrase: 'close-up' },
+  'extreme-close': { ko: '익스트림 클로즈업', phrase: 'extreme close-up' },
 };
 
-/** 콘티 이미지 프롬프트에 숏 사이즈 단어가 있는지: ko 는 공백을 무시하고, zh 는 원본 그대로 includes. */
+
 export function frameHasSize(frame, size, lang = 'ko') {
-  const word = SHOT_SIZES[size]?.[lang === 'zh' ? 'zh' : 'ko'];
+  const word = SHOT_SIZES[size]?.ko;
   if (!word) return false;
-  if (lang === 'zh') return String(frame ?? '').includes(word);
+
   const squash = (x) => String(x ?? '').replace(/\s+/g, '');
   return squash(frame).includes(squash(word));
 }
 
-/** 运镜枚举：直接用 H3 官方词表，原样写进该分镜的 [Shot k] 段落。 */
-export const CAMERA_MOVES = {
-  'Static Shot': '固定',
-  'Push In': '推',
-  'Pull Out': '拉',
-  'Zoom In': '变焦推',
-  'Zoom Out': '变焦拉',
-  'Pan Left': '左摇',
-  'Pan Right': '右摇',
-  'Truck Left': '左移',
-  'Truck Right': '右移',
-  'Tilt Up': '仰摇',
-  'Tilt Down': '俯摇',
-  'Pedestal Up': '升',
-  'Pedestal Down': '降',
-  'Arc Shot': '环绕',
-  'Tracking Shot': '跟拍',
-  'Shake Slightly': '轻微晃动',
-  'Shake Strongly': '强烈晃动',
-  'POV': '主观视角',
-  'Roll Clockwise': '顺旋',
-  'Roll Counterclockwise': '逆旋',
-};
-
+/** Shot 열거: H3 공식 어휘를 직접 활용하여 스토리보드의 [Shot k] 문단을 그대로 작성합니다.*/
 /**
- * 카메라 무빙의 한국어 표기(한국 촬영 현장 용어). CAMERA_MOVES(중국어)와 키가 같다.
  * promptLang=ko 인 H3 프롬프트는 각 [숏 k] 줄에 이 단어가 들어 있어야 한다.
  */
 export const CAMERA_MOVES_KO = {
@@ -110,60 +85,40 @@ export const CAMERA_MOVES_KO = {
   'Roll Counterclockwise': '반시계 방향 롤',
 };
 
-/** 언어별 카메라 무빙 단어(zh → CAMERA_MOVES, ko → CAMERA_MOVES_KO). */
-export const cameraTerm = (camera, lang = 'ko') => (lang === 'zh' ? CAMERA_MOVES : CAMERA_MOVES_KO)[camera];
 
-/** 稳定性枚举：跟运镜是两件事——固定机位也可以微晃。 */
-export const STABILITY = { stable: '稳定', 'slight-shake': '微晃', handheld: '手持' };
-export const STABILITY_KO = { stable: '안정', 'slight-shake': '약간 흔들림', handheld: '핸드헬드' };
+export const cameraTerm = (camera) => CAMERA_MOVES_KO[camera];
+
+/** 안정성 열거: 카메라를 움직이는 것과는 두 가지가 다릅니다. 고정된 카메라 위치도 약간 흔들릴 수 있습니다.*/
+export const STABILITY = { stable: '안정', 'slight-shake': '약간 흔들림', handheld: '핸드헬드' };
 
 /**
- * 构图量化字段（每镜必填）。纯参考图出片时没有分镜图替正文说清
- * 「多近、谁在哪、眼睛看哪」，这些信息要么写成字，要么就地消失。
+ * 구성 수량화 필드(각 샷에 필요) 본문의 내용을 명확히 하기 위해 스토리보드 없이 순수 참고 사진을 제작하였습니다.
+ * "얼마나 가까이 있는지, 누가 어디에 있는지, 시선이 어디로 향하고 있는지" 이런 정보들은 글로 쓰이기도 하고 그 자리에서 사라지기도 한다.
  */
 export const COMPOSITION_FIELDS = ['lens', 'cameraPosition', 'composition', 'eyeline', 'focus', 'stability'];
 
 const CJK = /[㐀-鿿぀-ヿ가-힯]/;
 const HANGUL = /[가-힯]/;
-const HANGUL_G = /[가-힯ᄀ-ᇿ㄰-㆏]/g;
-const HAN_G = /[㐀-䶿一-鿿]/g;
 const r1 = (n) => Math.round(n * 10) / 10;
 
 /*
  * 보드의 내용 언어(한국어판 추가) — 콘티 이미지 프롬프트(frame)와 숏 본문(shot)을 어떤 언어로
- * 쓰는지. 숏 사이즈 단어 검사, Seedance 프롬프트 뼈대 언어, 오류 문구의 「한국어/중국어」가
  * 이것을 따른다. 결정 순서(novel-script 의 대사 언어와 같은 규칙):
- *   JSON 최상위 lang(ko/zh) > frame·shot 문자 자동 감지(한글 수 vs 한자 수) > ko
  * lang 이 en(화면 언어만 영어)이거나 없으면 감지로 넘어간다. 그래서 lang 필드가 없는
- * 중국어 샘플 渡口 는 zh 로 감지되어 그대로 통과하고, 새 보드는 ko 가 기본이다.
  */
-export const CONTENT_LANGS = ['ko', 'zh'];
+export const CONTENT_LANGS = ['ko'];
 
-export function contentLangOf(board) {
-  if (CONTENT_LANGS.includes(board?.lang)) return board.lang;
-  let hangul = 0;
-  let han = 0;
-  for (const ep of board?.episodes ?? []) {
-    for (const seg of ep?.segments ?? []) {
-      for (const c of seg?.cuts ?? []) {
-        const text = `${c?.frame ?? ''}${c?.shot ?? ''}`;
-        hangul += (text.match(HANGUL_G) ?? []).length;
-        han += (text.match(HAN_G) ?? []).length;
-      }
-    }
-  }
-  return han > hangul ? 'zh' : 'ko';
-}
+export const contentLangOf = () => 'ko';
 
 /** 대사 한 줄의 <d> 언어 태그: 한글이 있으면 Korean, 그 밖의 CJK 는 Chinese(원본 관례). */
-export const dialogueTag = (text) => (HANGUL.test(String(text ?? '')) ? 'Korean' : 'Chinese');
+export const dialogueTag = () => 'Korean';
 
 /* ------------------------------------------------------------------ */
-/* H3 提示词的确定性骨架                                                 */
+/* 프롬프트 단어의 H3 결정론적 골격*/
 /* ------------------------------------------------------------------ */
 /*
- * 结构由 H3 官方规范（h3-prompt-writing skill）定死，而且对齐指令和
- * 切点时刻都能从分镜结构推导出来——所以逐字设门，一个字符都不许漂。
+ * 구조는 H3 공식 사양(h3-prompt-writing Skill)에 의해 결정되며, 정렬 지침과
+ * 컷오프 순간은 모두 스토리보드 구조에서 추론할 수 있습니다. 따라서 게이트는 단어 하나하나가 설정되고 캐릭터가 표류하는 것은 허용되지 않습니다.
  */
 
 export const H3_I2VA_LINE =
@@ -171,21 +126,9 @@ export const H3_I2VA_LINE =
 export const H3_FIELDS = ['integrated_multimodal_description:', 'overall_soundscape:', 'non_diegetic_music:'];
 
 /**
- * 骨架 token 按语言取：默认英文（官方规范口径）；'zh' 整条中文、'ko' 整条韩文
- * （只保留 <d>[언어] 和 (S1) 两个模型级 token）。
+ * (유지 <d>[언어] 및 (S1) 두 가지 모델 수준 토큰만 해당)
  */
 export const H3_TOKENS = {
-  zh: {
-    i2va: '目标视频在 0.00 秒处完全参照图 1（来自镜头 1）。',
-    alignHead: '参考图与目标视频的对齐——',
-    alignItem: (k, t) => `图 ${k}（来自镜头 ${k}）对齐目标视频 ${t} 秒处`,
-    alignSep: '；',
-    alignTail: '。',
-    fields: ['整体视听描述：', '整体音景：', '非叙事配乐：'],
-    shot: (k) => `[镜头 ${k}]`,
-    cutMark: (k, time) => `[镜头 ${k}] 于 ${time}，`,
-    noMusic: '无',
-  },
   ko: {
     i2va: '타깃 영상의 0.00초 지점에서 그림 1(숏 1)을 완전히 참조한다.',
     alignHead: '참조 그림과 타깃 영상의 정렬 — ',
@@ -210,7 +153,7 @@ export const H3_TOKENS = {
   },
 };
 
-/** 段内切点时刻表：[0, c1, c1+c2, …]（不含结尾）。 */
+/** 세그먼트 내 접선 지점의 타임테이블: [0, c1, c1+c2, …](끝 제외).*/
 export function cutStarts(cuts) {
   const starts = [];
   let t = 0;
@@ -221,7 +164,7 @@ export function cutStarts(cuts) {
   return starts;
 }
 
-/** [Shot k] 的切点时刻格式：00:03.000（分:秒.毫秒）。 */
+/** [Shot k] 컷 포인트 시간 형식: 00:03.000(분: 초. 밀리초).*/
 export function h3CutTime(t) {
   const m = Math.floor(t / 60);
   const s = Math.floor(t % 60);
@@ -230,27 +173,27 @@ export function h3CutTime(t) {
 }
 
 /**
- * 首行对齐指令：单分镜的段用 I2VA 固定句式；多分镜的段把每张分镜图
- * 钉在自己的切点秒数上。整行由分镜结构推导，validate 逐字对账。
+ * 정렬 지침의 첫 번째 줄: 단일 미러 세그먼트는 I2VA를 사용하여 문장 패턴을 수정합니다. 다중 미러 세그먼트는 각 스토리보드를 사용합니다.
+ * 자신의 컷오프 초에 못 박혔습니다. 전체 라인은 스토리보드 구조에서 파생되었으며 그대로 검증되었습니다.
  */
 export function h3AlignmentLine(cuts, lang = 'en') {
-  const tk = H3_TOKENS[lang] ?? H3_TOKENS.zh;
+  const tk = H3_TOKENS[lang] ?? H3_TOKENS.en;
   if (!cuts || cuts.length <= 1) return tk.i2va;
   const starts = cutStarts(cuts);
   const parts = cuts.map((c, i) => tk.alignItem(i + 1, starts[i].toFixed(2)));
   return `${tk.alignHead}${parts.join(tk.alignSep)}${tk.alignTail}`;
 }
 
-/** 台词/画面文字之外的部分——H3 要求它全英文，人名也只许出现在 <d> 里。 */
+/** 대사/화면 텍스트 이외의 부분 - H3에서는 반드시 영어로 작성해야 하며, 이름은 <d>로만 나타날 수 있습니다.*/
 export function h3Remainder(prompt) {
   return String(prompt ?? '')
     .replace(/<d>[\s\S]*?<\/d>/g, ' ')
     .replace(/"[^"\n]*"/g, ' ');
 }
 
-/** 把 h3Prompt 的描述正文按 [镜头 k] / [Shot k] 切成每个分镜自己的段落。 */
+/** [카메라 k] / [Shot k]에 따라 h3Prompt의 설명 텍스트를 각 스토리보드에 대한 자체 단락으로 자릅니다.*/
 export function h3CutSlices(prompt, cutCount, lang = 'en') {
-  const tk = H3_TOKENS[lang] ?? H3_TOKENS.zh;
+  const tk = H3_TOKENS[lang] ?? H3_TOKENS.en;
   const h3 = String(prompt ?? '');
   const bodyStart = h3.indexOf(tk.fields[0]);
   const bodyEnd = h3.indexOf(tk.fields[1]);
@@ -270,60 +213,38 @@ export function h3CutSlices(prompt, cutCount, lang = 'en') {
 }
 
 /* ------------------------------------------------------------------ */
-/* Seedance 提示词：程序按官方结构拼                                       */
+/* Seedance 프롬프트 단어: 프로그램은 공식 구조에 따라 철자됩니다.*/
 /* ------------------------------------------------------------------ */
 /*
- * 写法见 references/seedance-prompt.md。模型只写每一切的镜头正文（cut.shot），
- * 其余全由这里拼：参考图声明、段级走位、逐镜量化字段、台词 {}、音效 <>、
- * 配乐（）、编号约束。时间层用镜头顺序表达，不写秒数——官方说精确时间不稳定。
- * 画风层（视觉风格）不在这里：它由调用方在提交时附加。
+ * 작성 방법은 reference/seedance-prompt.md를 참조하세요. 모델은 모든 것의 카메라 텍스트(cut.shot)만 작성하고,
+ * 참조 그림 선언, 세그먼트 수준 위치 지정, 샷별 양자화 필드, 라인 {}, 사운드 효과 <> 등 나머지 사항은 모두 여기에 설명되어 있습니다.
+ * soundtrack(), 숫자 제약. 시간 레이어는 초를 쓰지 않고 카메라 시퀀스로 표현되는데, 관계자들은 정확한 시간이 불안정하다고 말합니다.
+ * 스타일 레이어(비주얼 스타일)는 여기에 없습니다. 제출 시 호출자가 첨부합니다.
  */
 
-// 运镜行用完整的中文说法；词表里本来就完整的原样用（ko 도 같은 방식）
-const SEEDANCE_CAMERA = { 'Static Shot': '固定镜头', 'Push In': '推镜', 'Pull Out': '拉镜' };
+
 const SEEDANCE_CAMERA_KO = { 'Static Shot': '고정 숏', 'Tracking Shot': '트래킹 숏' };
-export const seedanceCamera = (camera, lang = 'zh') =>
-  lang === 'ko'
-    ? SEEDANCE_CAMERA_KO[camera] ?? CAMERA_MOVES_KO[camera] ?? ''
-    : SEEDANCE_CAMERA[camera] ?? CAMERA_MOVES[camera] ?? '';
+export const seedanceCamera = (camera) => SEEDANCE_CAMERA_KO[camera] ?? CAMERA_MOVES_KO[camera] ?? '';
 
 /**
- * 镜头正文里不许出现的东西：这些由程序按真实结构加，正文写了就会重复或错位。
- * 한국어판: 초 / 숏·샷 번호 / @이미지 도 같은 이유로 막는다(중국어 패턴은 그대로).
+ * 카메라 텍스트에 표시할 수 없는 사항: 이는 실제 구조에 따라 프로그램에 의해 추가되며 텍스트가 작성되면 반복되거나 위치가 잘못됩니다.
  * 각 항목의 셋째 값은 메시지 언어별 이름표.
  */
 export const SEEDANCE_FORBIDDEN = [
-  [/\d+(?:\.\d+)?\s*(?:[–\-~至到]\s*\d+(?:\.\d+)?\s*)?(?:秒|초)|\d{1,2}:\d{2}/, '时间', '시간'],
-  [/【镜头|镜头\s*\d|【숏|(?:숏|샷)\s*\d/, '镜头编号', '숏 번호'],
-  [/@\s*\[?(?:图片|이미지)|<Picture|\[(?:Shot|숏|镜头)|<\/?d>/i, '图片引用或 H3 标记', '이미지 참조 또는 H3 표기'],
-  [/[{}<>（）]/, '协议符号（台词 {} 从剧本取，音效 <> 与配乐（）由程序套）', '프로토콜 기호(대사 {} 는 대본에서 가져오고, 효과음 <> 와 음악（）는 프로그램이 씌운다)'],
+  [/\d+(?:\.\d+)?\s*(?:[–\-~]\s*\d+(?:\.\d+)?\s*)?초|\d{1,2}:\d{2}/, '시간'],
+  [/【숏|(?:숏|샷)\s*\d/, '숏 번호'],
+  [/@\s*\[?(?:图片|이미지)|<Picture|\[(?:Shot|숏)|<\/?d>/i, '이미지 참조 또는 H3 표기'],
+  [/[{}<>（）]/, '프로토콜 기호(대사 {} 는 대본에서 가져오고, 효과음 <> 와 음악（）는 프로그램이 씌운다)'],
 ];
 
-export const SEEDANCE_NO_SUBTITLES = '保持无字幕，避免生成任何文字或字幕';
-export const SEEDANCE_NO_TWINS = '视频全程禁止出现外形、着装、配饰完全一致的人物';
 
 /**
  * Seedance 프롬프트 뼈대의 언어별 문구. 공식 지침은 「대사 언어를 통일하고 중·영 혼용을 피하라」고
  * 하므로, 한국어 보드(contentLangOf = ko)는 뼈대까지 한국어로 짠다. 기호({} <> （）)는 공식 규정 그대로.
  */
 export const SEEDANCE_TEXT = {
-  zh: {
-    ref: (i) => `@[图片${i}]`,
-    refInline: (i) => `@图片${i}`,
-    frameLabel: (k) => `分镜图 #${k}`,
-    blocking: '【人物关系与构图逻辑】',
-    shotHead: (k) => `【镜头${k}】`,
-    kv: (k, v) => `${k}：${v}`,
-    keys: { lens: '焦距', cameraPosition: '机位', composition: '构图', camera: '运镜', size: '景别', shot: '画面', lighting: '光影', line: '台词', eyeline: '视线落点', focus: '焦点', stability: '稳定性', sfx: '音效' },
-    frameRef: (n) => `（构图参考 @图片${n}）`,
-    vo: '以画外音说',
-    constraints: '【约束】',
-    noSubtitles: SEEDANCE_NO_SUBTITLES,
-    noTwins: SEEDANCE_NO_TWINS,
-    stability: STABILITY,
-  },
   ko: {
-    // 이미지 참조 토큰은 Seedance(即梦) 플랫폼이 인식하는 원래 형식 그대로 둔다 — 뼈대 문구만 한국어
+    // 이미지를 참조하는 것은 Seedance (i.e. dream) 플랫폼이 인식하는 원래 형식 그대로 유지다 — 뼈대 문구만 한국어
     ref: (i) => `@[图片${i}]`,
     refInline: (i) => `@图片${i}`,
     frameLabel: (k) => `콘티 이미지 #${k}`,
@@ -336,22 +257,21 @@ export const SEEDANCE_TEXT = {
     constraints: '【제약】',
     noSubtitles: '자막 없이 유지하고, 어떤 글자나 자막도 생성하지 않는다',
     noTwins: '영상 전체에서 외형·복장·장신구가 완전히 같은 인물이 나오지 않게 한다',
-    stability: STABILITY_KO,
+    stability: STABILITY,
   },
 };
-export const SEEDANCE_NO_SUBTITLES_KO = SEEDANCE_TEXT.ko.noSubtitles;
-export const SEEDANCE_NO_TWINS_KO = SEEDANCE_TEXT.ko.noTwins;
+export const SEEDANCE_NO_SUBTITLES = SEEDANCE_TEXT.ko.noSubtitles;
+export const SEEDANCE_NO_TWINS = SEEDANCE_TEXT.ko.noTwins;
 
 /**
- * 附件两条路：这一段每切都有分镜图 → 分镜路径，只挂分镜图；否则 → 参考图路径，
- * 挂场景、人物、道具的设定图，已有的分镜图接在后面并在对应镜头注明构图参考。
- * 越需要精准参考的越靠前：场景 → 人物 → 道具 → 分镜图。
+ * 첨부 파일을 첨부하는 방법은 두 가지가 있습니다. 이 섹션의 각 부분에는 스토리보드 → 스토리보드 경로가 있으며 스토리보드만 걸려 있습니다. 그렇지 않으면 → 참조 사진 경로,
+ * 장면, 캐릭터, 소품의 설정그림을 걸어보세요. 뒷면에 기존 스토리보드를 연결하고 해당 카메라에 구성 참조를 표시합니다.
+ * 정확한 참조가 필요할수록 장면 → 캐릭터 → 소품 → 스토리보드 순으로 높아집니다.
  *
- * @param scene  expandScript 展开后的那一场（取台词原文）；没有剧本时台词行写 {}
- * @param names  { scene(id), char(id), prop(id) } → 显示名
- * @param image  (kind, rel) → src|null，与报告同一个定位函数，判断分镜图在不在
- * @param constraints 调用方的全局约束，逐条拼进【约束】
- * @param lang   뼈대 언어 'ko' | 'zh'. 생략하면 이 세그먼트의 frame/shot 문자로 감지(contentLangOf)
+ * @param scene ExpandScript 확장 후 장면(줄의 원본 텍스트 가져오기); 스크립트가 없으면 다음 줄을 작성하세요. {}
+ * @param names { scene(id), char(id), prop(id) } → 표시 이름
+ * @param image (kind, rel) → src|null, 스토리보드 존재 여부를 확인하기 위한 보고서와 동일한 위치 지정 기능
+ * @param 제약 호출자의 전역 제약 조건, [제약 조건]을 하나씩 입력
  * @returns {{ prompt: string, refs: {kind, label, file}[] }}
  */
 export function seedancePrompt(seg, { scene = null, names = {}, image = null, constraints = [], lang = null } = {}) {
@@ -384,7 +304,7 @@ export function seedancePrompt(seg, { scene = null, names = {}, image = null, co
   if (blocking) out.push(L.blocking, blocking, '');
 
   cuts.forEach((cut, ci) => {
-    // 每一行只在有内容时出现；台词行例外——没有台词也写 {}，告诉模型这一镜不说话
+    // 각 줄은 내용이 있을 때만 나타납니다. 예외는 라인 line입니다. 라인이 없더라도 {}를 작성하여 이 장면이 말하지 않는다는 것을 모델에 알립니다.
     const line = (k, v) => {
       const text = String(v ?? '').trim();
       if (text) out.push(L.kv(k, text));
@@ -393,8 +313,8 @@ export function seedancePrompt(seg, { scene = null, names = {}, image = null, co
     line(K.lens, cut?.lens);
     line(K.cameraPosition, cut?.cameraPosition);
     line(K.composition, cut?.composition);
-    line(K.camera, seedanceCamera(cut?.camera, L === SEEDANCE_TEXT.ko ? 'ko' : 'zh'));
-    line(K.size, SHOT_SIZES[cut?.size]?.[L === SEEDANCE_TEXT.ko ? 'ko' : 'zh']);
+    line(K.camera, seedanceCamera(cut?.camera));
+    line(K.size, SHOT_SIZES[cut?.size]?.ko);
     const ref = frameRef.get(ci);
     const shot = String(cut?.shot ?? '').trim();
     if (shot) out.push(L.kv(K.shot, `${shot}${ref ? L.frameRef(ref) : ''}`));
@@ -403,7 +323,7 @@ export function seedancePrompt(seg, { scene = null, names = {}, image = null, co
     const spoken = scene && Number.isInteger(from) && Number.isInteger(to)
       ? scene.beats.slice(from - 1, to).filter((b) => b.kind === 'line')
       : [];
-    // 台词逐字进 {}；身份与语气由镜头正文交代，画外音按官方写法标在 {} 外面
+    // 해당 줄은 {}에 그대로 입력됩니다. 카메라 본문에 아이덴티티와 어조가 설명되어 있고, 공식 작문 방식에 따라 성우가 {} 밖에 표시되어 있습니다.
     out.push(L.kv(K.line, spoken.length ? spoken.map((b) => `${b.speaker === 'VO' ? L.vo : ''}{${b.text}}`).join(' ') : '{}'));
     line(K.eyeline, cut?.eyeline);
     line(K.focus, cut?.focus);
@@ -418,7 +338,7 @@ export function seedancePrompt(seg, { scene = null, names = {}, image = null, co
   if (music) out.push(`（${music}）`);
   if (soundscape || music) out.push('');
 
-  // 本管线不要字幕；同段多人同框时禁双胞胎——官方已知坑，放进约束末尾
+  // 이 파이프라인에는 자막이 필요하지 않습니다. 같은 단락에서 여러 사람이 같은 프레임에 있을 때 쌍둥이는 금지됩니다. 공식적으로 알려진 함정이므로 제한 끝에 넣으세요.
   const rules = [...constraints.map((c) => String(c).trim()).filter(Boolean)];
   if (!rules.includes(L.noSubtitles)) rules.push(L.noSubtitles);
   const crowded = cuts.some((c) => (c?.characters ?? []).filter((id) => id !== 'VO').length >= 2);
@@ -428,37 +348,23 @@ export function seedancePrompt(seg, { scene = null, names = {}, image = null, co
 }
 
 /* ------------------------------------------------------------------ */
-/* 剧本节拍展开                                                          */
+/* 대본의 비트가 펼쳐진다*/
 /* ------------------------------------------------------------------ */
 /*
- * 与 novel-script 相同的计秒规则，这里刻意重新实现而不是跨目录
- * import——每个 skill 必须自包含、可以单独拷走。参数从 script.json
- * 的 params 里读，两边天然一致。
+ * 소설 대본과 동일한 초 규칙이 디렉토리 전체가 아닌 여기에서 의도적으로 다시 구현되었습니다.
+ * 가져오기 - 각 스킬은 독립적이어야 하며 별도로 복사할 수 있습니다. script.json의 매개변수
+ * 매개변수를 읽으면 양쪽이 자연스럽게 일치합니다.
  */
 
 const SCRIPT_DEFAULTS = { charsPerSecond: 6.5, actionSeconds: 2.5 };
-/** 대사 낭독 속도 기본값(novel-script 와 같은 값): 한국어 6.5음절/초, 중국어 4.5字/초. params 가 있으면 그쪽이 우선. */
-export const SPEECH_DEFAULTS = { ko: { charsPerSecond: 6.5 }, zh: { charsPerSecond: 4.5 } };
+/** params가 있으면 그 쪽이 우선입니다.*/
+export const SPEECH_DEFAULTS = { ko: { charsPerSecond: 6.5 }};
 const lineChars = (line) => String(line ?? '').replace(/\s+/g, '').length;
 
-/** 대본의 대사 언어: JSON 최상위 lang(ko/zh) > 대사 문자 감지(한글 수 vs 한자 수) > ko — novel-script 와 같은 규칙. */
-export function speechLangOf(script) {
-  if (SPEECH_DEFAULTS[script?.lang]) return script.lang;
-  let hangul = 0;
-  let han = 0;
-  for (const ep of script?.episodes ?? []) {
-    for (const sc of ep?.scenes ?? []) {
-      for (const b of sc?.flow ?? []) {
-        if (typeof b?.line !== 'string') continue;
-        hangul += (b.line.match(HANGUL_G) ?? []).length;
-        han += (b.line.match(HAN_G) ?? []).length;
-      }
-    }
-  }
-  return han > hangul ? 'zh' : 'ko';
-}
 
-/** 把 script.json 展开成分镜要认领的节拍清单：ep → scenes → beats。 */
+export const speechLangOf = () => 'ko';
+
+/** script.json을 구성 요소가 요구할 비트 목록(ep → scene → beats)으로 확장합니다.*/
 export function expandScript(script) {
   const p = { ...SCRIPT_DEFAULTS, ...SPEECH_DEFAULTS[speechLangOf(script)], ...(script?.params ?? {}) };
   const eps = new Map();
@@ -489,23 +395,22 @@ export function expandScript(script) {
 export const segSeconds = (segment) => r1((segment?.cuts ?? []).reduce((n, c) => n + (c?.seconds ?? 0), 0));
 
 /* ------------------------------------------------------------------ */
-/* 镜头配方卡库（可选挂载）                                               */
+/* 카메라 레시피 카드 라이브러리(옵션 장착)*/
 /* ------------------------------------------------------------------ */
 /*
- * shot-recipes 是可选挂载的卡库：给了 --shots <卡片目录> 才有 shot-recipe
- * 这道门。两个 skill 必须各自独立、谁没有谁都能跑，所以这里刻意不
- * import shot-recipes.mjs，自己写一份受限 frontmatter 解析——与
- * expandScript 同一个先例（跨目录 import 会让 skill 拷不走）。
+ * Shot-recipes는 선택적으로 마운트된 카드 라이브러리입니다. Shot-recipe는 --shots <카드 디렉터리>가 지정된 경우에만 사용할 수 있습니다.
+ * 이 문. 두 기술은 서로 독립적이어야 하며, 둘 중 어느 것도 없이는 실행될 수 없습니다.
+ * Shot-recipes.mjs를 가져와서 스스로 구문 분석하는 제한된 머리말을 작성하세요.
+ * ExpandScript와 동일한 선례입니다(디렉터리 간 가져오기로 인해 스킬을 복사할 수 없게 됩니다).
  *
- * 只取门要用的机器字段，正文一概不读；语法受限到只认 `key: 标量` 与
- * `key: [a, b, c]` 行内数组——受限就没有歧义，25 行足够。卡片格式的合法性
- * 由 shot-recipes 自己的 lint 负责，这边只管读得懂的部分。
+ * `key: [a, b, c]` 인라인 배열 - 제한된 경우 모호함이 없으며 25개 행이면 충분합니다. 카드 형식 합법성
+ * Shot-recipes 자체 Lint가 이에 대한 책임이 있으며, 여기서는 이해할 수 있는 부분만 다룹니다.
  */
 
 const RECIPE_FIELDS = new Set(['id', 'name', 'name_en', 'cuts', 'must_phrases', 'sizes', 'cameras']);
 const unquote = (s) => String(s).replace(/^['"](.*)['"]$/, '$1').trim();
 
-/** 受限 frontmatter 解析：只回机器字段，没有 id 就当不是卡片。 */
+/** 제한된 머리말 구문 분석: 기계 필드만 반환됩니다. 신분증이 없을 경우 카드가 아닌 것으로 처리됩니다.*/
 export function parseCardFields(text) {
   const m = /^---\r?\n([\s\S]*?)\r?\n---/.exec(String(text ?? ''));
   if (!m) return null;
@@ -526,7 +431,7 @@ export function parseCardFields(text) {
   return card.id ? card : null;
 }
 
-/** 读卡片目录 → Map<id, 机器字段>。只吃顶层 .md（en/ 是正文翻译，机器字段只有一份）。 */
+/** 카드 디렉토리 읽기 → Map<id, machine field>. 최상위 .md만 먹습니다(en/은 텍스트 번역이고 기계 필드의 복사본은 하나만 있습니다).*/
 export function loadRecipes(dir) {
   const root = resolve(dir);
   const cards = new Map();
@@ -539,12 +444,12 @@ export function loadRecipes(dir) {
 }
 
 /*
- * 建议景别 / 运镜**刻意不设门**，只在报告里提示偏离，理由三条：
- *   1. 配方是语汇不是法条——同一张卡在竖屏与横屏、两人与三人、有台词
- *      与无台词的情况下，景别会合理偏移（卡库那边把它们存成集合而不是
- *      序列，就是从结构上杜绝升级成硬门）
- *   2. 可选挂载的东西一旦变严就没人挂——挂了反而被拦，下次就不挂了
- *   3. 仓库已有明文判例：误拦的门比没有门更糟，门的信用比数量重要
+ * 장면 분류/카메라 이동에 대한 게이트가 없는 것이 권장되며 다음 세 가지 이유로 보고서에는 편차만 기록됩니다.
+ *   1. 공식은 법적 규칙이 아닌 어휘입니다. 동일한 카드가 수직 및 수평 화면에서 2인과 3인 사이에 선으로 나타납니다.
+ *      선이 없으면 장면이 적절하게 오프셋됩니다(Kaku는 이를 대신 세트로 저장합니다).
+ *      순서는 하드 도어로의 업그레이드를 구조적으로 방지하는 것을 의미합니다)
+ *   2. 옵션 마운트가 더 엄격해지면 아무도 마운트하지 않습니다. - 마운트하면 차단되며 다음에는 마운트할 수 없습니다.
+ *   3. 창고에는 명확한 법적 판례가 있습니다. 실수로 문을 막는 것은 문이 전혀 없는 것보다 나쁘고, 문의 신뢰성이 수량보다 더 중요합니다.
  */
 export function recipeDrift(cut, card) {
   const sizes = Array.isArray(card?.sizes) ? card.sizes : [];
@@ -556,23 +461,23 @@ export function recipeDrift(cut, card) {
 }
 
 /* ------------------------------------------------------------------ */
-/* 门失败累积                                                           */
+/* 게이트 실패 누적*/
 /* ------------------------------------------------------------------ */
 /*
- * 每次 validate / checkup 的结果本来跑完就没了，于是「模型最常违反哪条规则」
- * 只能靠印象。这里把每次运行与每条失败追加到工作目录的 .gates.jsonl，
- * stats 子命令再读回来，回答三个问题：
- *   哪道门最常响   → 那条规则模型最常无视，措辞该改
- *   哪道门从没响过 → 可能是死门，或者规则已经被模型内化了
- *   失败详情长什么样 → 反复出现却没有门的那类问题，只能靠人看这些自由文本
+ * 각 검증/점검 결과는 실행 후 사라지므로 "모델이 가장 자주 위반하는 규칙은 무엇입니까?"
+ * 노출에만 의존할 수 있습니다. 여기에서 각 실행과 각 실패는 작업 디렉터리의 .gates.jsonl에 추가됩니다.
+ * stats 하위 명령은 다시 읽고 세 가지 질문에 답합니다.
+ *   어느 문이 가장 많이 울리는지 → 모델이 가장 많이 무시하고 다르게 표현해야 하는 규칙은 무엇입니까?
+ *   두드리지 않는 문 → 죽음의 문일 수도 있고, 모델이 규칙을 내면화한 것일 수도 있습니다.
+ *   실패의 세부 사항은 무엇입니까? → 반복적으로 나타나지만 해결 방법이 없는 문제의 종류는 사람들에게만 의존하여 이러한 무료 텍스트를 읽을 수 있습니다.
  *
- * 刻意做成纯函数 + CLI 负责 IO：自测不落盘也能验。
- * 写不进去就静默跳过——日志是附加价值，不能让它挡住主流程。
+ * 의도적으로 순수한 기능으로 만들어 + CLI가 IO를 담당합니다. 디스크에 넣지 않고도 셀프 테스트를 할 수 있습니다.
+ * 기록할 수 없는 경우 조용히 건너뛰십시오. 로그는 추가된 값이므로 기본 프로세스를 차단하도록 허용할 수 없습니다.
  */
 
 export const GATE_LOG = '.gates.jsonl';
 
-/** 一次运行产生的日志行（对象数组，CLI 负责序列化落盘）。 */
+/** 실행으로 생성된 로그 라인(객체 배열, CLI는 직렬화 및 배치를 담당함)*/
 export function gateLogEntries(gates, { doc = '', at = '' } = {}) {
   const list = Array.isArray(gates) ? gates : [];
   if (!list.length) return [];
@@ -584,7 +489,7 @@ export function gateLogEntries(gates, { doc = '', at = '' } = {}) {
   return rows;
 }
 
-/** 汇总日志行。allGates 给全量门 id，用来找出「从没响过」的那些。 */
+/** 로그 줄을 요약합니다. allGates는 "벨이 울리지 않는" 게이트를 찾기 위해 모든 게이트 ID를 제공합니다.*/
 export function summarizeGateLog(entries, allGates = []) {
   const rows = (Array.isArray(entries) ? entries : []).filter((e) => e && typeof e === 'object');
   const runs = rows.filter((e) => e.kind === 'run');
@@ -611,13 +516,13 @@ export function summarizeGateLog(entries, allGates = []) {
 /* stats                                                               */
 /* ------------------------------------------------------------------ */
 
-/** 报告与质量门共用的确定性统计。script 是硬前提——分镜离开剧本没有意义。 */
+/** 품질 게이트와 공유되는 결정론적 통계를 보고합니다. 대본은 어려운 전제입니다. 대본을 제외하고 스토리보드를 만드는 데에는 아무런 의미가 없습니다.*/
 export function computeStats(board, script) {
   const params = paramsOf(board);
   const expanded = expandScript(script);
   const episodes = [];
-  const batches = new Map(); // sceneId|lighting → 生成批次
-  const dialogue = [];       // 配音对齐单：段 × 分镜 × 说话人 × 台词
+  const batches = new Map(); // sceneId|조명 → 배치 생성
+  const dialogue = [];       // 더빙 정렬 시트: 세그먼트 × 스토리보드 × 스피커 × 라인
 
   for (const ep of board?.episodes ?? []) {
     const sEp = expanded.get(ep.ep);
@@ -687,111 +592,18 @@ export function computeStats(board, script) {
 }
 
 /* ------------------------------------------------------------------ */
-/* 质量门                                                               */
+/* 품질 게이트*/
 /* ------------------------------------------------------------------ */
 
 /*
  * 검증 메시지 표(한국어판 추가). 게이트의 판정 로직은 하나이고 문구만 언어별로 고른다.
  * 메시지 언어: ctx.lang(--lang) > JSON 최상위 lang > ko. 표에 없는 언어(en 등)는 ko 로 떨어진다 —
  * 영어 보고서는 렌더 단계에서 라벨과 「건너뜀」 문구만 따로 옮긴다(GATE_LABELS_EN).
- * zh 항목은 원본 중국어 문구를 한 글자도 바꾸지 않았다.
  */
 const LANG_NAME = {
-  zh: { zh: '中文', ko: '韩文', en: '英文' },
-  ko: { zh: '중국어', ko: '한국어', en: '영어' },
+  ko: { ko: '한국어', en: '영어' },
 };
 export const GATE_MSG = {
-  zh: {
-    sep: '；',
-    epMissing: (l) => `${l} 在剧本里不存在`,
-    idWrong: (i, want, got) => `第 ${i} 段应为 ${want}，实际「${got}」`,
-    segTotal: (sid, t) => `${sid} 共 ${t} 秒`,
-    alignMismatch: (sid, pl) => `${sid} 首行对齐指令和分镜结构对不上（promptLang=${pl}）`,
-    fieldsBad: (sid) => `${sid} 三个核心字段缺失或顺序不对`,
-    noShot1: (sid, tok) => `${sid} 描述正文缺 ${tok}`,
-    cutMarkMissing: (sid, mark) => `${sid} 缺「${mark}」——切点时刻必须等于前面分镜秒数的累计`,
-    enMixed: (sid) => `${sid} 的 h3Prompt 设定英文却在 <d> 台词之外混入了中文`,
-    notLang: (sid, pl) => `${sid} 设定${LANG_NAME.zh[pl] ?? pl}提示词（promptLang=${pl}），正文却写成了英文`,
-    nameInH3: (sid, name) => `${sid} 的 h3Prompt 在台词之外出现角色名「${name}」`,
-    noBlocking: (sid) => `${sid} 缺 blocking（人物关系与构图逻辑）`,
-    soundscapeSym: (sid) => `${sid} 的 soundscape 自带了 <>——程序会套`,
-    musicSym: (sid) => `${sid} 的 music 自带了括号——程序会套（）`,
-    sceneMissing: (sid, si, ep) => `${sid} 的 sceneIndex ${si} 在剧本第 ${ep} 集里不存在`,
-    sceneBack: (sid) => `${sid} 场次顺序倒退`,
-    cutLen: (cid, s) => `${cid} ${s} 秒`,
-    crowd: (cid, n) => `${cid} 同框 ${n} 人且没有拆解说明`,
-    sizeEnum: (cid, s) => `${cid} 景别「${s}」不在枚举里`,
-    sizeMissing: (cid, w) => `${cid} 分镜图提示词缺景别词「${w}」`,
-    cameraEnum: (cid, c) => `${cid} 运镜「${c}」不在 H3 词表里`,
-    noSlice: (cid, tok) => `${cid} 在 h3Prompt 里找不到对应的 ${tok} 段落`,
-    cameraMissing: (cid, tok, term) => `${cid} 的 ${tok} 段落缺运镜词「${term}」`,
-    frameEmpty: (cid) => `${cid} 的分镜图提示词为空`,
-    frameNotLang: (cid, cl) => `${cid} 的分镜图提示词不是${LANG_NAME.zh[cl]}`,
-    compMissing: (cid, list) => `${cid} 缺 ${list}`,
-    stabEnum: (cid, v, keys) => `${cid} 的 stability「${v}」不在枚举里（${keys}）`,
-    shotEmpty: (cid) => `${cid} 缺 shot（Seedance 镜头正文）`,
-    shotNotLang: (cid, cl) => `${cid} 的 shot 不是${LANG_NAME.zh[cl]}`,
-    shotForbidden: (cid, what) => `${cid} 的 shot 写了${what}`,
-    nameInShot: (cid, name) => `${cid} 的 Seedance 镜头正文出现角色名「${name}」`,
-    recipeMissing: (cid, id) => `${cid} 引用的配方「${id}」不在配方库里`,
-    recipePhrase: (cid, name, ph) => `${cid} 的分镜图提示词缺配方「${name}」的必备短语「${ph}」`,
-    charNotInScene: (cid, c) => `${cid} 的 ${c} 不在剧本该场人物里`,
-    propNotInScene: (cid, p) => `${cid} 的 ${p} 不在剧本该场道具里`,
-    dlgMissing: (sid, text) => `${sid} 的 h3Prompt 缺台词「${text}…」的 <d> 块`,
-    dlgTag: (sid, text, tag) => `${sid} 的 h3Prompt 台词「${text}…」的 <d> 语言标签应为 [${tag}]`,
-    fit: (cid, d, s) => `${cid} 台词 ${d} 秒装不进 ${s} 秒`,
-    recipeRun: (at, name, min, run) => `${at} 的配方「${name}」要 ${min} 格连排，这里只有 ${run} 格——多格配方靠连续同 recipe 的分镜表达`,
-    beatRange: (cid, from, to, n) => `${cid} 的节拍区间 [${from}, ${to}] 不合法（该场共 ${n} 拍）`,
-    unclaimed: (l, s, b) => `${l} 第 ${s} 场第 ${b} 拍没人认领`,
-    dupClaim: (l, s, b, id) => `${l} 第 ${s} 场第 ${b} 拍被 ${id} 重复认领`,
-    tailUnclaimed: (l, s, a, b) => `${l} 第 ${s} 场第 ${a}–${b} 拍没人认领`,
-    sceneEmpty: (l, s) => `${l} 第 ${s} 场整场没有分镜`,
-    under: (l, d, t, target) => `${l} 欠 ${d} 秒（${t}s / 目标 ${target}s）`,
-    over: (l, d, t, target) => `${l} 超 ${d} 秒（${t}s / 目标 ${target}s）`,
-    skipScript: '未提供 script.json，本门跳过（视为通过）',
-    skipNames: '未提供 outline/cast，本门跳过（视为通过）',
-    skipShots: '未挂载配方卡库（--shots <卡片目录>），本门跳过（视为通过）',
-    noRecipe: '本批分镜没有引用配方',
-    labels: {
-      coverage: '剧本节拍被恰好一次、按顺序、连续认领（分镜级）',
-      segmentCap: (max) => `每段 0 < 总秒数 ≤ ${max}（一次生成的上限）`,
-      cutLength: (min, max) => `每个分镜 ${min}–${max} 秒——短剧的注意力节奏`,
-      dialogueFit: '认领节拍的台词装得进分镜秒数',
-      epDuration: (pct) => `每集总时长在剧本目标 ±${pct}% 内`,
-      crowd: (max) => `单个分镜同框 ≤ ${max} 人，超了必须带拆解说明`,
-      segmentId: '段号 E01-01 格式、按顺序连号',
-      sizePhrase: (cl) => `景别${LANG_NAME.zh[cl]}词写进分镜图提示词`,
-      cameraPhrase: '运镜用 H3 官方词表，且出现在自己的 [Shot k] 段落里',
-      h3Structure: 'H3 首行对齐指令由分镜结构推导逐字对账，切点时刻逐个对',
-      h3Dialogue: '认领节拍的台词逐字进 H3 提示词的 <d> 块',
-      h3Lang: (pl) => `H3 提示词语言与设定一致（promptLang=${pl}，正文${pl === 'en' ? '全英文' : LANG_NAME.zh[pl] ?? pl}、骨架 token 官方英文格式）`,
-      framePrompt: (cl) => `分镜图提示词${LANG_NAME.zh[cl]}且非空`,
-      noNames: '视频提示词不含角色名（H3 正文与 Seedance 镜头正文；分镜图提示词直呼其名放行）',
-      composition: '构图量化字段齐全（每段 blocking；每镜焦距／机位／构图／视线落点／焦点／稳定性）',
-      seedanceShot: (cl) => `Seedance 镜头正文${LANG_NAME.zh[cl]}非空，不写时间、镜头编号、图片引用和协议符号`,
-      refs: '场次／人物／道具对账剧本',
-      shotRecipe: '引用的配方存在、必备短语进了分镜图提示词、多格配方连排够格数',
-    },
-    v: {
-      notObject: 'storyboard.json 不是对象',
-      noSource: '缺少 source（剧名）',
-      aspect: (a) => `aspectRatio 只能是 16:9 或 9:16，实际是「${a}」`,
-      noEpisodes: 'episodes 为空',
-      epLabel: (n) => `第 ${n} 集`,
-      epInt: (l) => `${l}的 ep 必须是正整数`,
-      epDup: (n) => `集号 ${n} 重复`,
-      noSegments: (l) => `${l}没有段`,
-      noSegId: (l) => `${l}有段缺 id`,
-      noSceneIndex: (sid) => `${sid} 缺 sceneIndex（剧本里第几场）`,
-      noH3: (sid) => `${sid} 缺 h3Prompt（H3 视频提示词，写法见 references/h3-prompt.md）`,
-      noCuts: (sid) => `${sid} 没有分镜`,
-      beats: (cid) => `${cid} 的 beats 必须是 [起, 止] 两个数`,
-      noSeconds: (cid) => `${cid} 缺 seconds`,
-      noChars: (cid) => `${cid} 缺 characters（空镜给空数组）`,
-      noFrame: (cid) => `${cid} 缺 frame（分镜图提示词，中文）`,
-      gateFail: (label, detail) => `质量门未过：${label}${detail ? `（${detail}）` : ''}`,
-    },
-  },
   ko: {
     sep: '; ',
     epMissing: (l) => `${l} 이(가) 대본에 없음`,
@@ -901,16 +713,16 @@ export function gateReport(board, ctx = {}) {
     id: [], size: [], camera: [], frame: [], names: [], refs: [],
     h3s: [], h3d: [], h3e: [], recipe: [], comp: [], sd: [],
   };
-  // 配方卡库是可选挂载：ctx.recipes 为空就整门跳过（不是「没有 cut 带 recipe」就跳过）
+  // 레시피 카드 라이브러리는 마운트 시 선택 사항입니다. ctx.recipes가 비어 있으면 전체 문을 건너뜁니다("레시피로 잘라내지 않고" 건너뛰지 않음).
   const recipes = ctx.recipes ?? null;
   let recipeRefs = 0;
-  // 提示词语言：默认英文——官方规范的口径（台词仍在 <d> 里保留原文）；'zh' 可切整条中文
+
   const promptLang = board?.promptLang ?? 'en';
-  // 보드의 내용 언어(frame / shot 을 쓰는 언어): lang(ko/zh) > 자동 감지 > ko
+
   const cl = contentLangOf(board);
 
-  // 视频提示词禁人名：outline 的名字 + cast 的名字与别名。这是 H3 与 Seedance 官方规范的要求，
-  // 不跟着语言变；分镜图提示词反过来直呼其名——名字指向挂上去的那张设定图
+  // 동영상에는 차단된 사람의 이름(개요 이름 + 출연자 이름 및 가명)이 표시됩니다. 이는 H3 및 Seedance의 공식 사양 요구 사항입니다.
+  // 언어에 따라 변경되지 않습니다. 스토리보드 메시지는 사람의 이름을 나타냅니다. 이름은 걸려 있는 설정 그림을 가리킵니다.
   const banned = [];
   for (const c of ctx.outline?.characters ?? []) if (c?.name) banned.push(c.name);
   for (const c of ctx.cast?.characters ?? []) {
@@ -923,7 +735,7 @@ export function gateReport(board, ctx = {}) {
     const sEp = expanded?.get(ep?.ep);
     if (expanded && !sEp) bad.refs.push(M.epMissing(label));
 
-    // 段号纪律：格式、集号一致、连号
+    // 섹션 번호 규정: 형식, 일관된 세트 번호, 연속 번호
     (ep?.segments ?? []).forEach((seg, i) => {
       const want = `${label}-${String(i + 1).padStart(2, '0')}`;
       if (seg?.id !== want) bad.id.push(M.idWrong(i + 1, want, seg?.id));
@@ -940,8 +752,8 @@ export function gateReport(board, ctx = {}) {
       }
 
       const h3 = String(seg?.h3Prompt ?? '');
-      // H3 结构：首行对齐指令逐字对账（由分镜结构按 promptLang 推导），三字段按序，切点时刻逐个对
-      const tk = H3_TOKENS[promptLang] ?? H3_TOKENS.zh;
+      // H3 구조: 정렬 명령의 첫 번째 줄의 축어적 조정(promptLang에 따른 스토리보드 구조에서 파생됨), 순서대로 세 개의 필드, 컷오프 지점에서 하나씩 조정.
+      const tk = H3_TOKENS[promptLang] ?? H3_TOKENS.en;
       const wantLine = h3AlignmentLine(cuts, promptLang);
       if (!h3.trimStart().startsWith(wantLine)) {
         bad.h3s.push(M.alignMismatch(sid, promptLang));
@@ -960,17 +772,17 @@ export function gateReport(board, ctx = {}) {
       }
       const rest = h3Remainder(h3);
       // en: <d> 밖에 CJK(한글 포함) 금지 — 한국어 대사는 <d>[Korean] 안에 있으니 영향 없음.
-      // ko: 본문에 한글이 있어야 함. zh(그 밖): 원본대로 CJK 가 있어야 함
+
       if (promptLang === 'en') {
         if (CJK.test(rest)) bad.h3e.push(M.enMixed(sid));
-      } else if (!(promptLang === 'ko' ? HANGUL : CJK).test(rest)) {
+      } else if (!HANGUL.test(rest)) {
         bad.h3e.push(M.notLang(sid, promptLang));
       }
       for (const name of banned) {
         if (rest.includes(name)) bad.names.push(M.nameInH3(sid, name));
       }
 
-      // 段级：走位是整段的空间地基；Seedance 的音效与配乐由程序套符号，字段里不许自带
+      // 세그먼트 수준: 움직임은 전체 세그먼트의 공간적 기초입니다. Seedance의 음향 효과와 사운드 트랙은 프로그램에 의해 설정되며 현장에 직접 가져오는 것은 허용되지 않습니다.
       if (!String(seg?.blocking ?? '').trim()) bad.comp.push(M.noBlocking(sid));
       if (/[<>]/.test(String(seg?.soundscape ?? ''))) bad.sd.push(M.soundscapeSym(sid));
       if (/[（）()]/.test(String(seg?.music ?? ''))) bad.sd.push(M.musicSym(sid));
@@ -997,13 +809,13 @@ export function gateReport(board, ctx = {}) {
         } else if (!frameHasSize(cut?.frame, cut.size, cl)) {
           bad.size.push(M.sizeMissing(cid, SHOT_SIZES[cut.size][cl]));
         }
-        if (!CAMERA_MOVES[cut?.camera]) {
+        if (!CAMERA_MOVES_KO[cut?.camera]) {
           bad.camera.push(M.cameraEnum(cid, cut?.camera));
         } else {
           const slice = slices[ci];
-          // en: 공식 영어 단어(소문자 비교), zh: CAMERA_MOVES 중국어 단어, ko: CAMERA_MOVES_KO 한국어 단어
+
           const term = promptLang === 'en' ? String(cut.camera).toLowerCase()
-            : promptLang === 'ko' ? CAMERA_MOVES_KO[cut.camera] : CAMERA_MOVES[cut.camera];
+            : CAMERA_MOVES_KO[cut.camera];
           if (slice == null) {
             bad.camera.push(M.noSlice(cid, tk.shot(ci + 1)));
           } else if (!(promptLang === 'en' ? slice.toLowerCase() : slice).includes(term)) {
@@ -1012,28 +824,28 @@ export function gateReport(board, ctx = {}) {
         }
         const frame = String(cut?.frame ?? '');
         if (!frame.trim()) bad.frame.push(M.frameEmpty(cid));
-        else if (!CJK.test(frame)) bad.frame.push(M.frameNotLang(cid, cl));
+        else if (!HANGUL.test(frame)) bad.frame.push(M.frameNotLang(cid, cl));
 
-        // 构图量化字段：每镜六项齐全，稳定性在枚举里
+        // 조성 정량화 필드: 각 렌즈마다 6개 항목이 완성되어 있으며, 안정성은 열거에 있습니다.
         const missing = COMPOSITION_FIELDS.filter((f) => !String(cut?.[f] ?? '').trim());
         if (missing.length) bad.comp.push(M.compMissing(cid, missing.join(' / ')));
         else if (!STABILITY[cut.stability]) bad.comp.push(M.stabEnum(cid, cut.stability, Object.keys(STABILITY).join(' / ')));
 
-        // Seedance 镜头正文：中文、非空、通用身份，不写程序会加的东西
+
         const shot = String(cut?.shot ?? '');
         if (!shot.trim()) bad.sd.push(M.shotEmpty(cid));
         else {
-          if (!CJK.test(shot)) bad.sd.push(M.shotNotLang(cid, cl));
-          for (const [re, whatZh, whatKo] of SEEDANCE_FORBIDDEN) {
-            if (re.test(shot)) bad.sd.push(M.shotForbidden(cid, M === GATE_MSG.zh ? whatZh : whatKo));
+          if (!HANGUL.test(shot)) bad.sd.push(M.shotNotLang(cid, cl));
+          for (const [re, whatKo] of SEEDANCE_FORBIDDEN) {
+            if (re.test(shot)) bad.sd.push(M.shotForbidden(cid, whatKo));
           }
           for (const name of banned) {
             if (shot.includes(name)) bad.names.push(M.nameInShot(cid, name));
           }
         }
 
-        // 镜头配方：id 在卡库里 + 每条必备短语进了本切的 frame
-        // 判定与 shot-recipes 的 checkRecipes 完全一致：两边小写化后 includes，逐条全中才算过
+        // 카메라 레시피: ID는 카드 라이브러리에 있고 각 필수 문구는 이 컷의 프레임에 있습니다.
+        // 판정은 Shot-Recipes의 checkRecipes와 동일합니다. 양쪽 모두 소문자로 include가 포함되어 모든 항목이 합격으로 간주됩니다.
         if (recipes && typeof cut?.recipe === 'string' && cut.recipe) {
           recipeRefs += 1;
           const card = recipes.get(cut.recipe);
@@ -1049,7 +861,7 @@ export function gateReport(board, ctx = {}) {
           }
         }
 
-        // 引用对账 + 台词装得下 + 台词逐字进 <d>
+        // 인용 조정 + 줄은 가장할 수 있음 + 줄은 단어 <d> 단위로 입력됩니다.
         if (scene) {
           const cast = new Set(scene.characters);
           for (const c of cut?.characters ?? []) {
@@ -1079,8 +891,8 @@ export function gateReport(board, ctx = {}) {
         }
       });
 
-      // 多格配方靠「连续同 id 的 run」表达（不引入新结构）：卡片 cuts 下限 ≥ 2 时，
-      // 连续段的长度不得小于该下限——单独挂一格的两格配方是没兑现的配方
+      // 다중 프레임 레시피는 "동일한 ID로 연속 실행"(새로운 구조가 도입되지 않음)으로 표현됩니다. 카드 컷의 하한이 ≥ 2인 경우,
+      // 연속 세그먼트의 길이는 이 하한보다 작아서는 안 됩니다. 한 프레임에만 걸려 있는 2프레임 레시피는 실현되지 않은 레시피입니다.
       if (recipes) {
         for (let i = 0; i < cuts.length; ) {
           const rid = cuts[i]?.recipe;
@@ -1101,7 +913,7 @@ export function gateReport(board, ctx = {}) {
       }
     }
 
-    // 节拍全覆盖：每场的节拍被恰好一次、按顺序、连续认领（分镜级）
+    // 전체 비트 적용: 각 장면의 비트는 정확히 한 번, 순서대로, 지속적으로 적용됩니다(스토리보드 수준).
     if (sEp) {
       for (const scene of sEp.scenes) {
         const claims = [];
@@ -1131,7 +943,7 @@ export function gateReport(board, ctx = {}) {
         }
       }
 
-      // 每集总时长对齐剧本目标
+      // 각 에피소드의 총 길이는 스크립트 목표에 맞춰 조정됩니다.
       if (sEp.targetSeconds > 0) {
         const total = (ep?.segments ?? []).reduce((n, s) => n + segSeconds(s), 0);
         const lo = sEp.targetSeconds * (1 - params.tolerance);
@@ -1165,7 +977,7 @@ export function gateReport(board, ctx = {}) {
   add('composition', ML.composition, eps.length > 0 && bad.comp.length === 0, J(bad.comp));
   add('seedance-shot', ML.seedanceShot(cl), eps.length > 0 && bad.sd.length === 0, J(bad.sd));
   add('refs', ML.refs, bad.refs.length === 0, script ? J(bad.refs) : SKIP_SCRIPT);
-  // 可选挂载的门放最后：没给 --shots 就跳过；给了但全篇没引用配方也算通过，但要明说，不静默
+  // 선택적 장착을 위한 문은 끝에 배치됩니다. --shot을 제공하지 않으면 건너뜁니다. --shots를 제공하지만 전체 기사에서 레시피를 인용하지 않는 경우에도 통과로 간주되지만, 명확하게 언급되어야 하며 조용히 언급되어서는 안 됩니다.
   add(
     'shot-recipe',
     ML.shotRecipe,
@@ -1231,7 +1043,7 @@ export function validateStoryboard(board, ctx = {}) {
 }
 
 /* ------------------------------------------------------------------ */
-/* seed — 从 script.json 确定性预填                                      */
+/* 시드 — script.json에서 결정적으로 미리 채우기*/
 /* ------------------------------------------------------------------ */
 
 export function seedFromScript(script, epRange = null, aspectRatio = '16:9') {
@@ -1266,37 +1078,25 @@ export function seedFromScript(script, epRange = null, aspectRatio = '16:9') {
 }
 
 /* ------------------------------------------------------------------ */
-/* export — 投产包（H3 / Seedance 二选一）                                */
+/* 수출 — 생산 패키지 (H3 / Seedance 중 하나 선택)*/
 /* ------------------------------------------------------------------ */
 /*
- * 固定投产结构：每段一个文件夹，提示词就躺在图旁边，整个文件夹就是一次生成。
+ * 고정된 제작 구조: 각 단락에는 폴더가 있고 프롬프트 단어는 그림 옆에 배치되며 전체 폴더가 한 번에 생성됩니다.
  *
- * - H3：E01-01/f1.png … fN.png + prompt.md（h3Prompt 原样），根部 manifest.json
- *   按 Picture 序列出该段要挂的分镜图、秒数、缺图标注
- * - Seedance：E01-01/seedance.md（程序拼的提示词）+ 附件，根部 seedance-manifest.json
+ * - H3: E01-01/f1.png … fN.png + Prompt.md (h3Prompt 그대로), 루트 매니페스트.json
+ *   이 세그먼트에 대한 스토리보드, 초 및 누락된 그림 주석을 나열하려면 그림 순서를 누릅니다.
+ * - Seedance: E01-01/seedance.md (프로그램 철자를 위한 프롬프트 단어) + 첨부 파일, 루트 seedance-manifest.json
  *   按 @图片 编号列出每个附件——分镜图就是包里的 f<k>.png，设定图拷成 ref-<n>.png
  *
- * 纯函数返回文件清单与要拷的设定图，落盘在 CLI 层——可测性。
+ * 순수 함수는 복사할 파일 목록과 구성 맵을 반환하며 이는 CLI 계층(테스트 가능성)에 배치됩니다.
  *
- * @param opts.protocol     'h3'（默认）| 'seedance'
- * @param opts.imageExists  包内相对路径 → 是否已有（分镜图）
- * @param opts.sheetExists  设定图文件名 → 是否找得到（Seedance 参考图路径用）
- * @param opts.names        { scene, char, prop } → 显示名；opts.constraints 全局约束
- * @param opts.lang         prompt.md / seedance.md 머리말 언어(ko 기본 | zh). 프롬프트 본문은 그대로,
+ * @param opts.protocol 'h3'(기본값) | '씨앗'
+ * @param opts.imageExists 패키지 내 상대 경로 → 이미 존재하는지 여부(스토리보드)
+ * @param opts.sheetExists 이미지 파일 이름 설정 → 찾을 수 있는지 여부 (Seedance에서 이미지 경로를 참조하는 데 사용됨)
+ * @param opts.names { scene, char, prop } → 표시 이름; opts.constraints 전역 제약조건
  *                          Seedance 뼈대는 보드의 내용 언어(contentLangOf)를 따른다
  */
 const EXPORT_TEXT = {
-  zh: {
-    missing: '（缺）',
-    noAttach: '- （无附件）',
-    sdTitle: (id) => `# ${id} · Seedance 提示词`,
-    sdIntro: '附件按 @图片 编号依次上传：',
-    sdNote: '视觉风格（画风层）在提交时附加，本文不含。总时长由接口参数控制，正文不写秒数。',
-    first: '（**首帧**，钉 0.00 秒）',
-    pin: (t) => `（钉 ${t} 秒）`,
-    h3Title: (id) => `# ${id} · H3 提示词`,
-    h3Intro: '首帧 = **f1.png**。图片按 Picture 序号挂载：',
-  },
   ko: {
     missing: '(없음)',
     noAttach: '- (첨부 없음)',
@@ -1345,8 +1145,8 @@ export function exportPack(
         manifest.push({ segment: seg.id, seconds: segSeconds(seg), cuts: (seg.cuts ?? []).length, prompt: `${prefix}${seg.id}/seedance.md`, attachments, missing });
         continue;
       }
-      // prompt.md 头部先说清哪个文件是首帧、每张图钉在第几秒——
-      // 分隔线以下是 h3Prompt 原样，整段复制就能用
+      // Prompt.md의 헤더는 먼저 어떤 파일이 첫 번째 프레임이고 각 핀의 두 번째 프레임인지를 나타냅니다.
+      // 구분선 아래에는 h3Prompt가 그대로 있는데, 전체 구간을 복사해서 사용하시면 됩니다.
       const starts = cutStarts(seg.cuts);
       const mapping = (seg.cuts ?? [])
         .map((_, i) => `- Picture ${i + 1} = f${i + 1}.png${i === 0 ? X.first : X.pin(starts[i].toFixed(2))}`)
@@ -1385,18 +1185,18 @@ export function slug(name) {
 }
 
 /* ------------------------------------------------------------------ */
-/* render — 界面文案                                                    */
+/* 렌더링 — 인터페이스 카피라이팅*/
 /* ------------------------------------------------------------------ */
 
 /*
- * 界面文案表：内置 ko / zh / en 三套（ko 는 한국어판 추가, 기본값）。语言优先级 --lang > JSON 顶层 lang 字段 > 'ko'，
- * 经 ctx.lang 传给渲染器。只管报告界面标签——与 promptLang（H3 提示词语言）
- * 互相独立：界面切英文不改提示词，提示词切中文不改界面。
- * 数据（H3 提示词、画面摘要、台词、质量门 detail）不在此表，原样透传。
+ * 인터페이스 복사 테이블: ko/en 3세트 내장(ko는 한국어판 추가, 있어요). 언어 우선순위 --lang > JSON 최상위 lang 필드 > 'ko',
+ * ctx.lang을 통해 렌더러에 전달됩니다. 프롬프트Lang(H3 프롬프트 단어 언어)을 사용하여 인터페이스 라벨만 보고하면 됩니다.
+ * 서로 독립적: 인터페이스가 영어로 전환될 때 프롬프트 단어가 변경되지 않으며 프롬프트 단어가 중국어로 전환될 때 인터페이스가 변경되지 않습니다.
+ * 데이터(H3 프롬프트 단어, 화면 요약, 라인, 품질 게이트 세부 정보)는 이 테이블에 없으며 그대로 전송됩니다.
  */
-/* 门标签与「跳过」提示的英文映射：质量门面板是报告的一部分，出英文报告时
- * 这里做展示层翻译——gateReport 的逻辑与中文诊断文案一行不动（CLI 仍是中文）。
- * 动态阈值由门自己算，映射里只写固定语义；未命中的 id 回落到原标签。 */
+/* 도어 라벨의 영어 매핑 및 "건너뛰기" 프롬프트: 품질 도어 패널은 보고서의 일부이며 영어 보고서가 발행될 때
+ * 프리젠테이션 레이어 변환은 여기에서 수행됩니다. GateReport의 로직과 중국어 진단 사본은 변경되지 않은 상태로 유지됩니다(CLI는 여전히 중국어로 되어 있습니다).
+ * 동적 임계값은 게이트 자체에 의해 계산되며 고정된 의미 체계만 매핑에 기록됩니다. 적중되지 않은 ID는 원래 레이블로 돌아갑니다.*/
 const GATE_LABELS_EN = {
   'coverage': 'Every script beat claimed exactly once, in order, contiguous (cut level)',
   'segment-cap': 'Each segment 0 < total ≤ {1}s (the single-generation cap)',
@@ -1418,94 +1218,29 @@ const GATE_LABELS_EN = {
   'shot-recipe': 'Referenced recipes exist, their must-phrases are in the frame prompt, multi-cut recipes run long enough',
 };
 const GATE_SKIPS_EN = {
-    '未提供 outline.json，本门跳过（视为通过）': 'outline.json not provided — gate skipped (treated as passing)',
-    '未提供 art.json，本门跳过（视为通过）': 'art.json not provided — gate skipped (treated as passing)',
-    '未提供 script.json，本门跳过（视为通过）': 'script.json not provided — gate skipped (treated as passing)',
-    '未提供 outline/cast，本门跳过（视为通过）': 'outline/cast not provided — gate skipped (treated as passing)',
-    '未提供 cast.json，本门跳过（视为通过）': 'cast.json not provided — gate skipped (treated as passing)',
-    '未挂载配方卡库（--shots <卡片目录>），本门跳过（视为通过）': 'no recipe card library mounted (--shots <cards dir>) — gate skipped (treated as passing)',
-    '本批分镜没有引用配方': 'no cut in this batch references a recipe',
+    'outline.json 미제공으로 검사 생략(통과 처리)': 'outline.json not provided — gate skipped (treated as passing)',
+    'art.json 미제공으로 검사 생략(통과 처리)': 'art.json not provided — gate skipped (treated as passing)',
+    'script.json 미제공으로 검사 생략(통과 처리)': 'script.json not provided — gate skipped (treated as passing)',
+    'outline/cast 미제공으로 검사 생략(통과 처리)': 'outline/cast not provided — gate skipped (treated as passing)',
+    'cast.json 미제공으로 검사 생략(통과 처리)': 'cast.json not provided — gate skipped (treated as passing)',
+    '숏 레시피 카드 미지정으로 검사 생략(통과 처리)': 'no recipe card library mounted (--shots <cards dir>) — gate skipped (treated as passing)',
+    '콘티에서 참조한 숏 레시피가 없음': 'no cut in this batch references a recipe',
     [GATE_MSG.ko.skipScript]: 'script.json not provided — gate skipped (treated as passing)',
     [GATE_MSG.ko.skipNames]: 'outline/cast not provided — gate skipped (treated as passing)',
     [GATE_MSG.ko.skipShots]: 'no recipe card library mounted (--shots <cards dir>) — gate skipped (treated as passing)',
     [GATE_MSG.ko.noRecipe]: 'no cut in this batch references a recipe',
 };
-/** 报告里的门文案：英文界面取映射，未命中或中文界面回落原文。 */
+
 const gateText = (g, lang) => {
   if (lang !== 'en') return { label: g.label, detail: g.detail };
   const en = GATE_LABELS_EN[g.id];
-  // 阈值仍由门自己算：把中文/한국어 标签里出现的数字按序填进 {0} {1}
+  // 문지방은 여전히 문 자체에서 계산됩니다. 중국어/한국어 태그에 나타나는 숫자를 순서대로 입력하세요. {0} {1}
   const nums = String(g.label).match(/\d+(?:\.\d+)?/g) ?? [];
   const label = en ? en.replace(/\{(\d)\}/g, (m, i) => nums[Number(i)] ?? m) : g.label;
   return { label, detail: GATE_SKIPS_EN[g.detail] ?? g.detail };
 };
 
 const I18N = {
-  zh: {
-    langCode: 'zh',
-    kicker: '分镜',
-    docTitle: (s, a, b) => `${s} · 分镜${a === b ? `（第 ${a} 集）` : `（第 ${a}–${b} 集）`}`,
-    epRange: (a, b) => (a === b ? `第 ${a} 集` : `第 ${a}–${b} 集`),
-    exportJson: '导出 JSON',
-    gatesPass: '全部通过',
-    gatesFail: (n) => `${n} 项未过`,
-    gatePill: (okN, total) => `质量门 ${okN} / ${total}`,
-    kpi: {
-      segments: '生成段', segmentsSub: (cap) => `一段一次调用，上限 ${cap} 秒`,
-      cuts: '分镜', cutsSub: (avg) => `平均 ${avg} 秒一切`,
-      time: '预估总时长', timeSub: (t) => `目标 ${t}`,
-      batches: '生成批次', batchesSub: '同场景同光照共用环境参考图',
-      lines: '台词段', linesSub: '其余是纯画面段',
-    },
-    secRhythm: '分镜节奏带',
-    secSegments: '分集分镜表',
-    secBatches: '生成批次单',
-    secDialogue: '配音对齐单',
-    secGates: '质量门',
-    rhythmNote: '粗分隔 = 生成段边界 · 段宽 = 分镜时长占比 · 颜色越深景别越近',
-    segmentsNote: '一段 = 一次生成：主分镜图钉 0.00 秒，子分镜图钉各自切点',
-    batchesNote: '自动汇总 · 同批段共用同一张环境参考图',
-    dialogueNote: '自动汇总 · TTS 音频对到哪一段的第几切',
-    epHead: (nSeg, nCut, total, target) => `${nSeg} 段 ${nCut} 切 · 共 ${total} 秒 / 目标 ${target} 秒`,
-    segHead: (total, n) => `${total} 秒 · ${n} 个分镜`,
-    secBadge: (secs, n) => `${secs}s · ${n} 切`,
-    rhythmVal: (nSeg, nCut, secs) => `${nSeg} 段 ${nCut} 切 · ${secs}s`,
-    beatsLabel: (s, from, to) => `第 ${s} 场 ${from === to ? `第 ${from} 拍` : `第 ${from}–${to} 拍`}`,
-    masterLabel: '主分镜图',
-    subLabel: (i) => `子分镜 ${i}`,
-    frameMissing: (i) => `#${i} 未生成`,
-    framePrompt: '分镜图提示词',
-    h3Prompt: 'H3 提示词',
-    h3Section: 'H3 视频提示词',
-    seedancePrompt: 'Seedance 提示词',
-    seedanceSection: 'Seedance 视频提示词',
-    blockingLabel: '走位',
-    compLine: (c) => [c.lens, c.cameraPosition, c.composition, c.eyeline && `视线 ${c.eyeline}`, c.focus && `焦点 ${c.focus}`, STABILITY[c.stability] ?? c.stability].filter(Boolean).join(' · '),
-    showSegs: '▾ 展开全部段',
-    hideSegs: '▴ 收起',
-    copy: '复制', copied: '已复制', copyFailed: '复制失败',
-    dialogueCols: ['段 · 切', '说话人', '台词', '台词秒数'],
-    cutCols: ['切', '起点', '秒', '景别', '运镜', '配方', '画面', '人物'],
-    batchCols: ['场景', '光照', '段', '需要的角色', '道具'],
-    atSec: (t) => `${t.toFixed(2)}s 起`,
-    batchLabel: (num) => `批次 ${num}`,
-    batchNeed: (chars, props) => `需要：${chars.length ? chars.join('、') + ' 的角色设定图' : '无角色（空镜）'}${props.length ? ' · ' + props.join('、') : ''}`,
-    voiceOver: '画外音',
-    listSep: '、',
-    sizeName: (size) => SHOT_SIZES[size]?.zh ?? size,
-    cameraLabel: (camera) => `${camera}（${CAMERA_MOVES[camera] ?? '?'}）`,
-    recipeNone: '—',
-    recipeName: (card, id) => card?.name ?? id,
-    recipeDrift: (sizes, cameras) =>
-      `配方建议${[sizes.length ? `景别 ${sizes.join(' / ')}` : '', cameras.length ? `运镜 ${cameras.join(' / ')}` : ''].filter(Boolean).join(' · ')}——只提示不设门`,
-    recipeHint: (n) => `ℹ️ ${n} 处分镜的景别／运镜偏离了配方建议——配方是语汇不是法条，只提示不设门（报告的「配方」列有 ≠ 标记）`,
-    speakerLine: (name, text) => `${name}：「${text}」`,
-    withLighting: (name, lighting) => (lighting ? `${name}（${lighting}）` : name),
-    fmtMin: (sec) => `${Math.floor(sec / 60)} 分 ${Math.round(sec % 60)} 秒`,
-    unitSeg: '段',
-    unitCut: '切',
-    colophon: '分镜由模型依据剧本切分：段 = 一次生成（≤15 秒），分镜 = 段内 2–5 秒的剪切，每个分镜一张关键帧图。对齐指令、切点时刻、台词、提示词纪律全部由脚本确定性对账。分镜图出图走 codex，环境与角色设定图当参考图。',
-  },
   ko: {
     langCode: 'ko',
     kicker: '콘티',
@@ -1545,7 +1280,7 @@ const I18N = {
     seedancePrompt: 'Seedance 프롬프트',
     seedanceSection: 'Seedance 영상 프롬프트',
     blockingLabel: '블로킹',
-    compLine: (c) => [c.lens, c.cameraPosition, c.composition, c.eyeline && `시선 ${c.eyeline}`, c.focus && `초점 ${c.focus}`, STABILITY_KO[c.stability] ?? c.stability].filter(Boolean).join(' · '),
+    compLine: (c) => [c.lens, c.cameraPosition, c.composition, c.eyeline && `시선 ${c.eyeline}`, c.focus && `초점 ${c.focus}`, STABILITY[c.stability] ?? c.stability].filter(Boolean).join(' · '),
     showSegs: '▾ 세그먼트 모두 펼치기',
     hideSegs: '▴ 접기',
     copy: '복사', copied: '복사됨', copyFailed: '복사 실패',
@@ -1642,7 +1377,7 @@ const I18N = {
 const tOf = (lang) => I18N[lang ?? 'ko'] ?? I18N.ko;
 
 /* ------------------------------------------------------------------ */
-/* render 公共                                                          */
+/* 공개하다*/
 /* ------------------------------------------------------------------ */
 
 const esc = (s) =>
@@ -1664,8 +1399,8 @@ function namer(ctx = {}, t = I18N.ko) {
 }
 
 /**
- * cut 的「配方」列：卡名 + 偏离建议景别／运镜时的 ≠ 标记。
- * 偏离只提示不设门——配方是语汇不是法条（理由见 recipeDrift 上方注释）。
+ * 컷의 '레시피' 열: 추천 장면/동작에서 벗어날 경우 카드명 + ≠ 표시.
+ * 편차는 단지 프롬프트를 표시할 뿐 게이트를 설정하지는 않습니다. 레시피는 법적 규칙이 아니라 어휘입니다(이유는 recipeDrift 위의 설명 참조).
  */
 function cutRecipe(cut, recipes, t) {
   const id = typeof cut?.recipe === 'string' ? cut.recipe : '';
@@ -1678,7 +1413,7 @@ function cutRecipe(cut, recipes, t) {
   };
 }
 
-/** 分镜认领的节拍 → 画面摘要（动作原文 + 台词行），模型不重写。 */
+/** 스토리보드 주장 → 화면 요약(원작 액션 텍스트 + 줄의 줄)의 비트, 모델은 다시 작성되지 않습니다.*/
 function cutBeats(cut, scene) {
   if (!scene) return [];
   const [from, to] = cut.beats ?? [];
@@ -1714,7 +1449,7 @@ export function renderMarkdown(board, ctx = {}) {
         const summary = cutBeats(cut, scene)
           .map((b) => (b.kind === 'line' ? t.speakerLine(n.char(b.speaker), b.text) : b.text))
           .join(' ');
-        // md 没有 title 属性，偏离的建议值直接写在格子里
+        // md에는 title 속성이 없으며, 권장 편차 값이 그리드에 직접 기록됩니다.
         const rc = cutRecipe(cut, ctx.recipes, t);
         out.push(mdRow([
           `#${ci + 1}`, `${starts[ci].toFixed(2)}s`, cut.seconds,
@@ -1743,10 +1478,10 @@ export function renderMarkdown(board, ctx = {}) {
 /* render — html                                                       */
 /* ------------------------------------------------------------------ */
 /*
- * 与另外四份报告同一套视觉语言。设计约定见 references/report-style.md。
+ * 다른 4개의 보고서와 동일한 시각적 언어입니다. 디자인 규칙은 reference/report-style.md를 참조하세요.
  * 图片是用户在下游出好的素材，位置由 CLI 注入的 ctx.image(kind, rel) 决定：
- * kind 是 'frame'（<段号>/f<切序>.png）或 'sheet'（<场景 slug>-sheet.png），
- * 返回 src 或 null。有就内嵌显示 + 点击放大，没有就显示占位——不猜、不骗。
+ * 종류는 '프레임'(<세그먼트 번호>/f<시퀀스>.png) 또는 '시트'(<장면 슬러그>-sheet.png)이며,
+ * src 또는 null을 반환합니다. 그렇다면 인라인으로 표시되며 클릭하면 확대됩니다. 그렇지 않은 경우 자리 표시자로 표시됩니다. 추측이나 부정 행위는 허용되지 않습니다.
  */
 
 function embedDoc(doc) {
@@ -1754,20 +1489,20 @@ function embedDoc(doc) {
 }
 
 /*
- * 分镜图位的画幅。正式合同是 storyboard.json 顶层的 aspectRatio（9:16 / 16:9，见
- * references/schema.md 与 references/frame.md）；图位要是写死 16:9，竖图就被 object-fit:cover
- * 裁成一条横带——看报告的人会以为构图出了问题。认的顺序：
- *   1. 顶层 `aspectRatio`——skill 自己的正式字段，最权威；
- *   2. 顶层 `_meta.orientation`——旧版下游应用写入的数据，只作兼容；
- *   3. 每切 frame 末尾的画幅标签，数多的那个——没有元数据的旧分镜仍然可以识别；
- *   4. 都认不出就是 16:9。
- * 只管分镜图：批次卡里的场景设定图（`.bimg`）一律按 16:9 出，不跟剧的画幅走。
+ * 스토리보드의 프레임입니다. 공식적인 계약은 storyboard.json의 최상위 수준에 있는 측면 비율입니다(9:16 / 16:9, 참조).
+ * 참조/schema.md 및 참조/frame.md); 이미지 비트가 16:9로 하드 코딩된 경우 수직 이미지는 object-fit:cover가 됩니다.
+ * 가로로 자르십시오. 보고서를 읽는 사람들은 구성에 문제가 있다고 생각할 것입니다. 인식 순서:
+ *   1. 최상위 `aspectRatio`——기술 자체의 공식 분야, 가장 권위 있는 분야;
+ *   2. 최상위 `_meta.orientation` - 호환성을 위해서만 이전 버전의 다운스트림 애플리케이션에서 작성된 데이터입니다.
+ *   3. 각 프레임 끝에 있는 프레임 레이블(가장 큰 숫자를 갖는 레이블) - 메타데이터가 없는 오래된 스토리보드도 여전히 식별할 수 있습니다.
+ *   4. 16:9로 인식도 안되네요.
+ * 스토리보드만: 배치 카드의 장면 설정 사진(`.bimg`)은 모두 16:9로 제작되었으며 쇼 형식을 따르지 않습니다.
  */
 const ASPECT_RATIOS = new Set(['16:9', '9:16']);
 
 const ORIENTATION_TAG = {
-  portrait: '9:16', vertical: '9:16', v: '9:16', 竖: '9:16', 竖屏: '9:16', '9:16': '9:16',
-  landscape: '16:9', horizontal: '16:9', h: '16:9', 横: '16:9', 横屏: '16:9', '16:9': '16:9',
+  portrait: '9:16', vertical: '9:16', v: '9:16', 세로: '9:16', 세로형: '9:16', '9:16': '9:16',
+  landscape: '16:9', horizontal: '16:9', h: '16:9', 가로: '16:9', 가로형: '16:9', '16:9': '16:9',
 };
 
 function boardAspect(board) {
@@ -1788,10 +1523,10 @@ function boardAspect(board) {
   return portrait > landscape ? '9:16' : '16:9';
 }
 
-// 竖屏才追加；横屏一个字节都不多，报告与改动前逐字节一致。主图收窄居中——
-// 整卡宽的 9:16 一张就有一屏多高，子分镜条四格竖缩略图照旧铺满
+// 수직 화면에만 추가됩니다. 가로 화면에는 단일 바이트가 추가되지 않으며 보고서는 변경 전과 바이트 단위로 동일합니다. 메인 이미지가 좁아지고 중앙에 배치됩니다.
+// 전체 카드의 너비는 9:16으로 화면만큼 높으며, 하위 스토리보드의 4프레임 세로 썸네일이 여전히 가려져 있습니다.
 const PORTRAIT_FRAME_CSS = `
-/* 竖屏 9:16：分镜图位跟着画幅改竖（场景设定图 .bimg 仍是 16:9） */
+/* 세로 콘티에도 장소 설정화는 16:9로 표시한다. */
 .frame,.subf{aspect-ratio:9/16}
 img.frame{width:min(100%,300px);margin:0 auto}`;
 
@@ -1807,12 +1542,12 @@ export function renderHtml(board, ctx = {}) {
   const eps = board.episodes;
   const params = stats.params;
   const fmtMin = t.fmtMin;
-  // 分镜图位跟着这部剧的画幅走（见 boardAspect）；横屏不插任何东西
+  // 스토리보드 위치는 드라마의 프레임을 따릅니다(boardAspect 참조). 가로 화면에는 아무것도 삽입되지 않습니다
   const frameAspectCss = boardAspect(board) === '9:16' ? PORTRAIT_FRAME_CSS : '';
 
   const SIZE_ALPHA = { 'extreme-wide': 0.25, wide: 0.4, medium: 0.58, close: 0.78, 'extreme-close': 1 };
 
-  // ---- 01 分镜节奏带：段是粗分隔的组，组内每个分镜一段色块 ----
+  // ---- 01 스토리보드 리듬 테이프: 세그먼트는 대략적으로 구분된 그룹이며, 그룹의 각 스토리보드에는 색상 세그먼트가 있습니다. ----
   const rhythmRows = eps
     .map((ep, i) => {
       const st = stats.episodes[i];
@@ -1836,7 +1571,7 @@ export function renderHtml(board, ctx = {}) {
     .map((k) => `<i><span class="sw" style="background:rgba(138,51,36,${SIZE_ALPHA[k]})"></span>${esc(t.sizeName(k))}</i>`)
     .join('');
 
-  // ---- 02 分集分镜表：段卡（主分镜图 + 子分镜条 + 分镜行） ----
+  // ---- 02 에피소드 스토리보드: 세그먼트 카드(메인 스토리보드 + 서브 스토리보드 + 스토리보드 행) ----
   const epBlocks = eps
     .map((ep, i) => {
       const st = stats.episodes[i];
@@ -1848,8 +1583,8 @@ export function renderHtml(board, ctx = {}) {
           const frame = (ci) => (ctx.image ? ctx.image('frame', `${seg.id}/f${ci + 1}.png`) : null);
           const has = (ci) => frame(ci) != null;
 
-          // 主分镜图区：图出全的段保留原 master+subs 层级；有缺图的段每切一格——
-          // 有图的格显示原图，无图的格显示整宽提示词卡 + 复制按钮（混合情况按格判断）
+          // 메인 스토리보드 영역: 전체 세그먼트 유지의 원래 마스터+서브 레벨; 누락된 이미지가 있는 각 세그먼트를 하나의 프레임으로 잘라냅니다.
+          // 그림이 있는 격자는 원본 그림을 표시하고 그림이 없는 격자는 전각 프롬프트 단어 카드 + 복사 버튼을 표시합니다 (혼합 상황은 격자에 따라 판단됩니다)
           const hasAll = seg.cuts.every((_, ci) => has(ci));
           let master, subs;
           if (hasAll) {
@@ -1883,7 +1618,7 @@ export function renderHtml(board, ctx = {}) {
                     : `<p class="sact">${esc(b.text)}</p>`,
                 )
                 .join('');
-              // 「配方」列：偏离建议景别／运镜的加 ≠ 上标，建议值写进 title——提示而已，不是门
+              // "레시피" 열: 권장 장면/카메라 움직임과의 편차에 대해 ≠ 위 첨자를 추가하고 제목에 권장 값을 적습니다. 이는 단지 힌트일 뿐 문이 아닙니다.
               const rc = cutRecipe(cut, ctx.recipes, t);
               return `<li class="cut">
   <div class="cut-h">
@@ -1944,7 +1679,7 @@ ${cards}
     })
     .join('\n');
 
-  // ---- 03 生成批次单 ----
+  // ---- 03 일괄 주문 생성 ----
   const batchCards = stats.batches
     .map((b, i) => {
       const sheet = ctx.image ? ctx.image('sheet', `${slug(n.scene(b.sceneId))}-sheet.png`) : null;
@@ -1958,7 +1693,7 @@ ${cards}
     })
     .join('\n');
 
-  // ---- 04 配音对齐单 ----
+  // ---- 04 더빙 정렬 시트 ----
   const dlgRows = stats.dialogue
     .map((d) => `<tr><td><a href="#seg-${esc(d.segment)}">${esc(d.segment)}</a> #${d.cut}</td><td>${esc(n.char(d.speaker))}</td><td class="serif">${esc(d.line)}</td><td>${d.seconds}</td></tr>`)
     .join('\n');
@@ -1966,7 +1701,7 @@ ${cards}
   const gateList = `<ul class="gate">
   ${gates
     .map(
-      // 通过的门只有跳过说明与「没有引用配方」这类备注带 detail——都要显示出来，不静默
+      // 당신이 통과하는 문에는 건너뛰기 지침과 자세한 내용이 포함된 "참조 레시피 없음"만 있습니다. 모든 문은 표시되고 조용하지 않습니다.
       (g) => `<li class="${g.ok ? 'ok' : 'bad'}"><span class="m">${g.ok ? '✓' : '✗'}</span><span>${esc(gateText(g, t.langCode).label)}${
         g.detail ? `<small>${esc(gateText(g, t.langCode).detail)}</small>` : ''
       }</span></li>`,
@@ -2242,7 +1977,7 @@ ${dlgRows}
 <script>
 const L = ${JSON.stringify({ copied: t.copied, failed: t.copyFailed, show: t.showSegs, hide: t.hideSegs })};
 
-// 分集分镜表：段卡区默认最多 760px。不超高的集直接放开；超高的集点开/收起
+// 회차의 세그먼트 카드가 760px을 넘으면 접어서 표시한다.
 document.querySelectorAll('.shmore').forEach((btn) => {
   const zone = btn.previousElementSibling;
   if (zone.scrollHeight <= 780) {
@@ -2257,7 +1992,7 @@ document.querySelectorAll('.shmore').forEach((btn) => {
   });
 });
 
-// 点图放大（主分镜图 / 子分镜图 / 批次场景图）
+// 콘티 이미지와 배치의 장소 이미지를 클릭하면 확대한다.
 const lb = document.getElementById('lightbox');
 document.addEventListener('click', (e) => {
   const img = e.target.closest('img.frame, img.subf, img.bimg');
@@ -2272,7 +2007,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') lb.classList.remove('on');
 });
 
-// 提示词面板：H3 / Seedance 页签，复制键复制当前激活的那一份
+// 복사 버튼은 열린 탭의 프롬프트를 복사한다.
 document.addEventListener('click', (e) => {
   const tab = e.target.closest('.ptab');
   if (!tab) return;
@@ -2283,7 +2018,7 @@ document.addEventListener('click', (e) => {
   panel.querySelector('.pp-h .copy').dataset.copy = panel.querySelectorAll('.pp')[i].textContent;
 });
 
-// 复制提示词
+// 프롬프트 복사
 document.addEventListener('click', async (e) => {
   const btn = e.target.closest('.copy');
   if (!btn) return;
@@ -2299,7 +2034,7 @@ document.addEventListener('click', async (e) => {
   setTimeout(() => { btn.textContent = label; delete btn.dataset.done; }, 1600);
 });
 
-// 导出：报告自己带着完整的 storyboard.json，下载的是它原样
+// 보고서에 들어 있는 storyboard.json을 원본 그대로 내보낸다.
 document.querySelector('.expo').addEventListener('click', (e) => {
   const btn = e.currentTarget;
   const url = URL.createObjectURL(
@@ -2307,7 +2042,7 @@ document.querySelector('.expo').addEventListener('click', (e) => {
   );
   const a = Object.assign(document.createElement('a'), { href: url, download: btn.dataset.name });
   a.click();
-  // 别立刻回收——Safari 会抢在下载读完之前撤掉 blob
+  // Safari의 다운로드가 끝나기 전에 Blob URL을 해제하지 않는다.
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 });
 </script>
@@ -2325,7 +2060,7 @@ const USAGE = `novel-storyboard.mjs — novel-storyboard 스킬의 결정적 도
   validate <sb.json> --script <script.json>   검증. 위반이 있으면 하나씩 출력하고 exit 1
            [--outline] [--cast] [--art]       outline/cast 는 프롬프트 이름 검사, art 는 표시 이름만
            [--shots <카드 디렉터리>]           숏 레시피 카드 라이브러리를 붙여 shot-recipe 게이트를 켬(없으면 건너뜀)
-           [--lang ko|zh|en]                  메시지 언어(기본 ko; 없으면 JSON 최상위 lang)
+           [--lang ko|en]                  메시지 언어(기본 ko; 없으면 JSON 최상위 lang)
   checkup <sb.json> --script <script.json>    품질 게이트 ✓/✗ 만 출력, 미통과가 있으면 exit 1
           [--shots <카드 디렉터리>] [--lang]
   render <sb.json> --script <script.json>     보고서를 stdout 으로 렌더(기본 --md)
@@ -2333,7 +2068,7 @@ const USAGE = `novel-storyboard.mjs — novel-storyboard 스킬의 결정적 도
          [--frames <dir>]                     콘티 이미지 디렉터리, <dir>/<세그먼트 ID>/f<컷 순번>.png 를 찾음(기본 현재 디렉터리)
          [--images <dir>]                     장소 설정화 디렉터리, <dir>/<장소 slug>-sheet.png 를 찾음(기본 ./images)
                                               두 디렉터리 모두 아무 경로나 가능. 보고서의 이미지 경로는 「보고서를 현재 디렉터리에 쓴다」 기준
-         [--lang ko|zh|en]                    보고서 화면 언어(기본 ko; 없으면 JSON 최상위 lang 필드)
+         [--lang ko|en]                    보고서 화면 언어(기본 ko; 없으면 JSON 최상위 lang 필드)
          [--shots <카드 디렉터리>]             보고서 「레시피」 열에 카드 이름과 권장 숏 사이즈／카메라 무빙과의 차이를 표시
          [--constraints <file>]               Seedance 전역 제약, 한 줄에 하나(자막 없음·다인원 쌍둥이 금지는 프로그램이 추가)
   export <sb.json> --script <script.json>     제작 패키지 내보내기, 세그먼트마다 폴더 하나
@@ -2343,7 +2078,7 @@ const USAGE = `novel-storyboard.mjs — novel-storyboard 스킬의 결정적 도
          [--frames <dir>]                     여기서 <세그먼트 ID>/f<컷 순번>.png 를 패키지로 복사. 없으면 패키지 안에 이미 있는 이미지만 인정
          [--images <dir>]                     Seedance 참조 이미지 경로용 설정화 디렉터리(기본 ./images), 찾으면 패키지로 복사
          [--outline] [--art] [--constraints]  이름과 전역 제약, render 와 같음
-         [--lang ko|zh]                       prompt.md / seedance.md 머리말 언어(기본 ko)
+         [--lang ko]                       prompt.md / seedance.md 머리말 언어(기본 ko)
   stats                                       현재 디렉터리의 .gates.jsonl 을 읽어 가장 자주 울린 게이트와
                                               한 번도 안 울린 게이트를 집계(validate/checkup 이 자동으로 쌓음)
   slug <name>                                 작품명을 안전한 파일 이름으로
@@ -2362,9 +2097,9 @@ function flag(rest, name, fallback = null) {
 }
 
 /*
- * --shots 只接受卡片目录，不接受导出的 shots.json：中间产物必然会漂，
- * 卡片 .md 才是唯一来源。目录里读不到卡片就直接报错——挂了却没生效
- * 比没挂更坏。
+ * --shots는 카드 카탈로그만 허용하고 내보낸 Shots.json은 허용하지 않습니다. 중간 제품은 필연적으로 드리프트됩니다.
+ * 카드 .md가 유일한 소스입니다. 디렉토리에서 카드를 읽을 수 없으면 오류가 직접 보고됩니다. 오류는 발생하지만 적용되지 않습니다.
+ * 아무것도 아닌 것보다 더 나쁩니다.
  */
 function loadShots(dir) {
   if (/\.json$/i.test(dir)) {
@@ -2381,7 +2116,7 @@ function loadCtx(rest) {
     return path ? readJson(path) : null;
   };
   const shots = flag(rest, '--shots');
-  // Seedance 的全局约束：一行一条，行首编号可有可无（程序会重新编号）
+  // Seedance의 전역 제약: 한 줄에 한 줄, 줄 시작 부분에 번호를 매기는 것은 선택 사항입니다(프로그램에서 번호를 다시 매깁니다).
   const cons = flag(rest, '--constraints');
   const constraints = cons
     ? readFileSync(resolve(cons), 'utf8').split('\n').map((l) => l.trim().replace(/^\d+\s*[.、)）]\s*/, '')).filter(Boolean)
@@ -2418,25 +2153,23 @@ function main(argv) {
 
   if (cmd === 'validate' || cmd === 'checkup') {
     const [path] = rest;
-    if (!path) throw new Error(`사용법: ${cmd} <storyboard.json> --script <script.json> [--outline] [--cast] [--lang ko|zh|en]`);
+    if (!path) throw new Error(`사용법: ${cmd} <storyboard.json> --script <script.json> [--outline] [--cast] [--lang ko|en]`);
     const board = readJson(path);
     const ctx = loadCtx(rest);
     if (!ctx.script) throw new Error('대본 없는 콘티는 의미가 없습니다 — --script <script.json> 이 필요합니다');
     // 메시지 언어: --lang > JSON 최상위 lang > ko (게이트 판정에는 영향 없음)
     const langFlag = flag(rest, '--lang');
     if (langFlag) ctx.lang = langFlag;
-    const T = tOf(ctx.lang ?? board?.lang);
-    const zhCli = T.langCode === 'zh';
-    if (!ctx.outline && !ctx.cast) console.error(zhCli ? '⚠️ 没给 --outline / --cast，跳过提示词人名检查' : '⚠️ --outline / --cast 가 없어 프롬프트 이름 검사를 건너뜁니다');
+    if (!ctx.outline && !ctx.cast) console.error('⚠️ --outline / --cast 가 없어 프롬프트 이름 검사를 건너뜁니다');
 
-    // 门的结果追加到 .gates.jsonl——validate 与 checkup 都记，
-    // 这样「跑过多少次」这个分母才是全的
+    // 게이트 결과는 .gates.jsonl에 추가됩니다. 유효성 검사와 점검이 모두 기억됩니다.
+    // 이렇게 하면 '몇 번이나 달렸는지'의 분모가 완성됩니다.
     const logGates = (gates) => {
       if (rest.includes('--no-log')) return;
       try {
         const rows = gateLogEntries(gates, { doc: basename(path), at: new Date().toISOString() });
         if (rows.length) appendFileSync(GATE_LOG, rows.map((r) => JSON.stringify(r)).join('\n') + '\n');
-      } catch { /* 写不进去就算了，日志不能挡住主流程 */ }
+      } catch { /* 쓸 수 없다면 잊어버리세요. 로그는 기본 프로세스를 차단할 수 없습니다.*/ }
     };
 
     if (cmd === 'checkup') {
@@ -2445,8 +2178,8 @@ function main(argv) {
       for (const g of gates) console.log(`${g.ok ? '✓' : '✗'} ${g.label}${g.detail ? ` — ${g.detail}` : ''}`);
       const failedN = gates.filter((g) => !g.ok).length;
       console.log(`\n${failedN ? `✗ ${T.gatesFail(failedN)}` : `✓ ${T.gatesPass}`}`);
-      // 建议景别／运镜的偏离只在这里提示，不进门——配方是语汇不是法条，
-      // 而且可选挂载的东西一旦变严就没人挂了
+      // 풍경/거울 움직임의 제안된 편차는 여기서만 언급되며 문에 들어가지 마십시오. 공식은 법적 규칙이 아니라 어휘입니다.
+      // 그리고 옵션 마운트가 엄격해지면 아무도 이를 중단하지 않을 것입니다.
       if (ctx.recipes) {
         const drifted = [];
         for (const ep of board?.episodes ?? []) {
@@ -2470,27 +2203,25 @@ function main(argv) {
     logGates(gateReport(board, ctx));
     const problems = validateStoryboard(board, ctx);
     if (problems.length) {
-      console.error(zhCli ? `✗ ${problems.length} 处违规：\n` : `✗ 위반 ${problems.length}건:\n`);
+      console.error(`✗ 위반 ${problems.length}건:\n`);
       for (const x of problems) console.error('  ' + x);
       process.exit(1);
     }
     const st = computeStats(board, ctx.script);
-    console.log(zhCli
-      ? `✓ ${st.episodes.length} 集 / ${st.totals.segments} 段 / ${st.totals.cuts} 个分镜全部通过校验（共 ${st.totals.seconds}s / 目标 ${st.totals.targetSeconds}s / ${st.batches.length} 个生成批次）`
-      : `✓ ${st.episodes.length}화 / ${st.totals.segments}세그먼트 / ${st.totals.cuts}컷 모두 검증 통과(총 ${st.totals.seconds}s / 목표 ${st.totals.targetSeconds}s / 생성 배치 ${st.batches.length}개)`);
+    console.log(`✓ ${st.episodes.length}화 / ${st.totals.segments}세그먼트 / ${st.totals.cuts}컷 모두 검증 통과(총 ${st.totals.seconds}s / 목표 ${st.totals.targetSeconds}s / 생성 배치 ${st.batches.length}개)`);
     return;
   }
 
   if (cmd === 'render') {
     const [path] = rest;
-    if (!path) throw new Error('사용법: render <storyboard.json> --script <script.json> [--html|--md] [--lang ko|zh|en] [--outline] [--art]');
+    if (!path) throw new Error('사용법: render <storyboard.json> --script <script.json> [--html|--md] [--lang ko|en] [--outline] [--art]');
     const board = readJson(path);
     const ctx = loadCtx(rest);
     if (!ctx.script) throw new Error('대본 없는 콘티는 의미가 없습니다 — --script <script.json> 이 필요합니다');
     // 화면 언어: --lang > JSON 최상위 lang 필드 > 'ko'(뒤 두 단계는 렌더러가 처리)
     const langFlag = flag(rest, '--lang');
     if (langFlag) ctx.lang = langFlag;
-    // 图放哪由用户定；src 写成相对当前目录的路径（报告默认就写在这里）
+    // 이미지를 어디에 넣을지 결정하는 것은 사용자의 몫입니다. src는 현재 디렉터리에 대한 상대 경로로 기록됩니다(보고서는 기본적으로 여기에 기록됩니다).
     const framesDir = resolve(flag(rest, '--frames', '.'));
     const sheetsDir = resolve(flag(rest, '--images', 'images'));
     ctx.image = (kind, rel) => {
@@ -2503,7 +2234,7 @@ function main(argv) {
 
   if (cmd === 'export') {
     const [path] = rest;
-    if (!path) throw new Error('사용법: export <storyboard.json> --script <script.json> [--protocol h3|seedance] [--out h3] [--frames <dir>] [--images <dir>] [--lang ko|zh]');
+    if (!path) throw new Error('사용법: export <storyboard.json> --script <script.json> [--protocol h3|seedance] [--out h3] [--frames <dir>] [--images <dir>] [--lang ko]');
     const board = readJson(path);
     const ctx = loadCtx(rest);
     if (!ctx.script) throw new Error('대본 없는 콘티는 의미가 없습니다 — --script <script.json> 이 필요합니다');
@@ -2511,7 +2242,7 @@ function main(argv) {
     const exportLang = flag(rest, '--lang');
     const protocol = flag(rest, '--protocol', 'h3');
     if (!['h3', 'seedance'].includes(protocol)) throw new Error(`--protocol 은 h3 또는 seedance 만 가능, 실제 값은 ${protocol}`);
-    // 分镜图在哪由用户指定：给了 --frames 就把找得到的拷进包里，不要求用户先手动放进去
+    // 스토리보드의 위치는 사용자가 지정합니다. --frames가 주어지면 발견된 스토리보드가 패키지에 복사되며 사용자는 이를 수동으로 먼저 넣을 필요가 없습니다.
     const framesFlag = flag(rest, '--frames');
     let copied = 0;
     if (framesFlag) {
@@ -2529,7 +2260,7 @@ function main(argv) {
         }
       }
     }
-    // Seedance 参考图路径要挂设定图：从 --images 指定的目录找，找到就拷进包里
+    // 설정 이미지를 첨부할 Seedance 참조 이미지 경로: --images로 지정된 디렉터리에서 검색하여 발견되면 패키지에 복사합니다.
     const sheetsDir = resolve(flag(rest, '--images', 'images'));
     const pack = exportPack(board, ctx.script, {
       imageExists: (rel) => existsSync(resolve(rel)),
@@ -2597,7 +2328,7 @@ function main(argv) {
   throw new Error(`알 수 없는 명령 ${cmd}\n\n${USAGE}`);
 }
 
-// 软链安装时 argv[1] 是链接路径，两边都取 realpath 才能比得上
+// 소프트 링크를 설치할 때 argv[1]이 링크 경로입니다. 양쪽에서 realpath를 취해야만 비교할 수 있습니다.
 function isMainModule() {
   if (!process.argv[1]) return false;
   try {
@@ -2608,7 +2339,7 @@ function isMainModule() {
 }
 
 if (isMainModule()) {
-  // `render ... | head` 这类管道提前关闭时安静退出，别甩 EPIPE 堆栈
+  // `render ... | head` 이런 종류의 파이프가 일찍 닫히면 조용히 종료하고 EPIPE 스택을 덤프하지 마십시오.
   process.stdout.on('error', (e) => {
     if (e.code === 'EPIPE') process.exit(0);
     throw e;

@@ -1,9 +1,9 @@
 ---
 id: insert-beat
-name: 插入重音
+name: 악센트 삽입
 name_en: Insert beat
 cuts: [1, 1]
 sizes: [close, extreme-close]
 cameras: [Static Shot, Push In]
-must_phrases: [动作进行中, 孤立细节]
+must_phrases: [진행 중인 작업, 고립된 디테일]
 ---

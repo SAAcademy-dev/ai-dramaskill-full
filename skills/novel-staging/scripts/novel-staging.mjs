@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// novel-staging — deterministic helpers for the novel-staging skill（开场站位）.
+// 소설 준비 — 소설 준비 기술을 위한 결정론적 도우미(열림 위치)
 // Zero dependencies on purpose: the skill must work in any directory
 // without an npm install. Node 18+ (stdlib only).
 
@@ -20,58 +20,41 @@ export function slug(name) {
 }
 
 /* ------------------------------------------------------------------ */
-/* core — 站位的几何与说法                                              */
+/* core — 위치의 기하학과 설명*/
 /* ------------------------------------------------------------------ */
 /*
- * 报告页面上拖人、命令行写走位句、质量门，三处用的是同一份算法：这个函数整个
- * 被 toString() 嵌进报告页面，改一处两边一起变。所以函数体里不许引用外面的任何东西。
+ * 보고서 페이지에서 사람을 드래그하는 것, 명령줄에 움직이는 문장을 쓰는 것, 품질 게이트는 모두 동일한 알고리즘을 사용합니다: 전체 기능
+ * toString()을 통해 보고서 페이지에 삽입되며, 한 곳이 변경되면 양쪽이 동시에 변경됩니다. 따라서 함수 본문은 외부의 어떤 것도 참조할 수 없습니다.
  *
- * 平面坐标：把房间摆平从正上方看，北在上、西在左，0–1，从西北角量起。
- * 主视角（场景图的标准取景）的机位在南侧向北看：图的左边是西、右边是东、越往上越靠北。
+ * 평면 좌표: 방을 배치하고 북서쪽 모서리에서 측정하여 바로 위에서 북쪽을 위쪽으로, 서쪽을 왼쪽으로 하여 0-1로 봅니다.
+ * 주요 시점(현장 사진의 표준 보기)은 남쪽에서 북쪽을 바라보는 것입니다. 사진의 왼쪽은 서쪽, 오른쪽은 동쪽이며, 위로 올라갈수록 북쪽으로 멀어집니다.
  */
 export function stagingCore() {
   const SIDES = ['north', 'east', 'south', 'west', 'on'];
   const POSTURES = ['sit', 'stand'];
   const FACINGS = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'];
-  /** 人站在一件东西边上时，离它的边多远。 */
+  /** 사람이 물체 옆에 서 있을 때 물체의 가장자리로부터 얼마나 멀리 떨어져 있습니까?*/
   const PLAN_GAP = 0.04;
-  /** 同一件东西同一侧的两个人，along 至少差这么多才不算叠在一处。 */
+  /** 같은 사물의 같은 쪽에 있는 두 사람이 함께 최소한 이 정도 떨어져 있어야 서로 위에 있는 것으로 간주되지 않습니다.*/
   const MIN_APART = 0.12;
   const clamp01 = (v) => Math.min(1, Math.max(0, v));
 
-  const ZH_SIDE = { north: '北侧', east: '东侧', south: '南侧', west: '西侧' };
-  const ZH_FACING = {
-    north: '北', northeast: '东北', east: '东', southeast: '东南', south: '南', southwest: '西南', west: '西', northwest: '西北',
-  };
   const KO_SIDE = { north: '북쪽', east: '동쪽', south: '남쪽', west: '서쪽' };
   const KO_FACING = {
     north: '북쪽', northeast: '북동쪽', east: '동쪽', southeast: '남동쪽', south: '남쪽', southwest: '남서쪽', west: '서쪽', northwest: '북서쪽',
   };
-  /** 东西两侧沿南北排，南北两侧沿东西排。 */
+  /** 북쪽과 남쪽을 따라 동쪽과 서쪽이 배열되고, 동쪽과 서쪽을 따라 북쪽과 남쪽이 배열됩니다.*/
   const runsNorthSouth = (side) => side === 'east' || side === 'west';
 
-  /** 从正上方看是圆的（圆桌、圆地毯）：画成圆，人围着它一圈。没写 round 就看名字。 */
-  const isRound = (i) => (typeof i.round === 'boolean' ? i.round : /圆|round|circular|oval|원형|원탁|둥근/i.test(`${i.name} ${i.alt ?? ''}`));
+  /** 바로 위에서 보면 둥글다(둥근 테이블, 둥근 카펫). 원으로 그리면 사람들이 그 주위를 돌게 된다. 라운드가 적혀 있지 않으면 이름만 보세요.*/
+  const isRound = (i) => (typeof i.round === 'boolean' ? i.round : /round|circular|oval|원형|원탁|둥근/i.test(`${i.name} ${i.alt ?? ''}`));
 
   /*
-   * 走位句的说法，一种语言一张表。`along` 是沿这一侧的三段（ns：东西两侧沿南北排；ew：南北两侧沿东西排），
-   * `place` 拼一个人的那一句，`after` 是同一侧排在他前面的人，`step` 是往哪边数（south / east）。
-   * 韩语用剧本地文（지문）的写法「이름, 어디에 앉아 …쪽을 향해 있다」，人名后面不接助词，不用管收音。
+   * 위치 문장의 표현, 하나의 언어와 하나의 테이블. `along`는 이 변을 따라 있는 세 부분입니다(ns: 동쪽과 서쪽에 북쪽과 남쪽을 따라 행, ew: 북쪽과 남쪽에 동쪽과 서쪽을 따라 행),
+   * `place`는 사람을 나타내고, `after`는 그 사람 앞에 같은 쪽 사람을, `step`는 어느 방향(남쪽/동쪽)으로 계산하는지 나타냅니다.
+   * 한국어는 지문(지문)으로 '이름, 위치를 향하여...쪽을 향해 있다'라고 쓴다. 이름 뒤에 입자가 없으므로 발음에 대해 걱정할 필요가 없습니다.
    */
   const SAY = {
-    zh: {
-      along: { ns: ['靠北', '中段', '靠南'], ew: ['靠西', '', '靠东'] },
-      place(p, thing, along, after, step) {
-        const verb = p.posture === 'sit' ? '坐在' : '站在';
-        const where = p.side === 'on'
-          ? `${thing}上`
-          : `${thing}${ZH_SIDE[p.side]}${along}${after ? `、${after.name}${step === 'south' ? '南' : '东'}侧` : ''}`;
-        return `${p.name}${verb}${where}，面朝${ZH_FACING[p.facing] ?? p.facing}`;
-      },
-      nobodyElse: '其余座位空着，没有其他人',
-      extras: (n, where) => `另有 ${n} 名群演${where ? `在${where}` : ''}，只作背景`,
-      join: (clauses) => `${clauses.join('；')}。`,
-    },
     en: {
       along: { ns: ['toward the north end', 'in the middle', 'toward the south end'], ew: ['toward the west end', '', 'toward the east end'] },
       place(p, thing, along, after, step) {
@@ -108,8 +91,8 @@ export function stagingCore() {
   }
 
   /**
-   * 一个人的位置写成一句走位：「胡二爷坐在左舷长坐板上，面朝东」。`after` 是同一件东西
-   * 同一侧排在他前面的那个人（「…东侧中段、胡二爷南侧」），落在同一段里也说得清先后。
+   * 사람의 위치는 "호가 동쪽을 바라보며 항구 쪽 벤치에 앉아 있다"라는 문장으로 쓰여 있습니다. `after`도 마찬가지입니다
+   * 같은 편에 있는 사람("...동측의 중간 부분, 남쪽의 부분")이 같은 부분에 속하며 순서는 분명합니다.
    */
   function placeSentence(p, lang, after, itemName) {
     const thing = itemName ?? p.item;
@@ -118,7 +101,7 @@ export function stagingCore() {
     return say(lang).place(p, thing, alongWord(p.side, p.along, lang), after, step);
   }
 
-  /** 同一件东西同一侧，每个人前面紧挨着的是谁（按 along 排）。 */
+  /** 같은 것의 같은 쪽에 있는 각 사람 옆에 있는 사람은 누구입니까(따라 정렬).*/
   function neighbours(places) {
     const groups = new Map();
     for (const p of places) {
@@ -141,8 +124,8 @@ export function stagingCore() {
   }
 
   /**
-   * 这一场的开场走位：在场的每个人一句，按站位表的顺序，最后一句交代还有没有别人。
-   * 分镜这一场第一段的开场走位就照抄它。`nameIn` 把东西的名字换成另一种语言。
+   * 이 장면의 시작 순서: 참석한 모든 사람은 위치 목록 순서대로 하나의 문장을 가지며, 마지막 문장은 다른 사람이 있는지 여부를 알려줍니다.
+   * 스토리보드 장면의 첫 번째 세그먼트의 시작 시퀀스가 여기에서 복사됩니다. `nameIn` 무언가의 이름을 다른 언어로 변경합니다.
    */
   function stagingBlocking(scene, lang, nameIn) {
     const places = (scene.places ?? []).filter((p) => p.present && p.item);
@@ -155,7 +138,7 @@ export function stagingCore() {
     return say(lang).join(clauses);
   }
 
-  /** 面朝他所在的那件东西：在它东侧就面朝西。在它上面就面朝房间——背对它靠着的那面墙，不靠墙就朝南（机位）。 */
+  /** 그가 있는 사물을 향함: 그것의 동쪽이 서쪽을 향함. 그 위에 방을 향하게 합니다. 등을 벽에 대고, 벽에 등을 대고 있지 않은 경우 남쪽(카메라 위치)을 향합니다.*/
   function defaultFacing(side, item) {
     if (side === 'east') return 'west';
     if (side === 'west') return 'east';
@@ -169,8 +152,8 @@ export function stagingCore() {
   }
 
   /*
-   * 圆的东西一侧是四分之一圈，along 沿这段弧走，跟沿直边走一样：南侧是下面那段，从西南（0）
-   * 到东南（1）；东侧是右边那段，从东北（0）到东南（1）。角度在平面上量，y 朝下：0 是东、90 是南。
+   * 원의 동쪽과 서쪽은 1/4원입니다. 이 호를 따라 걷는 것은 직선 가장자리를 따라 걷는 것과 같습니다. 남쪽은 남서쪽(0)에서 시작하는 아래 구간입니다.
+   * 남동쪽으로 (1); 동쪽은 북동쪽(0)에서 남동쪽(1)까지 오른쪽 섹션입니다. 각도는 y가 아래를 가리키는 평면에서 측정됩니다. 0은 동쪽, 90은 남쪽입니다.
    */
   const ARC_START = { south: 135, west: 225, north: 225, east: -45 };
   const ARC_TURN = { south: -90, west: -90, north: 90, east: 90 };
@@ -183,7 +166,7 @@ export function stagingCore() {
     return { side: 'east', along: ((a > 315 ? a - 360 : a) + 45) / 90 };
   }
 
-  /** 一个位置画在平面上的哪一点。 */
+  /** 평면의 어느 지점에 위치가 그려지는지.*/
   function placePoint(item, side, along, spread = 0) {
     const [x0, y0, x1, y1] = item.plan;
     const t = clamp01(along ?? 0.5);
@@ -199,14 +182,14 @@ export function stagingCore() {
     else if (side === 'south') p = { x: x0 + (x1 - x0) * t, y: y1 + PLAN_GAP };
     else if (side === 'west') p = { x: x0 - PLAN_GAP, y: y0 + (y1 - y0) * t };
     else if (side === 'east') p = { x: x1 + PLAN_GAP, y: y0 + (y1 - y0) * t };
-    // 在它上面：放在中间，几个人就并排
+    // 그 위에: 가운데에 놓으면 여러 사람이 나란히 서게 됩니다.
     else p = { x: (x0 + x1) / 2 + (x1 - x0) * 0.2 * spread, y: (y0 + y1) / 2 };
     return { x: clamp01(p.x), y: clamp01(p.y) };
   }
 
   /**
-   * 每个在场的人画在平面上的哪一点，按句子里说的（东西、哪一侧、沿着多远）算——画出来的跟写出来的
-   * 永远是一回事。几个人在同一件东西上就并排。东西不在 items 里的人没有点。
+   * 현재 각 사람이 그리는 평면의 어느 지점은 문장에서 말한 내용(동쪽, 어느 쪽, 얼마나 멀리 있는지)에 따라 계산됩니다. 즉, 그려진 내용과 쓰여진 내용입니다.
+   * 항상 같은 것입니다. 여러 사람이 같은 일에 나란히 서 있습니다. 아이템에 아이템이 없는 사람은 주문하지 않습니다.
    */
   function placePoints(places, items) {
     const byName = new Map(items.map((i) => [i.name, i]));
@@ -227,8 +210,8 @@ export function stagingCore() {
   }
 
   /**
-   * 拖到平面上某一点松手，人落在哪：落在能坐能站的东西里面（最小的那件）就在它上面；否则落在
-   * 最近那件东西最近的一侧、沿这一侧多远——松在桌面上就是桌子最近的那条边。
+   * 사람이 어디에 떨어질지 표면의 특정 지점으로 끌고 가십시오. 앉고 설 수 있는 것(가장 작은 것)에 떨어지면 그 위에 놓이게 됩니다. 그렇지 않으면 넘어질 것이다
+   * 가장 가까운 물체의 가장 가까운 면, 이 면을 따라 얼마나 멀리 떨어져 있는지, 테이블에서 느슨한 것은 테이블의 가장 가까운 가장자리입니다.
    */
   function nearestPlace(pt, items) {
     const inside = (b) => pt.x >= b[0] && pt.x <= b[2] && pt.y >= b[1] && pt.y <= b[3];
@@ -257,7 +240,7 @@ export function stagingCore() {
         ['west', Math.hypot(pt.x - x0, pt.y - cy), clamp01((pt.y - y0) / (y1 - y0 || 1))],
         ['east', Math.hypot(pt.x - x1, pt.y - cy), clamp01((pt.y - y0) / (y1 - y0 || 1))],
       ];
-      // 点在某件东西里面就算它最近，不管哪条边；两件都罩着它时取小的那件
+      // 무언가 내부를 가리키면 어느 쪽이든 가장 가까운 것으로 간주됩니다. 두 개의 항목으로 덮을 때는 더 작은 항목을 가져가세요.
       const bias = inside(i.plan) ? -1 + area(i.plan) * 0.01 : 0;
       for (const [side, d, along] of sides) {
         if (!best || d + bias < best.d) best = { item: i.name, side, along, d: d + bias };
@@ -267,8 +250,8 @@ export function stagingCore() {
   }
 
   /**
-   * 拖动后这个人怎么变：换了东西或换了一侧就转过去面朝它；落在能坐的东西上就坐下；
-   * 原来不在场、刚拖进来的人站着。
+   * 드래그한 후 사람이 어떻게 변합니까? 물체가 변하거나 측면이 변하면 그것을 향해 돌아서십시오. 앉을 수 있는 곳에 떨어지면 앉으세요.
+   * 거기에 없었고 방금 끌려간 사람이 서있었습니다.
    */
   function moveTo(place, target, items) {
     const it = items.find((i) => i.name === target.item);
@@ -285,29 +268,10 @@ export function stagingCore() {
   }
 
   /*
-   * 一场站位的检查说法，一种语言一张表；报告页面上的实时检查和 validate 用的是同一份。
-   * 韩语的句子把人名放在冒号前面（「이름: …」），不用管助词的收音。
+   * 스테이션의 검사 설명은 하나의 언어로 된 하나의 테이블입니다. 보고서 페이지의 실시간 검사와 검증은 동일한 것을 사용합니다.
+   * 한국어 문장에서는 불사의 발음과 관계없이 콜론("이름: ...") 앞에 사람의 이름이 옵니다.
    */
   const PROBLEM = {
-    zh: {
-      list: (xs) => xs.join('、'),
-      missing: (l) => `站位表里少了：${l}`,
-      notCast: (l) => `出场人物表以外的人：${l}`,
-      twice: (l) => `同一个人写了两次：${l}`,
-      undecided: (l) => `还没定开场在不在：${l}`,
-      nobody: '开场一个人都不在',
-      absentHasPlace: (n) => `${n} 开场不在，item、side、along 要空着`,
-      unknownItem: (n, item) => `${n} 站的「${item}」不在这个地点认出来的东西里`,
-      badSide: (n) => `${n} 的 side 要是 north / east / south / west / on`,
-      notOn: (n, item) => `${n} 写了在「${item}」上，可它上面不能坐也不能站，写它的哪一侧`,
-      badAlong: (n) => `${n} 的 along 要是 0 到 1 之间的数`,
-      badPosture: (n) => `${n} 的 posture 要是 sit 或 stand`,
-      badFacing: (n) => `${n} 的 facing 要是八个方位之一`,
-      overlap: (a, b, item, side) => `${a} 和 ${b} 叠在「${item}」${ZH_SIDE[side]}同一处，沿这一侧拉开`,
-      extrasInt: '群演人数要是 0 或正整数（剧本没写有别人就是 0）',
-      extrasNoWhere: (n) => `有 ${n} 名群演，没写他们在哪`,
-      whereNoExtras: '没有群演，extrasWhere 要空着',
-    },
     en: {
       list: (xs) => xs.join(', '),
       missing: (l) => `missing from the places: ${l}`,
@@ -349,8 +313,8 @@ export function stagingCore() {
   };
 
   /**
-   * 一场的站位哪里不对：质量门按 gate 汇总，报告页面上改一下就重算一遍。
-   * `location` 是这一场所在地点的认图结果。
+   * 게임의 위치에 문제가 있습니다. 품질 게이트는 게이트별로 요약되어 있으며 보고서 페이지에서 변경되면 다시 계산됩니다.
+   * `location`는 이 위치의 지도 인식 결과입니다.
    */
   function sceneProblems(scene, location, lang = 'ko') {
     const m = PROBLEM[lang] ?? PROBLEM.ko;
@@ -410,7 +374,7 @@ export function stagingCore() {
   }
 
   return {
-    SIDES, POSTURES, FACINGS, PLAN_GAP, MIN_APART, ZH_FACING, KO_FACING,
+    SIDES, POSTURES, FACINGS, PLAN_GAP, MIN_APART, KO_FACING,
     isRound, placeSentence, extrasSentence, stagingBlocking, defaultFacing,
     placePoint, placePoints, nearestPlace, moveTo, sceneProblems,
   };
@@ -423,18 +387,18 @@ export const {
   placePoint, placePoints, nearestPlace, moveTo, sceneProblems,
 } = core;
 
-/** 认图结果里东西的件数范围：少了排不开人，多了是把杯子碗碟也写进来了。 */
+/** 사진 인식 결과의 항목 수 범위: 너무 적으면 사람이 제외되지 않습니다. 너무 많으면 컵과 접시도 포함됩니다.*/
 export const ITEM_RANGE = [4, 20];
 
 /* ------------------------------------------------------------------ */
-/* seed — 从剧本确定性预填骨架                                          */
+/* 시드 — 스크립트에서 결정론적으로 뼈대를 미리 채움*/
 /* ------------------------------------------------------------------ */
 /*
- * 有哪几场、每场在哪个地点、谁出场，剧本里都是现成的——这些不该让模型重新想一遍。
- * seed 把它们搬进骨架；模型只做两件事：认每个地点的图，给每一场排开场站位。
+ * 어떤 장면이 있는지, 각 장면이 어디에 있는지, 누가 등장하는지 모두 이미 스크립트에 나와 있습니다. 모델이 이러한 사항을 다시 생각할 필요가 없습니다.
+ * 씨앗은 그들을 해골 속으로 옮깁니다. 모델은 각 위치의 지도를 식별하고 각 장면의 시작 위치를 배열하는 두 가지 작업만 수행합니다.
  */
 
-/** `1-3`、`2`、`1,3,5` → 集号集合；不给就是全部。 */
+/** `1-3`, `2`, `1,3,5` → 세트 번호 수집; 주지 않으면 그게 전부입니다.*/
 export function parseEps(spec) {
   if (!spec) return null;
   const out = new Set();
@@ -462,7 +426,7 @@ export function seedFromScript(script, { art = null, outline = null, eps = null 
         sceneId: sc.sceneId ?? null,
         ...(sc.lighting ? { lighting: sc.lighting } : {}),
         cast,
-        // 模型要定的：开场在不在、在哪件东西的哪一侧、坐还是站、面朝哪
+        // 모델은 개구부가 있는지, 물체의 어느 쪽에 있는지, 앉을 것인지 서 있을 것인지, 어디를 바라볼 것인지 등을 결정해야 합니다.
         places: cast.map((c) => ({ id: c.id, name: c.name, present: null, item: null, side: null, along: null, posture: null, facing: null })),
         extras: null,
         extrasWhere: null,
@@ -474,52 +438,22 @@ export function seedFromScript(script, { art = null, outline = null, eps = null 
 }
 
 /* ------------------------------------------------------------------ */
-/* 质量门                                                              */
+/* 품질 게이트*/
 /* ------------------------------------------------------------------ */
 
 const isBox = (b) => Array.isArray(b) && b.length === 4 && b.every((v) => typeof v === 'number' && v >= 0 && v <= 1) && b[2] > b[0] && b[3] > b[1];
 
-/** 没写 lang 时的工作语言和界面语言。优先级：--lang > staging.json 顶层 lang > 这个。 */
+/** lang이 작성되지 않은 경우의 작업 언어 및 인터페이스 언어입니다. 우선순위: --lang > stage.json 최상위 lang > this.*/
 export const DEFAULT_LANG = 'ko';
 
 export function sceneLabel(s, lang = DEFAULT_LANG) {
-  if (lang === 'zh') return `第 ${s.ep} 集第 ${s.scene} 场`;
+
   if (lang === 'en') return `E${s.ep} scene ${s.scene}`;
   return `${s.ep}화 ${s.scene}씬`;
 }
 
-/** 校验说法：地点、场次、门的标签和汇总。一种语言一张表，不认识的语言落到韩语。 */
+/** 확인서: 위치, 이벤트 및 문에 대한 라벨 및 요약입니다. 언어별로 목록이 하나씩 있는데, 한국어는 모르는 언어입니다.*/
 const CHECK = {
-  zh: {
-    list: (xs) => xs.join('、'),
-    notRead: (l) => `「${l}」还没认图`,
-    badReadFrom: (l) => `「${l}」的 readFrom 要是 picture 或 prompt`,
-    count: (l, n) => `「${l}」认出 ${n} 件，要 ${ITEM_RANGE[0]}–${ITEM_RANGE[1]} 件`,
-    dupNames: (l, list) => `「${l}」里名字重复：${list}`,
-    noName: (l) => `「${l}」里有一件东西没写名字`,
-    badPlan: (l, n) => `「${l}·${n}」的 plan 要四个 0 到 1 的数，右大于左、下大于上`,
-    badBox: (l, n) => `「${l}·${n}」的 box 要四个 0 到 1 的数，右大于左、下大于上`,
-    badOn: (l, n) => `「${l}·${n}」的 on 要写 true 或 false`,
-    badRound: (l, n) => `「${l}·${n}」的 round 要写 true 或 false`,
-    notInArt: (id) => `地点 ${id} 不在 art.json 里`,
-    noLocation: (label, id) => `${label} 的地点 ${id ?? '（空）'} 没有认图结果`,
-    notInScript: (label) => `${label} 在 script.json 里找不到`,
-    castMismatch: (label, want, have) => `${label} 的出场人物跟剧本不一致：剧本 ${want}，这里 ${have}`,
-    inScene: (label, text) => `${label}：${text}`,
-    detailSep: '；',
-    more: (n) => ` 等 ${n} 处`,
-    skipped: '未提供 script.json：只查站位表自己，没跟剧本核对',
-    gates: {
-      'items-read': `每个地点都认了图，${ITEM_RANGE[0]}–${ITEM_RANGE[1]} 件东西`,
-      'item-shape': '东西的名字不重复，平面位置和图上位置都是合法的框',
-      'location-ref': '每一场的地点都有认图结果',
-      'cast-complete': '每一场的出场人物正好各一条',
-      'present-set': '每个人都定了开场在不在，至少一个人在场',
-      'place-valid': '在场的人落在认出来的东西上，方位、坐站、朝向合法',
-      'no-overlap': '同一侧的人不叠在一处',
-      'extras': '群演人数是整数，有群演写明在哪',
-    },
-  },
   en: {
     list: (xs) => xs.join(', '),
     notRead: (l) => `"${l}" has not been read yet`,
@@ -582,10 +516,10 @@ const CHECK = {
   },
 };
 const checkText = (lang) => CHECK[lang] ?? CHECK.ko;
-/** 校验说法的语言：明确给的 > staging.json 顶层 lang > 韩语。 */
+/** 검증문의 언어: 명시적으로 제공됨 > Staging.json 최상위 언어 > 한국어.*/
 const checkLang = (doc, lang) => lang ?? doc?.lang ?? DEFAULT_LANG;
 
-/** 一个地点的认图结果哪里不对。 */
+/** 특정 위치의 지도 인식 결과에 문제가 있습니다.*/
 export function locationProblems(loc, lang = DEFAULT_LANG) {
   const m = checkText(lang);
   const out = [];
@@ -603,7 +537,7 @@ export function locationProblems(loc, lang = DEFAULT_LANG) {
     const n = String(i.name ?? '').trim();
     if (!n) out.push({ gate: 'item-shape', text: m.noName(loc.name) });
     if (!isBox(i.plan)) out.push({ gate: 'item-shape', text: m.badPlan(loc.name, n) });
-    // 按图认的才有框；没有图、按提示词推算的没有图上的位置
+    // 그림에 따라 자신을 식별하는 사람들만이 틀을 갖게 될 것입니다. 사진이 없거나 프롬프트 단어를 기반으로 계산하는 사람들은 사진에 위치가 없습니다.
     if (loc.readFrom === 'picture' && !isBox(i.box)) out.push({ gate: 'item-shape', text: m.badBox(loc.name, n) });
     if (typeof i.on !== 'boolean') out.push({ gate: 'item-shape', text: m.badOn(loc.name, n) });
     if (i.round !== undefined && typeof i.round !== 'boolean') out.push({ gate: 'item-shape', text: m.badRound(loc.name, n) });
@@ -611,13 +545,13 @@ export function locationProblems(loc, lang = DEFAULT_LANG) {
   return out;
 }
 
-/** 8 道门，顺序固定；标签在 CHECK[lang].gates 里。 */
+/** 8개의 게이트, 고정된 순서; 라벨은 CHECK[lang].gates에 있습니다.*/
 const GATE_IDS = ['items-read', 'item-shape', 'location-ref', 'cast-complete', 'present-set', 'place-valid', 'no-overlap', 'extras'];
 export const gateLabelFor = (id, lang = DEFAULT_LANG) => checkText(lang).gates[id];
 
 /**
- * 全部违规，每条带场次或地点。`script` 给了就核对出场人物跟剧本一致，`art` 给了就核对地点编号。
- * `lang` 定说法的语言，不给就跟 staging.json 顶层 lang，再没有就是韩语。
+ * 밴드 세션 또는 위치별로 모든 위반 사항. `script`가 제공되면 문자가 스크립트와 일치하게 나타나는지 확인하십시오. `art`가 주어지면 위치 번호를 확인하세요.
+ * `lang`는 언어를 지정합니다. 제공되지 않으면 stage.json의 최상위 언어가 됩니다. 그렇지 않으면 한국어가 됩니다.
  */
 export function stagingProblems(doc, { script = null, art = null, lang = null } = {}) {
   const code = checkLang(doc, lang);
@@ -653,7 +587,7 @@ export function validateStaging(doc, opts = {}) {
   return stagingProblems(doc, opts).map((p) => p.text);
 }
 
-/** 每道门 ✓/✗；没给 script.json 时「出场人物跟剧本一致」那一半明说没查。 */
+/** 각 문 ✓/✗; script.json이 제공되지 않으면 "문자가 스크립트와 일치하게 나타납니다"라는 절반은 확인되지 않습니다.*/
 export function gateReport(doc, opts = {}) {
   const code = checkLang(doc, opts.lang);
   const m = checkText(code);
@@ -671,12 +605,12 @@ export function gateReport(doc, opts = {}) {
 }
 
 /* ------------------------------------------------------------------ */
-/* blocking — 每场的开场走位句                                          */
+/* 블로킹 — 각 게임의 오프닝 라인*/
 /* ------------------------------------------------------------------ */
 
 /**
- * 东西名字换成另一种语言（认图时写的 alt），没写 alt 就用原名。alt 是给英文走位句用的：
- * 只在英文和非英文之间换；中文和韩语之间不换（alt 多半是英文，换了反而中韩夹英文），照用原名。
+ * 사물의 이름을 다른 언어로 변경합니다(그림을 인식하면 Alt를 입력하세요). Alt를 쓰지 않으면 원래 이름이 사용됩니다. alt는 영어 위치 문장에 사용됩니다.
+ * 영어와 비영어 사이에서만 변경됩니다. 중국어와 한국어는 바꾸지 말고(alt는 대부분 영어인데 바꾸면 중국어와 한국어가 영어로 섞이게 됩니다), 원래 이름을 사용하세요.
  */
 export function nameInFor(doc, scene, lang) {
   const work = doc.lang ?? DEFAULT_LANG;
@@ -744,12 +678,12 @@ export function renderMarkdown(doc, lang = null) {
 /* render — html                                                       */
 /* ------------------------------------------------------------------ */
 /*
- * 跟其余几份报告同一套视觉语言：冷灰印张 + 铁锈红印记，1600 宽，零外部依赖，离线双击能开。
- * 跟它们不一样的是这份报告能改：每一场一张俯视平面，人可以拖，点一个人改坐站和朝向，
- * 改完「导出 JSON」就是改过的 staging.json。设计约定见 references/report-style.md。
+ * 다른 보고서와 동일한 시각적 언어를 가지고 있습니다. 멋진 회색 시트 + 녹슨 빨간색 스탬프, 너비 1600, 외부 종속성 없음, 오프라인에서 두 번 클릭하여 열 수 있습니다.
+ * 이들과 다른 점은 이 보고서를 수정할 수 있다는 것입니다. 각 장면에는 조감도 평면이 있으며 사람들은 이를 드래그하고 사람을 클릭하여 앉기, 서기 및 방향을 변경할 수 있습니다.
+ * "JSON 내보내기"를 변경하면 변경된 stage.json이 됩니다. 디자인 규칙은 reference/report-style.md를 참조하세요.
  */
 
-/** 中文、英文界面原来的字体栈；韩语界面在前面加上韩文字体。 */
+
 const FONTS_CJK = {
   serif: '"Songti SC","STSong","Source Han Serif SC","Noto Serif CJK SC",Georgia,serif',
   sans: '"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,-apple-system,sans-serif',
@@ -806,53 +740,6 @@ const I18N = {
     colophon: 'novel-staging · 오프닝 배치. 평면 위의 점은 「물건 + 어느 쪽 + 얼마나 떨어져」로 계산하므로 그림과 블로킹 문장이 늘 같은 내용입니다.',
     facingNames: { north: '북쪽', northeast: '북동', east: '동쪽', southeast: '남동', south: '남쪽', southwest: '남서', west: '서쪽', northwest: '북서' },
   },
-  zh: {
-    langCode: 'zh',
-    fonts: FONTS_CJK,
-    docTitle: (s) => `${s} · 开场站位`,
-    kicker: '开场站位',
-    gatePill: (n, m) => `质量门 ${n}/${m}`,
-    exportJson: '导出 JSON',
-    restore: '还原到文件里的版本',
-    restoreAgain: '再点一次还原',
-    edited: '页面上改过，还没导出',
-    saved: '和文件一致',
-    kpi: { scenes: '场次', locations: '地点', present: '开场在场', extras: '群演' },
-    kpiSub: { scenes: (n) => `${n} 场有人不在场`, locations: (n) => `${n} 个按图认的`, present: '人次', extras: '名，只作背景' },
-    gatesFail: (n) => `${n} 道质量门没过`,
-    gatesPass: '质量门全部通过',
-    gatesAtRender: '这是 render 那一刻的结果；页面上改过以后，以导出后再跑 validate 为准。每场卡片右下角是改动后实时重算的检查。',
-    secLocations: '地点与认出来的东西',
-    secScenes: '各场开场站位',
-    secGates: '质量门',
-    readFromPicture: '按图认的',
-    readFromPrompt: '没有图，按设定提示词推算',
-    notRead: '还没认图',
-    itemCols: ['东西', '另一种语言', '能坐能站', '圆的', '平面位置（西、北、东、南）'],
-    yes: '✓',
-    noImage: '没有图',
-    noImageHint: (f) => `把场景图放到 ${f} 再 render，就能对着图核对`,
-    planLabel: '俯视平面，上北下南、左西右东',
-    north: '北', south: '南', west: '西', east: '东',
-    tray: '开场不在场——拖到平面上就是在场',
-    trayEmpty: '都在场',
-    pickHint: '点一下平面上的人，调整坐站和朝向；拖动调整位置',
-    sit: '坐着', stand: '站着',
-    facing: '朝向',
-    makeAbsent: '移出：开场不在',
-    extras: '群演',
-    extrasWhere: '群演在哪，如「长桌东侧南端」',
-    sentence: '开场走位',
-    copy: '复制', copied: '已复制', copyFailed: '复制失败',
-    why: '为什么这么排',
-    ok: '这一场没问题',
-    nobody: '（开场没人在场）',
-    absentLine: '开场不在',
-    colon: '：', listSep: '、',
-    people: (n) => `${n} 人`,
-    colophon: 'novel-staging · 开场站位。平面上的位置由「东西 + 哪一侧 + 沿着多远」算出来，跟走位句永远是一回事。',
-    facingNames: { north: '正北', northeast: '东北', east: '正东', southeast: '东南', south: '正南', southwest: '西南', west: '正西', northwest: '西北' },
-  },
   en: {
     langCode: 'en',
     fonts: FONTS_CJK,
@@ -906,7 +793,7 @@ function embed(value) {
   return JSON.stringify(value).replace(/</g, '\\u003c');
 }
 
-/** `images` 是 sceneId → 报告里引用的图片路径（render 时按文件找到的才有）。 */
+/** `images`는 sceneId → 보고서에서 참조된 이미지 경로입니다(렌더링 시 파일로만 찾을 수 있음).*/
 export function renderHtml(doc, lang = null, images = {}) {
   const code = langOf(doc, lang);
   const t = I18N[code];
@@ -1057,7 +944,7 @@ table.items tr.lit td{background:var(--seal-soft)}
 @media(max-width:1100px){.scene .grid{grid-template-columns:1fr}}
 .room{position:relative;aspect-ratio:16/10;touch-action:none;user-select:none;-webkit-user-select:none;
   border:1px solid var(--rule-2);border-radius:2px;background:#fff}
-/* 方位字放在平面外面一圈：东西贴着北墙、西墙摆时，字不压在它们上面 */
+/* 기준물과 겹치지 않도록 방위는 평면도 바깥에 표시한다. */
 .planwrap{padding:16px 18px 0}
 .compass{position:absolute;font-size:11px;line-height:1;color:var(--ink-3);pointer-events:none}
 .compass.n{top:-14px;left:50%;transform:translateX(-50%)}
@@ -1066,7 +953,7 @@ table.items tr.lit td{background:var(--seal-soft)}
 .compass.e{right:-14px;top:50%;transform:translateY(-50%)}
 .tray{margin-top:22px}
 .thing{position:absolute;border:1px solid var(--rule-2);border-radius:2px;background:var(--side)}
-/* 名字贴在左上角、不折行：人站在东西中间时不挡名字，小东西的名字溢出到旁边 */
+/* 기준물 이름은 사람이 가리지 않도록 왼쪽 위에 한 줄로 표시한다. */
 .thing span{position:absolute;left:2px;top:1px;font-size:11px;line-height:1.3;color:var(--ink-2);white-space:nowrap;pointer-events:none}
 .thing.round span{left:50%;top:50%;transform:translate(-50%,-50%)}
 .thing.seat{border-color:var(--seal-2);background:#c56a4e1a}
@@ -1195,15 +1082,15 @@ const ANGLE = { north: 0, northeast: 45, east: 90, southeast: 135, south: 180, s
 const ROSE = ['northwest', 'north', 'northeast', 'west', null, 'east', 'southwest', 'south', 'southeast'];
 
 const ORIGINAL = document.getElementById('staging-data').textContent;
-// 页面上的改动先存在这台电脑的浏览器里，刷新不丢；文件内容变了（重新 render 过）就不再套用旧改动
+// 브라우저에 편집 내용을 저장한다. 새로 렌더링한 파일에는 이전 편집 내용을 적용하지 않는다.
 const KEY = 'novel-staging:' + ORIGINAL.length + ':' + [...ORIGINAL].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7);
 let doc = JSON.parse(ORIGINAL);
-try { const kept = localStorage.getItem(KEY); if (kept) doc = JSON.parse(kept); } catch { /* 隐私模式或禁了存储：不保存，照样能改能导出 */ }
-const selected = new Map(); // 场次序号 → 选中的人
+try { const kept = localStorage.getItem(KEY); if (kept) doc = JSON.parse(kept); } catch { /* 저장 기능이 꺼져 있어도 편집과 내보내기는 동작한다. */ }
+const selected = new Map(); // 씬 순번에 선택한 인물을 저장한다.
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const locOf = (s) => (doc.locations || []).find((l) => l.sceneId === s.sceneId);
 const nameIn = (s) => {
-  // 跟命令行 nameInFor 一样：alt 只在英文和非英文之间换
+  // 영어 출력에서는 CLI와 같이 alt를 우선 사용한다.
   if (LANG === WORK || (LANG !== 'en' && WORK !== 'en')) return undefined;
   const alt = new Map((locOf(s)?.items || []).map((i) => [i.name, i.alt || i.name]));
   return (n) => alt.get(n) ?? n;
@@ -1212,7 +1099,7 @@ const nameIn = (s) => {
 function persist() {
   const now = JSON.stringify(doc);
   const dirty = now !== JSON.stringify(JSON.parse(ORIGINAL));
-  try { if (dirty) localStorage.setItem(KEY, now); else localStorage.removeItem(KEY); } catch { /* 见上 */ }
+  try { if (dirty) localStorage.setItem(KEY, now); else localStorage.removeItem(KEY); } catch { /* 저장 기능이 꺼져 있을 수 있다. */ }
   const st = document.querySelector('.state');
   st.textContent = dirty ? T.edited : T.saved;
   st.classList.toggle('dirty', dirty);
@@ -1273,7 +1160,7 @@ function update(si, change) {
   drawScene(si);
 }
 
-/* 拖动：平面上的人拖到别处，或从「开场不在场」拖进平面；拖回托盘就是开场不在 */
+/* 평면도 안에서 인물을 옮기거나 대기 영역으로 드래그해 오프닝에 등장할지 지정한다. */
 let drag = null;
 function startDrag(e, si, id, el) {
   drag = { si, id, el, x: e.clientX, y: e.clientY, moved: false, fromTray: el.classList.contains('chip') };
@@ -1338,7 +1225,7 @@ document.addEventListener('pointerup', (e) => {
   drawScene(si);
 });
 
-/* 选中一个人以后：坐站、朝向、移出 */
+/* 선택한 인물의 자세와 방향을 바꾸거나 평면도에서 뺀다. */
 document.addEventListener('click', async (e) => {
   const card = e.target.closest('.scene');
   if (card) {
@@ -1388,15 +1275,15 @@ document.addEventListener('pointerover', (e) => {
   } else highlight(card, thing?.dataset.item);
 });
 
-/* 导出：下载的是改过的 staging.json，喂回 validate / render 照样能用 */
+/* 편집한 staging.json을 내려받아 다시 검증하고 렌더링할 수 있다. */
 document.querySelector('.expo').addEventListener('click', (e) => {
   const url = URL.createObjectURL(new Blob([JSON.stringify(doc, null, 2) + '\\n'], { type: 'application/json' }));
   const a = Object.assign(document.createElement('a'), { href: url, download: e.currentTarget.dataset.name });
   a.click();
-  // 别立刻回收——Safari 会抢在下载读完之前撤掉 blob
+  // Safari의 다운로드가 끝나기 전에 Blob URL을 해제하지 않는다.
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 });
-/* 还原：点两次，防手滑 */
+/* 되돌리기에는 두 번 클릭이 필요하다. */
 let armed = null;
 document.querySelector('.restore').addEventListener('click', (e) => {
   const btn = e.currentTarget;
@@ -1429,20 +1316,20 @@ const USAGE = `novel-staging.mjs — novel-staging 스킬의 결정적 도구(�
   seed <script.json> [--art a.json] [--outline o.json] [--eps 1-3]
                                          대본에서 staging.json 뼈대를 미리 채워 stdout으로 출력: 장소, 씬, 출연 인물
                                          art.json을 주면 장소 이름, outline.json을 주면 인물 이름이 붙음
-  validate <staging.json> [--script s.json] [--art a.json] [--lang ko|zh|en]
+  validate <staging.json> [--script s.json] [--art a.json] [--lang ko|en]
                                          검증. 위반이 있으면 한 줄씩 출력하고 exit 1
                                          script.json을 줘야 출연 인물을 대본과 대조함
-  checkup <staging.json> [--script s.json] [--art a.json] [--lang ko|zh|en]
+  checkup <staging.json> [--script s.json] [--art a.json] [--lang ko|en]
                                          품질 게이트 ✓/✗만 출력, 통과 못 한 게 있으면 exit 1
-  blocking <staging.json> [--lang ko|zh|en]
+  blocking <staging.json> [--lang ko|en]
                                          씬마다 오프닝 블로킹 문장을 출력(스토리보드가 그 씬 첫 구간에 그대로 옮김)
   render <staging.json> [--html|--md]    보고서를 stdout으로 렌더링(기본은 HTML 도구 보고서). --md는 필요할 때만 Markdown
-        [--lang ko|zh|en]                언어 우선순위: --lang > staging.json 최상위 lang > 한국어
+        [--lang ko|en]                언어 우선순위: --lang > staging.json 최상위 lang > 한국어
         [--images <dir>]                 장소 설정화가 있는 폴더. 기본은 staging.json 옆의 images/
                                          <dir>/<장소 이름>-sheet.png 를 찾아 있으면 보고서에 넣음
   slug <name>                            장소 이름을 안전한 파일 이름으로 바꿈`;
 
-/** 命令行自己的几句话（用法、提醒、汇总）。校验的每一条跟 --lang > staging.json 顶层 lang > 韩语。 */
+/** 명령줄 자체에 대한 몇 마디(사용법, 알림, 요약) 각 검사 뒤에는 --lang > stage.json 최상위 lang > 한국어가 이어집니다.*/
 const CLI_TEXT = {
   ko: {
     noOutline: '⚠️ --outline이 없어 인물 이름 대신 번호(C01)를 씁니다',
@@ -1451,14 +1338,6 @@ const CLI_TEXT = {
     allPass: '\n✓ 모두 통과',
     problemsN: (n) => `✗ 위반 ${n}건:\n`,
     validated: (l, s) => `✓ 장소 ${l}곳, 씬 ${s}개의 배치가 모두 검증을 통과했습니다`,
-  },
-  zh: {
-    noOutline: '⚠️ 没给 --outline，人物先用编号（C01）代替名字',
-    noScript: '⚠️ 没给 --script，出场人物没跟剧本核对',
-    failedN: (n) => `\n✗ ${n} 项未过`,
-    allPass: '\n✓ 全部通过',
-    problemsN: (n) => `✗ ${n} 处违规：\n`,
-    validated: (l, s) => `✓ ${l} 个地点、${s} 场站位全部通过校验`,
   },
   en: {
     noOutline: '⚠️ No --outline: people go by their IDs (C01) for now',
@@ -1505,7 +1384,7 @@ function main(argv) {
 
   if (cmd === 'validate' || cmd === 'checkup') {
     const [path] = rest;
-    if (!path) throw new Error(`사용법: ${cmd} <staging.json> [--script s.json] [--art a.json] [--lang ko|zh|en]`);
+    if (!path) throw new Error(`사용법: ${cmd} <staging.json> [--script s.json] [--art a.json] [--lang ko|en]`);
     const doc = readJson(path);
     const lang = flag(rest, '--lang') ?? doc.lang ?? DEFAULT_LANG;
     const say = cliText(lang);
@@ -1535,7 +1414,7 @@ function main(argv) {
 
   if (cmd === 'blocking') {
     const [path] = rest;
-    if (!path) throw new Error('사용법: blocking <staging.json> [--lang ko|zh|en]');
+    if (!path) throw new Error('사용법: blocking <staging.json> [--lang ko|en]');
     const doc = readJson(path);
     const code = langOf(doc, flag(rest, '--lang'));
     for (const { label, blocking } of blockingLines(doc, code)) console.log(`${label}\t${blocking ?? I18N[code].nobody}`);
@@ -1544,11 +1423,11 @@ function main(argv) {
 
   if (cmd === 'render') {
     const [path] = rest;
-    if (!path) throw new Error('사용법: render <staging.json> [--html|--md] [--lang ko|zh|en] [--images <dir>]');
+    if (!path) throw new Error('사용법: render <staging.json> [--html|--md] [--lang ko|en] [--images <dir>]');
     if (rest.includes('--html') && rest.includes('--md')) throw new Error('--html과 --md는 함께 쓸 수 없습니다');
     const doc = readJson(path);
     const lang = flag(rest, '--lang');
-    // 报告默认写在 staging.json 旁边，图片路径按那里算；--images 按普通命令行路径解析
+    // 보고서는 기본적으로 Staging.json 옆에 작성되고 이미지 경로는 여기에서 계산됩니다. --images는 일반 명령줄 경로에 따라 구문 분석됩니다.
     const outDir = resolve(path, '..');
     const imagesFlag = flag(rest, '--images');
     const imagesDir = imagesFlag ? resolve(imagesFlag) : join(outDir, 'images');
@@ -1570,7 +1449,7 @@ function main(argv) {
   throw new Error(`알 수 없는 명령 ${cmd}\n\n${USAGE}`);
 }
 
-// 软链安装时 argv[1] 是链接路径，两边都取 realpath 才能比得上
+// 소프트 링크를 설치할 때 argv[1]이 링크 경로입니다. 양쪽에서 realpath를 취해야만 비교할 수 있습니다.
 function isMainModule() {
   if (!process.argv[1]) return false;
   try {
@@ -1581,7 +1460,7 @@ function isMainModule() {
 }
 
 if (isMainModule()) {
-  // `render ... | head` 这类管道提前关闭时安静退出，别甩 EPIPE 堆栈
+  // `render ... | head` 이런 종류의 파이프가 일찍 닫히면 조용히 종료하고 EPIPE 스택을 덤프하지 마십시오.
   process.stdout.on('error', (e) => {
     if (e.code === 'EPIPE') process.exit(0);
     throw e;

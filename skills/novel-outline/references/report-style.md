@@ -62,9 +62,8 @@ KPI 띠       통계 카드 여섯 장: 총 화수 / 사이다 포인트 / 배�
 
 ## 화면 문구
 
-모두 `I18N` 표(ko / zh / en)에 모읍니다. **문자열을 템플릿에 흩뿌리지 마세요.** 기본은 `ko`이고, 알 수 없는 언어를 명시하면 오류를 냅니다. 품질 게이트 문구는 `gateReport()`의 `MSG` 표(ko / zh)가 만들고, en은 `GATE_LABELS_EN`으로 라벨만 번역합니다. 중국어 문구는 한 글자 단어를 쓰지 않습니다(保留/砍掉/合并이지 保/砍/合이 아님). 한국어 문구도 같은 정신으로 「유지/쳐내기/합치기」처럼 뜻이 분명한 말을 씁니다.
 
-글꼴: `<html lang="ko">`일 때 본문 글꼴 스택 앞에 `"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic"`, 명조 앞에 `"AppleMyungjo","Noto Serif KR"`를 붙입니다. zh / en은 원래 스택 그대로입니다.
+글꼴: `<html lang="ko">`일 때 본문 글꼴 스택 앞에 `"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic"`, 명조 앞에 `"AppleMyungjo","Noto Serif KR"`를 붙입니다.
 
 ## JSON 내보내기
 

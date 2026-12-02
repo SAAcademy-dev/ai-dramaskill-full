@@ -1,5 +1,5 @@
-// 角色参考图的确定性核心：视图与档位、提示词拼装、输入校验、版本与过期、检查门。
-// 不调用任何模型——出图在 models.mjs，命令行在 character-refs.mjs。
+// 문자 참조 다이어그램의 결정론적 핵심: 보기 및 기어, 프롬프트 단어 조합, 입력 확인, 버전 및 만료, 체크 게이트.
+// 모델은 호출되지 않습니다. 도면은 models.mjs에 있고 명령줄은 Character-refs.mjs에 있습니다.
 
 import { createHash } from 'node:crypto';
 import { decode, pngInfo, isPng, withText } from './png.mjs';
@@ -9,18 +9,18 @@ import { DEFAULT_LOOK } from './looks.mjs';
 export { DEFAULT_LOOK };
 
 /* ------------------------------------------------------------------ */
-/* 视图与档位                                                            */
+/* 뷰 및 기어*/
 /* ------------------------------------------------------------------ */
 /*
- * 一组图只有一个根：正面全身（锚点），纯文生图。其余每一张都只参考锚点
- * （脸、头发、领口的细节额外参考正脸大头照），彼此不互相参考——
- * 一致性来自「同一张锚点」，不来自「同一个模型」，所以派生图可以换模型。
+ * 사진 그룹에는 단 하나의 루트만 있습니다: 정면 전신(앵커), 순수 텍스트 기반 사진. 나머지 그림 각각은 기준점만 참조합니다.
+ * (얼굴, 헤어, 넥라인의 자세한 사항은 정면 사진을 참고해주세요.) 서로를 지칭하지 않습니다——
+ * 일관성은 "동일 모델"이 아닌 "동일 앵커 포인트"에서 나오므로 파생된 다이어그램이 모델을 변경할 수 있습니다.
  *
- * 档位按需往上加，不返工：
- *   1 正面全身（锚点）            默认只出这一档
- *   2 正脸大头照 + 90° 侧面 + 背面   大头照最有用（视频测试里唯一看得出收益的一张）
- *   3 四张细节                    头发 / 领口 / 袖口 / 鞋，都是实测通过的部位
- *   4 45° 大头照                  默认不出
+ * 재작업 없이 필요에 따라 기어를 늘릴 수 있습니다.
+ *   1 정면 전신(앵커 포인트) 기본적으로 이 레벨만 사용 가능
+ *   2 정면 헤드샷 + 90° 측면 + 후면 헤드샷이 가장 유용함(비디오 테스트에서 눈에 띄는 이점이 있는 유일한 헤드샷)
+ *   3 4가지 세부사항 : 헤어/칼라/커프스/신발 등 실측을 통과한 모든 부분
+ *   4 45° 헤드샷은 기본적으로 사용할 수 없습니다.
  */
 export const VIEWS = {
   'front-full': { tier: 1, ratio: '2:3', kind: 'full', label: '정면 전신(앵커)', refs: [] },
@@ -30,11 +30,11 @@ export const VIEWS = {
   'face-45': { tier: 4, ratio: '4:5', kind: 'face', label: '45° 얼굴 클로즈업(왼쪽 향함)', refs: ['front-full'] },
 };
 export const ANCHOR = 'front-full';
-/** 默认出到第二档：锚点 + 正脸大头照 + 90° 侧面 + 背面（视频测试里大头照对保脸最有用，用户定默认就出齐）。 */
+
 export const DEFAULT_TIER = 2;
 export const RATIOS = { '2:3': 2 / 3, '4:5': 4 / 5, '1:1': 1 };
 
-/** 细节槽位：默认四个，都是两个测试角色上实测通过的部位。 */
+/** 디테일 슬롯 : 기본 4개, 모두 2개의 테스트 캐릭터에 대한 실제 테스트를 통과한 파츠입니다.*/
 export const DETAIL_SLOTS = {
   hair: { label: '머리 / 머리 장식', part: 'hair' },
   neck: { label: '옷깃', part: 'neck' },
@@ -42,13 +42,12 @@ export const DETAIL_SLOTS = {
   feet: { label: '신발', part: 'feet' },
 };
 /**
- * 自定义细节的部位：模型只写「画什么」，取景由脚本按部位加（和默认槽位一样）。
- * 默认四个槽位是实测稳定的；自定义部位没有实测，确认表和报告里标「未实测」。
+ * 커스텀 디테일이 있는 부품: 모델은 "무엇을 그릴지"만 작성하고 프레임은 스크립트에 의해 부품별로 추가됩니다(기본 슬롯과 동일).
  */
-// 没有 face：脸上的特征（眼镜、疤、痣）正脸大头照里已经看得清；Qwen 实测 3 种写法 × 2 种子，全部画成整张大头照
+// 얼굴 없음: 정면 사진에서 얼굴의 특징(안경, 흉터, 점)이 선명하게 보입니다. Qwen은 실제로 3가지 쓰기 방법 × 2개의 씨앗을 측정하여 전체 사진에 모두 그려졌습니다.
 export const DETAIL_PARTS = ['hair', 'neck', 'hands', 'waist', 'body', 'feet'];
 export const MAX_DETAILS = 8;
-/** 这些部位的细节额外挂正脸大头照当参考（脸部像素更多）；其余只挂锚点。 */
+/** 이러한 부분의 세부 사항은 참조용으로 얼굴 사진에 추가로 첨부됩니다(얼굴에 더 많은 픽셀이 있음). 나머지는 앵커 포인트일 뿐입니다.*/
 const FACE_PARTS = new Set(['hair', 'face', 'neck']);
 
 export function detailViews(outfit) {
@@ -68,14 +67,14 @@ export const allViews = (outfit) => ({ ...VIEWS, ...detailViews(outfit) });
 export const viewsOfTier = (outfit, tier) => Object.entries(allViews(outfit)).filter(([, v]) => v.tier === tier).map(([k]) => k);
 
 /* ------------------------------------------------------------------ */
-/* 画风层（按项目存；出锚点时整份快照进 frozen）                            */
+/* 스타일 레이어(프로젝트에 의해 저장됨, 고정점이 해제되면 전체 스냅샷이 고정됨)*/
 /* ------------------------------------------------------------------ */
-// 预设表在 looks.mjs；这里只用默认的那一个当缺省值。
+// 기본 테이블은 Looks.mjs에 있습니다. 여기서는 기본값만 기본값으로 사용됩니다.
 const BASE_NEG = 'text, watermark, border, multiple people, extra limbs, deformed hands, props, scenery, colored background, oversaturated colors';
 const FACE_NEG = BASE_NEG + ', waist, torso, arms, hands, full body, legs, feet, wide shot, medium shot';
 
 /* ------------------------------------------------------------------ */
-/* 小工具                                                                */
+/* 가젯*/
 /* ------------------------------------------------------------------ */
 export const CJK = /[㐀-鿿぀-ヿ가-힯]/;
 export const sha256 = (x) => createHash('sha256').update(x).digest('hex');
@@ -84,13 +83,13 @@ const sentence = (s) => {
   return !t ? '' : /[.!?]$/.test(t) ? t : t + '.';
 };
 const clause = (s) => String(s ?? '').trim().replace(/[.。;；]+$/, '');
-/** 去掉句末标点与开头冠词，好接在 the same / her 后面。 */
+/** 문장 끝의 구두점과 시작 부분의 관사를 삭제하여 뒤에 같은/그녀가 올 수 있도록 합니다.*/
 const bare = (s) => clause(s).replace(/^(a|an|the)\s+/i, '');
-/** 句首大写的普通词放进句中要小写（One thick braid → one thick braid）；专有名词（第二个字母也大写的缩写等）不动。 */
-const lowerFirst = (s) => { const t = clause(s); return /^[A-Z][a-z]/.test(t) && !/^(I|Chinese|Japanese|Korean)\b/.test(t) ? t[0].toLowerCase() + t.slice(1) : t; };
+/** 문장 시작 부분에 대문자로 표시되는 일반 단어는 문장에 배치될 때 소문자여야 합니다(굵은 끈 하나 → 두꺼운 끈 하나). 고유명사(두 번째 글자도 대문자로 표기하는 약어 등)는 변경하면 안 됩니다.*/
+const lowerFirst = (s) => { const t = clause(s); return /^(?:A\b|[A-Z][a-z])/.test(t) && !/^(I|Japanese|Korean)\b/.test(t) ? t[0].toLowerCase() + t.slice(1) : t; };
 const en = (field) => clause(field?.en ?? field);
-/** 사람이 읽는 설명: 새 필드 text, 옛 입력의 zh도 그대로 인식. */
-export const human = (field) => String(field?.text ?? field?.zh ?? '').trim();
+
+export const human = (field) => String(field?.text ?? '').trim();
 
 export function pronouns(gender) {
   return gender === 'male' ? { s: 'he', o: 'him', p: 'his' } : { s: 'she', o: 'her', p: 'her' };
@@ -102,26 +101,25 @@ export function nounOf(age, gender) {
   return f ? 'woman' : 'man';
 }
 
-/** 皮肤缺省按年龄给——皮肤粗糙程度是角色属性，不是画风。 */
-/** 缺省皮肤按年龄分三档；给人看的文字按语言从文案表取（skinBand）。 */
+/** 기본적으로 피부는 나이를 기준으로 부여됩니다. 피부의 거칠기는 그림 스타일이 아니라 캐릭터의 속성입니다.*/
+/** 기본 스킨은 연령에 따라 세 가지 레벨로 구분됩니다. 사람들이 읽을 수 있는 텍스트는 언어에 따라 복사 테이블(skinBand)에서 가져옵니다.*/
 export const skinBand = (age) => (age < 25 ? 'young' : age < 50 ? 'adult' : 'old');
 export function defaultSkin(age) {
-  if (age < 25) return { en: 'Young skin with faint pores on the nose and cheeks and a slightly uneven natural tone, no makeup', zh: '年轻皮肤，鼻翼脸颊有细微毛孔，肤色自然略不匀，素颜', ko: '젊은 피부, 콧방울과 볼에 옅은 모공, 자연스럽고 살짝 고르지 않은 피부톤, 민낯' };
-  if (age < 50) return { en: 'Natural adult skin with visible pores and a slightly uneven tone', zh: '成年人的自然皮肤，可见毛孔，肤色略不匀', ko: '성인의 자연스러운 피부, 모공이 보이고 피부톤이 살짝 고르지 않음' };
-  return { en: 'Aged, weathered skin with visible pores, age spots and wrinkles that follow the expression lines', zh: '上了年纪的皮肤，风吹日晒，有老年斑，皱纹顺表情肌走', ko: '나이 든 피부, 햇볕과 바람에 그을림, 검버섯, 표정 근육을 따라 난 주름' };
+  if (age < 25) return { en: 'Young skin with faint pores on the nose and cheeks and a slightly uneven natural tone, no makeup', ko: '젊은 피부, 콧방울과 볼에 옅은 모공, 자연스럽고 살짝 고르지 않은 피부톤, 민낯' };
+  if (age < 50) return { en: 'Natural adult skin with visible pores and a slightly uneven tone', ko: '성인의 자연스러운 피부, 모공이 보이고 피부톤이 살짝 고르지 않음' };
+  return { en: 'Aged, weathered skin with visible pores, age spots and wrinkles that follow the expression lines', ko: '나이 든 피부, 햇볕과 바람에 그을림, 검버섯, 표정 근육을 따라 난 주름' };
 }
 
-/** 背面描述缺省：背面才看得到的东西——头发从后面看、衣服背面、脚跟。 */
+/** 뒷모습 기본 설명 : 뒷모습에서만 보이는 것 - 뒷머리, 옷 뒷굽, 힐.*/
 export function defaultBackCue(c, outfit) {
   const { p } = pronouns(c.identity.gender);
   return {
     en: `the back of ${p} head with ${p} hair as seen from behind (${lowerFirst(en(c.hair))}), the back of ${p} ${bare(en(outfit.top))} and of ${p} ${bare(en(outfit.bottom))}, and ${p} heels`,
-    zh: '从后面看到的发型、上衣与下装的背面、脚跟',
     ko: '뒤에서 본 머리 모양, 상의와 하의의 뒷면, 발뒤꿈치',
   };
 }
 
-/** 角色 + 造型合并出实际参与拼提示词的各层（overrides 覆盖角色层，缺省值在这里补上）。 */
+/** 문자 + 모양 병합는 프롬프트 단어의 철자법에 실제로 관련된 레이어를 보여줍니다(재정의는 문자 레이어를 덮고 여기에 기본값이 추가됨).*/
 export function resolveLayers(asset, outfitId = 'default') {
   const outfit = asset.outfits?.[outfitId];
   if (!outfit) throw new Error(`의상 ${outfitId}이(가) 없습니다`);
@@ -134,11 +132,11 @@ export function resolveLayers(asset, outfitId = 'default') {
   };
 }
 
-/** 文字层指纹：只算参与出图的英文。改了它，照旧文字出的图就过期。 */
+/** 텍스트 레이어 지문: 도면에 참여하는 영문자만 계산됩니다. 바꿔도 같은 텍스트의 사진은 낡아지더라구요.*/
 /**
- * 某一张图的文字指纹：人本身的描述（身份、脸、头发、身形、皮肤、上下装、背面）+ 细节图自己那一条细节。
- * 细节只决定「拍哪些特写」，不算进其他视图——加一个细节只多出一张图，不会让整组过期；
- * 改某条细节的文字，只有那张细节图过期。要改角色本身的样子，改外貌和服装字段。
+ * 특정 사진의 텍스트 지문: 인물에 대한 설명(신원, 얼굴, 머리카락, 체형, 피부, 상하의 옷, 등) + 사진 자체의 세부 정보입니다.
+ * 세부 사항은 "어떤 클로즈업를 촬영할지"만 결정하며 다른 보기에는 포함되지 않습니다. 세부 사항을 추가하면 사진이 하나만 더 생성되고 전체 세트가 만료되지 않습니다.
+ * 특정 세부 사항의 텍스트를 변경하면 해당 세부 사진만 만료됩니다. 캐릭터 자체의 외형을 변경하려면 외형 및 의상 필드를 변경하세요.
  */
 export function viewLayersHash(L, spec) {
   const base = [L.identity.age, L.identity.gender, en(L.identity), en(L.face), en(L.hair), en(L.build), en(L.skin),
@@ -147,23 +145,23 @@ export function viewLayersHash(L, spec) {
   return sha256(JSON.stringify(d ? [...base, [d.slot, d.id ?? null, d.part ?? null, en(d)]] : base)).slice(0, 16);
 }
 
-// medium 只在 drawn 时计入，老资产（写实、没有 medium 字段）的指纹不变
+// 매체는 그릴 때만 계산되며 이전 자산의 지문(중간 필드가 없는 실제)은 변경되지 않고 유지됩니다.
 export const lookHash = (look) => sha256(JSON.stringify([look.style, look.clean, look.neg, ...(look.medium === 'drawn' ? ['drawn'] : [])])).slice(0, 16);
 
 /* ------------------------------------------------------------------ */
-/* 提示词                                                                */
+/* 프롬프트 단어*/
 /* ------------------------------------------------------------------ */
 /*
- * 逐字沿用实测通过的写法（Qwen 两个角色 × 多个种子达标，同一套在 GPT 上也一次跑通）：
- *  - 改图模型只有第一句明确要求时才改构图：大头照以 “Zoom in to an extreme close-up head-and-shoulders
- *    portrait, passport-photo framing” 开头，并写可量化的取景（头顶贴上边、下巴在正中、下边切锁骨）；
- *  - 背面用 “Rotate the camera 180 degrees around …” + 只有背面看得到的特征；
- *  - 细节图第一句 “Zoom in to an extreme close-up of only …”，一致性只写一句，**不列整套服装**——
- *    列了整套，模型就把整个人画出来（第一轮细节图 8/8 失败的原因）。
+ * 실제 테스트를 그대로 통과한 작성 방법을 따르십시오(Qwen의 두 문자 × 여러 시드가 표준을 충족했으며 동일한 세트가 GPT에서도 실행되었습니다).
+ *  - 첫 번째 문장에서 명확하게 요구하는 경우에만 모델의 구성을 변경하십시오. 얼굴 사진은 "머리와 어깨를 극단적으로 클로즈업한 확대"여야 합니다.
+ *    인물 사진, 여권 사진 액자”를 입력하고 정량화 가능한 액자를 적습니다(머리 윗부분은 윗부분에 붙어 있고, 턱은 중앙에 있고 아랫 부분은 쇄골에 잘립니다).
+ *  - 후면의 "카메라를 180도 회전합니다..." + 후면에서만 볼 수 있는 기능을 사용하세요.
+ *  - 상세 사진의 첫 번째 문장은 "...의 극단적인 클로즈업으로 확대..."입니다. 일관성을 위해 한 문장만 작성하고 **의상 전체를 나열하지는 않습니다**——
+ *    전체 세트가 나열된 후 모델은 사람 전체를 그렸습니다(1차 세부 도면 8/8이 실패한 이유).
  */
 export function buildPrompt(asset, outfitId, viewId, lookArg = null) {
   const outfit = asset.outfits[outfitId];
-  const look = lookArg ?? outfit.look ?? DEFAULT_LOOK;   // 不传就用这个造型自己的画风快照
+  const look = lookArg ?? outfit.look ?? DEFAULT_LOOK;   // 공유하고 싶지 않다면 이 룩을 사용하여 자신의 그림 스타일을 스냅샷으로 찍어보세요.
   const L = resolveLayers(asset, outfitId);
   const v = allViews(outfit)[viewId];
   if (!v) throw new Error(`뷰 ${viewId}이(가) 없습니다(사용 가능: ${Object.keys(allViews(outfit)).join(' / ')})`);
@@ -171,12 +169,12 @@ export function buildPrompt(asset, outfitId, viewId, lookArg = null) {
   const who = `this same ${nounOf(L.identity.age, L.identity.gender)}`;
   const S = s[0].toUpperCase() + s.slice(1);
   const details = L.details.map((d) => en(d));
-  // 画出来的画风（动漫等）不写皮肤层：毛孔、雀斑这类照片质感会把画面往写实拽
+  // 그림 스타일(애니메이션 등)은 피부층을 설명하지 않습니다. 모공, 주근깨와 같은 사진 질감이 그림을 더욱 사실적으로 만들어줍니다.
   const drawn = look.medium === 'drawn';
   const look_ = [sentence(en(L.identity)), sentence(en(L.face)), sentence(en(L.hair)), L.build ? sentence(en(L.build)) : '',
     sentence(`${S} wears ${en(L.top)}; ${en(L.bottom)}`), ...details.map(sentence), drawn ? '' : sentence(en(L.skin))].filter(Boolean).join(' ');
-  // 一致性清单要短，并按视图取层（实测）：大头照只保留脸、头发、上装——写了下装和鞋，模型就拉远镜头去画；
-  // 细节只在锚点里写一次，派生图从锚点里看得到，不再重复（列多了同样把镜头往全身带）。
+  // 일관성 목록은 짧고 뷰(실제 측정)에 따라 계층화되어야 합니다. 얼굴 사진에서는 얼굴, 머리카락, 상의만 유지입니다. 하의와 신발을 작성한 후 모델을 축소하여 카메라를 그립니다.
+  // 세부 사항은 앵커 포인트에 한 번만 기록됩니다. 파생된 다이어그램은 앵커 포인트에서 볼 수 있으며 반복되지 않습니다(열이 너무 많으면 카메라도 본문 전체에 전달됩니다).
   const same = (x) => `the same ${bare(en(x))}`;
   const keepList = (items) => `Keep ${o} exactly the same person as in the reference image: ${items.join(', ')}. ${look.style} ${look.clean}`;
   const keepFace = keepList(['same face, eyes and eyebrows', lowerFirst(en(L.hair)), same(L.top)]);
@@ -190,8 +188,8 @@ export function buildPrompt(asset, outfitId, viewId, lookArg = null) {
   let text, negative;
   switch (viewId) {
     case 'front-full':
-      // 正面要写成几何：只写 facing the camera，动漫画风会按「官方角色图」的习惯画成微侧身，
-      // 派生图照着锚点改，大头照也跟着侧过去（实测）。
+      // 앞면은 기하학으로 작성해야 합니다. 카메라를 향하면 애니메이션 스타일은 "공식 캐릭터 그림" 규칙에 따라 약간 옆으로 그려집니다.
+      // 파생된 다이어그램은 앵커 포인트에 따라 변경되며, 얼굴 사진도 옆으로 회전됩니다(실측).
       text = `Full-body front view: ${s} stands straight and faces the camera squarely, shoulders, hips and feet square to the camera, ` +
         `${p} face pointing straight at the camera with ${p} nose on the vertical centre line of ${p} face and both ears equally visible, ` +
         `arms relaxed at ${p} sides, the whole figure from head to feet visible and centered, with margin above the head and below the feet. ` +
@@ -199,7 +197,7 @@ export function buildPrompt(asset, outfitId, viewId, lookArg = null) {
       negative = neg + ', cropped feet, cropped head, three-quarter view, turned body, head turned to the side, contrapposto, dynamic pose';
       break;
     case 'face-front':
-      // 取景在前、几何在后、结尾再重申一次取景：正面的几何描述写长了会冲淡开头的「拉近」，镜头又退回半身（实测）
+      // 프레이밍은 앞에 있고, 지오메트리는 뒤에 있으며, 프레이밍은 마지막에 반복됩니다. 앞면의 기하학적 설명을 너무 길게 쓰면 처음의 "확대"가 희석되고 카메라가 반신으로 후퇴합니다(실제 측정).
       text = `Zoom in to an extreme close-up head-and-shoulders portrait, passport-photo framing, of ${who} facing the camera squarely. ` +
         `${tight} ${S} faces straight at the camera: ${p} nose is on the vertical centre line of the image and both ears are equally visible. ` +
         `${keepFace} ${reframe}`;
@@ -230,12 +228,12 @@ export function buildPrompt(asset, outfitId, viewId, lookArg = null) {
         neck: `Zoom in to an extreme close-up of only ${p} neckline: ${en(d)} fill the entire frame. The frame is cropped below ${p} chin, so ${p} face is not visible. ${skin}`,
         sleeve: `Zoom in to an extreme close-up of only one sleeve cuff at the wrist: ${en(d)}. The cuff fills the entire frame; no face and no full body. ${skin}`,
         feet: `Zoom in to an extreme close-up of only ${p} feet and ankles: ${en(d)}, on a plain white floor. Only the feet and ankles are visible; no face and no upper body. ${skin}`,
-        // 以下是自定义部位的取景（未实测的写法同样守「第一句只写这个部位、写清画面边界」）
+        // 다음은 커스텀 파트의 프레이밍입니다. (테스트되지 않은 작성 방법도 "첫 번째 문장에 이 부분만 쓰고, 화면 테두리를 선명하게 쓴다"도 적용됩니다.)
         hands: `Zoom in to an extreme close-up of only ${p} hand: ${en(d)}. The hand fills the entire frame; no face and no full body. ${skin}`,
         waist: `Zoom in to an extreme close-up of only ${p} waist: ${en(d)}. It fills the entire frame; no face, no head and no legs.`,
         body: `Zoom in to an extreme close-up of only ${en(d)}. It fills the entire frame; no face and no full body. ${skin}`,
       };
-      // 默认槽位按槽位取景；自定义按部位；老输入里自己写了整句（以 Zoom in 开头）的原样使用
+      // 기본 슬롯은 슬롯을 기반으로 합니다. 맞춤형 제품은 부품을 기반으로 합니다. 이전 입력에서는 전체 문장(확대부터 시작)을 작성하고 그대로 사용했습니다.
       const legacy = d.slot === 'custom' && /^Zoom in to /.test(String(d.en ?? ''));
       const frame = legacy ? sentence(en(d)) : byKey[d.slot === 'custom' ? d.part : d.slot];
       const two = v.refs.length > 1;
@@ -248,7 +246,7 @@ export function buildPrompt(asset, outfitId, viewId, lookArg = null) {
 }
 
 /* ------------------------------------------------------------------ */
-/* 一次性输入：模型分类补全 → 这里校验 → 确认表                             */
+/* 일회성 입력 : 모델 분류 완료 → 여기에서 확인 → 확인 양식*/
 /* ------------------------------------------------------------------ */
 export const SOURCES = { stated: '원문', inferred: '추론', default: '기본값' };
 const STYLE_WORDS = /\b(photo-?realistic|hyper-?realistic|anime|manga|cartoon|illustration|3d render|oil painting|watercolou?r|ghibli|cinematic|film still)\b/i;
@@ -263,11 +261,11 @@ export function intakeProblems(x) {
     if (CJK.test(String(f.en ?? ''))) p.push(`${label}의 영어에 한중일(CJK) 문자가 섞여 있습니다`);
     if (STYLE_WORDS.test(String(f.en ?? ''))) p.push(`${label}에 화풍 단어(${String(f.en).match(STYLE_WORDS)[0]})가 있습니다. 화풍은 프로젝트 화풍 레이어가 일괄로 붙이므로 캐릭터 설명에는 쓰지 않습니다`);
     if (x?.name && String(f.en ?? '').includes(x.name)) p.push(`${label}의 영어에 캐릭터 이름이 들어 있습니다. 이미지 프롬프트에는 인물 이름을 쓰지 않습니다`);
-    if (/\((inferred|推断|추론)\)/i.test(String(f.en ?? ''))) p.push(`${label}의 영어에 추론 표시가 있습니다. 표시는 확인표에만 넣습니다. 프롬프트에 쓰면 그림에 그려집니다`);
+    if (/\((inferred|추론|추정)\)/i.test(String(f.en ?? ''))) p.push(`${label}의 영어에 추론 표시가 있습니다. 표시는 확인표에만 넣습니다. 프롬프트에 쓰면 그림에 그려집니다`);
   };
   if (!String(x?.name ?? '').trim()) p.push('name(캐릭터 이름)이 없습니다');
   const lang = x?.lang ?? 'ko';
-  if (!LANG_RE.test(String(lang))) p.push(`lang에는 언어 코드(ko / zh / en / ja / fr …)를 써야 합니다. 현재 값: ${lang}`);
+  if (!LANG_RE.test(String(lang))) p.push(`lang에는 언어 코드(ko / en / ja / fr …)를 써야 합니다. 현재 값: ${lang}`);
   else if (!BUILTIN.includes(lang)) {
     const miss = uiMissing(x?.ui);
     if (miss.length) p.push(`lang ${lang}은(는) 내장 언어(${BUILTIN.join(' / ')})가 아니므로 완전한 ui가 필요합니다(ui-template ${lang}을 실행해 번역한 뒤 ui 필드에 넣기). ${miss.length}개 항목이 빠짐, 예: ${miss.slice(0, 3).join(', ')}`);
@@ -309,11 +307,11 @@ export function intakeProblems(x) {
   return p;
 }
 
-/** 终端显示宽度：中日韩与全角算 2 格，其余（含 °）算 1 格。 */
+/** 터미널 표시 너비: 중국어, 일본어, 한국어 및 전자 문자는 2칸으로 계산되고 나머지(° 포함)는 1칸으로 계산됩니다.*/
 export const displayWidth = (s) => [...s].reduce((n, ch) => n + (/[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe4f\uff00-\uff60\uffe0-\uffe6]/.test(ch) ? 2 : 1), 0);
 export const padDisplay = (s, w) => s + ' '.repeat(Math.max(0, w - displayWidth(s)));
 
-/** 确认表：给人看，按 lang 出，每项标来源。缺省值也列出来，标「默认」。 */
+/** 확인 양식: 다른 사람에게 보여주고, lang을 눌러 종료하고, 각 항목의 출처를 표시하세요. 기본값도 "기본값"으로 표시되어 나열됩니다.*/
 export function confirmTable(x) {
   const ui = uiFor(x.lang ?? 'ko', x.ui);
   const tag = (f) => (f?.source && f.source !== 'stated' ? `  〔${ui.sources[f.source]}〕` : '') + (f?.slot === 'custom' ? `  〔${ui.untested}〕` : '');
@@ -334,9 +332,9 @@ export function confirmTable(x) {
     ...rows.map(([k, v, f]) => `  ${padDisplay(k, w)}  ${v}${tag(f)}`)].join('\n');
 }
 
-/** 由确认过的输入建角色资产。 */
+/** 검증된 입력을 통해 캐릭터 자산을 구축합니다.*/
 export function assetFromIntake(intake, look = DEFAULT_LOOK) {
-  const x = structuredClone(intake);   // 资产不和输入共用对象，改资产不会改到输入
+  const x = structuredClone(intake);   // 자산은 입력과 동일한 개체를 공유하지 않습니다. 자산을 변경해도 입력은 변경되지 않습니다.
   look = structuredClone(look);
   const id = x.outfit.id ?? 'default';
   const layers = { identity: x.identity, face: x.face, hair: x.hair };
@@ -344,15 +342,15 @@ export function assetFromIntake(intake, look = DEFAULT_LOOK) {
   return {
     name: x.name,
     ...(x.source ? { source: x.source } : {}),
-    lang: x.lang ?? 'ko',                   // 确认表与报告的语言；提示词永远英文
-    ...(x.ui ? { ui: x.ui } : {}),          // 非内置语言的自译文案
+    lang: x.lang ?? 'ko',                   // 확인서 및 보고서의 언어 프롬프트 단어는 항상 영어로 되어 있습니다.
+    ...(x.ui ? { ui: x.ui } : {}),          // 내장되지 않은 언어에 대한 자체 번역 사본
     layers,
     outfits: {
       [id]: {
         label: x.outfit.label ?? uiFor(x.lang ?? 'ko', x.ui).outfitDefault,
         top: x.outfit.top, bottom: x.outfit.bottom, details: x.outfit.details ?? [],
         overrides: x.outfit.overrides ?? {},
-        look: { ...look },                  // 画风快照：之后项目改画风，不影响这组图
+        look: { ...look },                  // 그림 스타일 스냅샷: 프로젝트에서 그림 스타일을 변경한 후에도 이 그림 세트는 영향을 받지 않습니다.
         views: {},
         upgrades: [],
       },
@@ -361,22 +359,22 @@ export function assetFromIntake(intake, look = DEFAULT_LOOK) {
 }
 
 /* ------------------------------------------------------------------ */
-/* 版本与过期                                                            */
+/* 버전 및 만료*/
 /* ------------------------------------------------------------------ */
 /*
- * 过期不存标记，每次现算：看这张图记下的「文字指纹、画风指纹、参考图版本与文件指纹」
- * 和现在是否一致。于是——
- *   重出锚点 → 其余全部过期（它们的 refs 指向旧锚点）
- *   重出大头照 → 只有挂了大头照的那几张细节过期
- *   改了文字描述 → 全部过期（锚点也是）
- * 过期只标记，不删除；要不要重出由人决定。
+ * 만료 후에는 마크가 저장되지 않으며 매번 계산됩니다. 이 사진에 기록된 "텍스트 지문, 스타일 지문, 참조 이미지 버전 및 파일 지문"을 확인하세요.
+ * 지금과 일치하는가? 그래서——
+ *   Repop 앵커 → 다른 모든 앵커는 만료됩니다(해당 참조는 이전 앵커를 가리킴).
+ *   머그샷 재발급 → 머그샷의 상세정보만 만료됩니다.
+ *   텍스트 설명 변경 → 모두 만료됨(앵커도 포함)
+ * 만료된 항목은 표시만 되며 삭제되지는 않습니다. 다시 업데이트할지 여부를 결정하는 것은 개인에게 달려 있습니다.
  */
 export const current = (outfit, viewId) => {
   const v = outfit.views?.[viewId];
   return v ? v.versions.find((x) => x.v === v.current) ?? null : null;
 };
 
-/** 过期原因（结构化，报告按语言翻译）：{code: layers | look | ref-missing | ref-changed, view?, v?} */
+/** 만료 이유(구조화, 언어별로 번역된 보고서): {코드: 레이어 | 봐 | 심판 누락 | 참조 변경됨, 보기?, v?}*/
 export function staleCodes(asset, outfitId, viewId) {
   const outfit = asset.outfits[outfitId];
   const cur = current(outfit, viewId);
@@ -395,10 +393,10 @@ export function staleCodes(asset, outfitId, viewId) {
 const STALE_KEY = { layers: 'layers', look: 'look', 'ref-missing': 'refMissing', 'ref-changed': 'refChanged' };
 export const staleText = (c, ui) => fmt(ui.stale[STALE_KEY[c.code]], c);
 
-/** 过期原因的文字（命令行用中文；报告用 staleCodes + staleText 按语言出）。 */
+
 export const staleReasons = (asset, outfitId, viewId, ui = uiFor('ko')) => staleCodes(asset, outfitId, viewId).map((c) => staleText(c, ui));
 
-/** 锚点是否可以用来派生：确认过（true）或配置为自动确认（'auto'），且没过期。 */
+/** 앵커를 파생하는 데 사용할 수 있는지 여부: 확인(true) 또는 자동으로 확인('auto')되고 만료되지 않도록 구성됩니다.*/
 export function anchorUsable(asset, outfitId) {
   const a = current(asset.outfits[outfitId], ANCHOR);
   if (!a) return { ok: false, why: '아직 앵커(정면 전신)가 없습니다. 먼저 1단계를 뽑으세요' };
@@ -409,8 +407,8 @@ export function anchorUsable(asset, outfitId) {
 }
 
 /**
- * 解析一张图该挂哪些参考图：永远取「当前有效」的那一版，不看它是哪个模型出的。
- * 大头照缺失或过期时退回只挂锚点，不阻塞——记录里能看出少了一张。
+ * 사진에 어떤 참조 사진을 첨부해야 하는지 분석하세요. 모델에 상관없이 항상 "현재 유효한" 버전을 선택하세요.
+ * 머그샷이 분실되거나 만료된 경우, 앵커 포인트로만 반환되며 차단되지 않습니다. 누락된 것은 기록에서 확인할 수 있습니다.
  */
 export function resolveRefs(asset, outfitId, prompt) {
   const outfit = asset.outfits[outfitId];
@@ -429,9 +427,9 @@ export function resolveRefs(asset, outfitId, prompt) {
 }
 
 /* ------------------------------------------------------------------ */
-/* 检查门（全部代码判断）                                                 */
+/* 게이트 확인(모든 코드 판정)*/
 /* ------------------------------------------------------------------ */
-// 三家视频模型（H3 / Wan / Seedance）对参考图要求的交集：单边 300–5760、宽高比 0.4–2.5、≤ 20MB
+// 세 가지 비디오 모델(H3/Wan/Seedance)의 참조 이미지 요구 사항 교차점: 단면 300–5760, 화면비 0.4–2.5, ≤ 20MB
 export const LIMITS = { minSide: 300, maxSide: 5760, minRatio: 0.4, maxRatio: 2.5, maxBytes: 20 * 2 ** 20, ratioTol: 0.02, white: 0.95 };
 
 function borderWhite(img, upperOnly) {
@@ -444,7 +442,7 @@ function borderWhite(img, upperOnly) {
       const i = (y * w + x) * bpp;
       n++;
       const g = bpp < 3;
-      const transparent = (bpp === 2 || bpp === 4) && px[i + bpp - 1] < 128;   // 透明的边按白算（落盘前本来也会铺白）
+      const transparent = (bpp === 2 || bpp === 4) && px[i + bpp - 1] < 128;   // 투명한 가장자리는 흰색으로 계산됩니다(주문하기 전에도 흰색임).
       if (transparent || (px[i] >= 235 && (g || (px[i + 1] >= 235 && px[i + 2] >= 235)))) white++;
     }
   }
@@ -452,7 +450,7 @@ function borderWhite(img, upperOnly) {
 }
 
 /**
- * @returns [{id, label, ok, detail}] —— 跳过的门也列出来并写明原因，不静默。
+ * @returns [{id, label, ok,detail}] - 건너뛴 문도 나열되고 이유가 명시되어 있으며 침묵하지 않습니다.
  */
 export function gates(buf, ratio, kind) {
   const out = [];
@@ -481,13 +479,13 @@ export function gates(buf, ratio, kind) {
 }
 
 /* ------------------------------------------------------------------ */
-/* 落一版图（真实出图与自测共用）                                           */
+/* Fall One 레이아웃(실제 도면 및 자체 테스트와 공유)*/
 /* ------------------------------------------------------------------ */
 /**
- * 把一张新出的图记成这个视图的新版本：打 iTXt 标识、算指纹、跑门、记下参考图的版本与指纹。
- * 旧版本不删——重出只是多一版，要退回就把 current 改回去。
- * @param confirmMode 仅锚点：'wait'（等人确认）| 'auto'（配置为不确认）
- * @returns {{version, buf}} buf 是打过标识、应写盘的字节
+ * 새로 생성된 사진을 이 보기의 새 버전으로 표시합니다. iTXt 로고를 표시하고, 지문을 계산하고, 문을 실행하고, 참조 사진의 버전과 지문을 기록합니다.
+ * 이전 버전은 삭제되지 않습니다. 다시 편집하면 버전이 하나 더 늘어날 뿐입니다. 되돌리려면 현재 상태를 되돌리면 됩니다.
+ * @param verifyMode 앵커에만 해당: 'wait'(누군가 확인을 기다림) | 'auto'(확인하지 않도록 구성됨)
+ * @returns {{version, buf}} buf는 표시되어 디스크에 기록되어야 하는 바이트입니다.
  */
 export function recordVersion(asset, oid, view, { buf, model, seed = null, prompt, refs = [], notes = [], confirmMode = 'wait', now = new Date() }) {
   const outfit = asset.outfits[oid];
@@ -503,7 +501,7 @@ export function recordVersion(asset, oid, view, { buf, model, seed = null, promp
     refs: refs.map(({ view: rv, v: rvv, sha256: rs }) => ({ view: rv, v: rvv, sha256: rs })), notes,
     layersHash: viewLayersHash(resolveLayers(asset, oid), spec), lookHash: lookHash(outfit.look),
     gates: g, createdAt: now.toISOString(),
-    // 配置为自动确认时，也只放行过了门的锚点：没过门的锚点要人看过再 confirm，或者重出
+    // 자동 확인을 구성하면 문을 통과한 앵커 포인트만 해제됩니다. 문을 통과하지 않은 앵커 포인트는 확인하거나 다시 나가기 전에 누군가가 확인해야 합니다.
     ...(view === ANCHOR ? { confirmed: confirmMode === 'auto' && g.every((x) => x.ok) ? 'auto' : false } : {}),
   };
   slot.versions.push(version);

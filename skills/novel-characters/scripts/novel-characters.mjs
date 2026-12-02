@@ -11,10 +11,10 @@ import { fileURLToPath } from 'node:url';
 /* chunk                                                               */
 /* ------------------------------------------------------------------ */
 
-// 块大小的权衡：块越大，单块阅读越重；块越小，块数越多，跨块归并
-// （全管线语义最难的一步）的接缝就越多。现在的模型读 4 万字符毫无压力，
-// 所以往大取——接缝少三倍，漏归并的机会也少三倍。
-// 上限 24 块，扣掉 23 段重叠净覆盖约 93 万字符。
+// 블록 크기의 장단점: 블록이 클수록 단일 블록을 읽는 것이 더 무거워집니다. 블록이 작을수록 블록 수가 늘어나고 블록 간 병합이 늘어납니다.
+// (전체 파이프라인 의미론에서 가장 어려운 단계) 이음새가 더 많아집니다. 현재 모델은 아무런 부담 없이 40,000자를 읽을 수 있습니다.
+// 그러니 크게 하세요 - 이음새가 3배 더 적고, 병합을 놓칠 확률이 3배 더 적습니다.
+// 상한은 24개 블록이며, 겹치는 23개의 단락을 제외하고, 순 커버리지는 약 930,000자입니다.
 export const CHUNK_SIZE = 40_000;
 export const CHUNK_OVERLAP = 1_200;
 export const MAX_CHUNKS = 24;
@@ -63,7 +63,6 @@ export function chunkText(text) {
 
 /**
  * Merge per-chunk rosters into one cast, keyed by name AND alias so that
- * 陆行远 / 陆 / 姑娘 collapse onto the same person regardless of which
  * chunk saw which form first.
  */
 export function mergeRoster(batches) {
@@ -104,11 +103,10 @@ export function mergeRoster(batches) {
 }
 
 /**
- * 疑似同人候选。跨块身份消解是语义问题，确定性代码只能做廉价的那一半：
- * 名字包含（「陆」⊂「陆行远」）是很强的合并信号，精确匹配却收敛不了它——
- * 除非某块恰好把「陆」列成了「陆行远」的别名。「陆先生」和「行远」是不是
- * 同一个人则连包含都测不出，所以候选只是嫌疑名单，判断留给模型，
- * 复核结果写成 merges.json 再用 --apply 确定性落地。
+ * 의심되는 팬 후보. 블록 간 ID 확인은 의미론의 문제이며 결정론적 코드는 값싼 절반만 수행할 수 있습니다.
+ * "육행원"의 별칭으로 "Lu"를 기재하는 일이 발생하지 않는 한. "Mr. Lu"와 "Xingyuan"은 동일합니까?
+ * 동일인을 검출조차 할 수 없어 후보자는 단지 용의자 명단일 뿐 판단은 모델에게 맡긴다.
+ * 검토 결과를 merges.json에 작성한 다음 --apply를 사용하여 결정적으로 구현합니다.
  */
 export function mergeCandidates(cast) {
   const keysOf = (c) => [c.name, ...(c.aliases ?? [])].map((s) => String(s).trim()).filter(Boolean);
@@ -119,8 +117,8 @@ export function mergeCandidates(cast) {
       for (const a of keysOf(cast[i])) {
         for (const b of keysOf(cast[j])) {
           const [short, long] = a.length <= b.length ? [a, b] : [b, a];
-          if (short.toLowerCase() === long.toLowerCase()) continue; // 相等的键 mergeRoster 已经收敛了
-          // 拉丁文字短侧至少 3 个字符，否则「Al」⊂「Alex」这类噪音太多；CJK 单字就有信息量
+          if (short.toLowerCase() === long.toLowerCase()) continue; // 등호 mergeRoster가 수렴되었습니다.
+          // 라틴 문자의 짧은 쪽은 3자 이상이어야 합니다. 그렇지 않으면 "Al" ⊂ "Alex"가 너무 시끄러워집니다. CJK 단일 문자에는 많은 정보가 있습니다.
           const min = CJK.test(short) ? 1 : 3;
           if (short.length >= min && long.toLowerCase().includes(short.toLowerCase())) {
             reason = `「${short}」⊂「${long}」`;
@@ -136,10 +134,10 @@ export function mergeCandidates(cast) {
 }
 
 /**
- * 把模型复核后的合并决定落地。merges: [{ keep, absorb: [...] }]，
- * keep / absorb 用 name 或任一 alias 定位都行。找不到就整体报错——
- * 静默跳过会让调用方以为合并成功了。
- * 不改动传入的 cast：全程在副本上操作，抛错后入参照常可用。
+ * 모델을 검토한 후 병합를 구현하기로 결정했습니다. 병합: [{ 유지, 흡수: [...] }],
+ * 유지/흡수는 이름이나 별칭을 사용하여 위치를 지정할 수 있습니다. 찾을 수 없으면 전반적인 오류를 보고합니다.
+ * 조용히 건너뛰면 호출자는 병합가 성공했다고 생각하게 됩니다.
+ * 들어오는 캐스트는 수정되지 않습니다. 전체 프로세스는 복사본에서 작동되며 오류가 발생한 후에도 참조를 항상 사용할 수 있습니다.
  */
 export function applyMerges(cast, merges) {
   cast = cast.map((c) => ({ ...c, aliases: [...c.aliases], notes: [...c.notes], quotes: [...c.quotes] }));
@@ -161,7 +159,7 @@ export function applyMerges(cast, merges) {
         problems.push(`absorb「${name}」을(를) 병합 결과에서 찾을 수 없습니다`);
         continue;
       }
-      if (victim === target) continue; // 本来就是同一个人，不算错
+      if (victim === target) continue; // 동일 인물이라는 것은 잘못된 것이 아닙니다.
       for (const alias of [victim.name, ...victim.aliases]) {
         if (alias !== target.name && !target.aliases.includes(alias)) target.aliases.push(alias);
       }
@@ -193,7 +191,7 @@ export function slug(name) {
 /* ------------------------------------------------------------------ */
 /*
  * 보고서 언어. 기본값 ko.
- * 내장 화면 문구는 ko / zh / en / ja. 그 밖의 언어 코드는 en 화면 골격을 쓰고
+ * 내장 화면 문구는 ko / en / ja. 그 밖의 언어 코드는 en 화면 골격을 쓰고
  * (cast.json 의 `ui` 번역을 그 위에 합침), 인물 내용은 그 언어로 생성한다.
  * 알 수 없는 코드를 ko 가 아니라 en 으로 떨어뜨리는 것은 의도적이다:
  * ui-template 이 영어 골격을 내보내므로, 번역되지 않은 키도 영어로 남아야 일관된다.
@@ -252,57 +250,6 @@ const STRINGS = {
     zoomImage: '크게 보기',
     copyImage: '이미지 복사',
     closeImage: '닫기',
-  },
-  zh: {
-    kicker: '角色设定集',
-    titleTail: ' · 角色',
-    docTitle: (s) => `${s} · 角色设定集`,
-    counts: (n, shots) => `${n} 位角色${shots ? ` · ${shots} 张设定图` : ''} · 按戏份排序`,
-    synopsis: '故事摘要',
-    indexLabel: '角色索引',
-    aka: '又称',
-    groups: { persona: '画像', image: '形象', voice: '声音' },
-    persona: {
-      gender: '性别', ageRange: '年龄', identity: '身份',
-      appearance: '外貌', temperament: '性情', motivation: '动机',
-      arc: '人物弧光', relationships: '关系', evidence: '原文依据',
-    },
-    image: {
-      prompt: '出图提示词 · 喂出图模型用这条', promptLocal: '出图提示词（中文对照）',
-      negative: '反向提示词', sheet: '角色设定图提示词 EN',
-    },
-    voice: {
-      timbre: '音色', pitch: '音高', pace: '语速', accent: '口音',
-      emotion: '情绪', referenceHint: '类比',
-      prompt: '音色提示词 · 喂 TTS 引擎用这条',
-    },
-    importance: { protagonist: '主角', major: '主要角色', supporting: '配角', minor: '龙套' },
-    graphTitle: '关系图谱',
-    graphHint: '悬停看关系，点击进角色',
-    graphCounts: (n, e) => `${n} 位角色 · ${e} 组关系`,
-    exportJson: '导出 JSON',
-    graphLabels: '关系文字',
-    graphEmpty: '这批角色之间没有互相指认的关系',
-    graphDangling: (n) => `另有 ${n} 条关系指向没做画像的角色，图里不画`,
-    relationsAll: '全部关系',
-    copy: '复制', copied: '已复制', copyFailed: '复制失败', copyJson: '复制整份角色 JSON',
-    sheetCaption: '左：半身像　右：全身三视图',
-    noImage: '尚未出图',
-    noImageHint: '用下方提示词生成',
-    colophonA: '画像与提示词由模型依据原文生成，',
-    colophonB: '标记处为原文未明说、为可用性补全的内容。',
-    mdTitle: (s) => `# ${s} — 角色表`,
-    mdCast: (n, names) => `共 ${n} 位角色：${names}`,
-    mdSynopsis: '## 故事摘要',
-    searchPlaceholder: '搜索角色、特质、身份',
-    rosterTitle: '角色 · 按戏份排序',
-    footnote: '标注（推断）的条目为原文未明写、依据文本推演。',
-    noMatch: '没有匹配的角色',
-    voiceTag: 'VOICE',
-    expandAll: '全部展开',
-    zoomImage: '放大查看',
-    copyImage: '复制图片',
-    closeImage: '关闭',
   },
   en: {
     kicker: 'CHARACTER BIBLE',
@@ -399,7 +346,7 @@ const STRINGS = {
     mdSynopsis: '## あらすじ',
     searchPlaceholder: 'キャラクター・特徴・立場を検索',
     rosterTitle: '登場人物 · 出番順',
-    footnote: '（推断）の箇所は原文に明記がなく、本文から推し量ったものです。',
+    footnote: '（推定）の箇所は原文に明記がなく、本文から推し量ったものです。',
     noMatch: '該当するキャラクターがいません',
     voiceTag: 'VOICE',
     expandAll: 'すべて展開',
@@ -410,22 +357,22 @@ const STRINGS = {
 };
 
 /**
- * 取界面文案。
+ * 인터페이스 사본을 얻으십시오.
  *
- * 两层：内置表覆盖常用语言；其他语言由 skill 在生成时翻译一份塞进
- * cast.json 的 `ui`，这里合并进来。这样支持的语言不受内置表限制。
+ * 두 개의 레이어: 내장된 테이블은 일반적으로 사용되는 언어를 다룹니다. 다른 언어는 생성 시 기술에 따라 번역됩니다.
+ * Cast.json의 `ui`, 여기에는 병합가 들어갑니다. 이런 방식으로 지원되는 언어는 내장 테이블에 의해 제한되지 않습니다.
  *
- * @param lang      语言码
- * @param overrides cast.json 的 `ui`，可以只覆盖一部分键
+ * @param lang 언어 코드
+ * @param은 키의 일부만 재정의할 수 있는 Cast.json의 `ui`를 재정의합니다.
  */
 export function strings(lang = DEFAULT_LANG, overrides = null) {
   const base = STRINGS[lang] ?? STRINGS.en;
   if (!overrides || typeof overrides !== 'object') return base;
 
-  // 只合两层——STRINGS 的嵌套就两层深，够用且不会被脏数据带偏。
+  // 두 수준만 결합됩니다. STRINGS의 중첩은 깊이가 두 수준이므로 충분하며 더티 데이터로 인해 편향되지 않습니다.
   const merged = { ...base };
   for (const [k, v] of Object.entries(overrides)) {
-    if (typeof base[k] === 'function') continue; // 函数模板不接受覆盖
+    if (typeof base[k] === 'function') continue; // 함수 템플릿은 재정의를 허용하지 않습니다.
     if (v && typeof v === 'object' && !Array.isArray(v) && base[k] && typeof base[k] === 'object') {
       merged[k] = { ...base[k], ...v };
     } else if (typeof v === 'string') {
@@ -437,10 +384,10 @@ export function strings(lang = DEFAULT_LANG, overrides = null) {
 
 export const SUPPORTED_UI_LANGS = Object.keys(STRINGS);
 
-/** 需要 skill 补一份 `ui` 翻译的语言（内置表里没有的）。 */
+/** `ui` 번역을 위한 언어를 추가하려면 기술이 필요합니다(내장 표에 없음).*/
 export const needsUiTranslation = (lang) => !SUPPORTED_UI_LANGS.includes(lang);
 
-/** `ui` 里可覆盖的键——供 ui-template 子命令生成骨架。 */
+/** `ui`의 재정의 가능한 키 - ui-template 하위 명령에서 뼈대를 생성하는 데 사용됩니다.*/
 export function uiTemplate() {
   const en = STRINGS.en;
   const out = {};
@@ -452,30 +399,30 @@ export function uiTemplate() {
 }
 
 /* ------------------------------------------------------------------ */
-/* seed — 从大纲预填角色表骨架                                          */
+/* 시드 — 윤곽선에서 문자 시트 뼈대를 미리 채웁니다.*/
 /* ------------------------------------------------------------------ */
 
 /**
- * outline 的 tier 映射成 cast 的 importance。
+ * 개요의 계층은 캐스트의 중요성을 나타냅니다.
  *
- * 注意两边粒度不一样：outline 的 `lead` 是「主角组」，男女主与主反派都在里面，
- * 对应 cast 的 protagonist 与 major 两档。这里一律给 protagonist，由模型照
- * seedNote 里的 role（女主 / 男主 / 反派）把主角之外的改成 major——**分档本身
- * 不推翻，只在主角组内部细分**。
+ * 양쪽의 세분성이 다릅니다. 개요의 `lead`는 남성과 여성 주인공과 주요 악당이 모두 포함되는 "주인공 그룹"입니다.
+ * 주인공과 메이저의 2단계에 대응합니다. 이건 언제나 주인공을 위한 것, 모델이 촬영한 것
+ * 시드노트의 역할(여주인공/남주인공/악당)을 주인공을 제외한 메이저로 변경——**배치 자체
+ * 전복되지 않고, 단지 주인공 그룹 내에서 세분화**될 뿐입니다.
  */
 export const TIER_TO_IMPORTANCE = { lead: 'protagonist', support: 'supporting', functional: 'minor' };
 
 /**
- * 从 outline.json 预填 cast.json 骨架。
+ * 개요.json에서 Cast.json 뼈대를 미리 채웁니다.
  *
- * 大纲是角色设定的上游：谁进谁不进、谁是主角组，在改编阶段就拍板了，这一层
- * 不再判断一遍。搬过来的是**大纲已经定死的事实**（角色码、名字、分档、人物线、
- * 由原著的谁合并而来），留空的是**这一层才该做的设计**（别名、画像、形象提示词、
- * 音色提示词）——别名要读原文才知道，大纲里没有。
+ * 개요는 캐릭터 설정의 상류로, 누가 들어갈지, 누가 들어갈지, 누가 주인공이 될지는 적응 단계에서 결정된다. 이 레이어
+ * 다시는 판단하지 마세요. 여기서 옮긴 것은 윤곽선(문자코드, 이름, 레벨, 캐릭터라인,
+ * 원작의 병합)에서 공백으로 남는 것은 이 레벨에서 해야 할 디자인(별명, 인물사진, 이미지 프롬프트 단어,
+ * 음색 힌트 단어) - 별칭은 원본 텍스트를 읽어야만 알 수 있으며 개요에는 없습니다.
  *
- * 与 novel-art / novel-script 的 seedFromOutline 同一个形状：搬事实、留设计、
- * 附一条 seedNote 带上下文。产出是骨架不是成品，直接跑 validate 会报一堆
- * 字段缺失，那是预期的。
+ * 소설 예술/소설 대본의 SeedFromOutline과 동일한 모양: 사실을 이동하고 디자인을 유지하며,
+ * 컨텍스트가 포함된 SeedNote가 첨부되어 있습니다. 결과물은 완제품이 아닌 뼈대입니다. 유효성 검사를 직접 실행하면 많은 보고서를 받게 됩니다.
+ * 필드가 누락되었습니다. 예상되는 현상입니다.
  */
 export function seedFromOutline(outline) {
   const characters = (outline?.characters ?? []).map((c) => {
@@ -486,17 +433,17 @@ export function seedFromOutline(outline) {
       (c?.from ?? []).length ? `통합 출처: ${(c.from ?? []).join(', ')}` : null,
     ].filter(Boolean).join(' · ');
     return {
-      // 从大纲搬来的事实，不用再想
+      // 개요에서 가져온 사실에 대해 생각할 필요가 없습니다.
       ...(c?.id ? { id: c.id } : {}),
       name: c?.name ?? '',
       importance: TIER_TO_IMPORTANCE[c?.tier] ?? 'supporting',
-      // 这一层才该做的设计，先占位
+      // 이 수준에서 이루어져야 할 디자인이 먼저 점유되어야 합니다.
       aliases: [],
       oneLiner: '',
       persona: {
         gender: '', ageRange: '', identity: '', appearance: '',
         personality: [], temperament: '', motivation: '',
-        // 人物弧光大纲已经写了，直接用；觉得不对回去改大纲，别在这里改一个不一样的
+        // 캐릭터 호의 윤곽선이 적혀 있으니 직접 활용해보세요. 뭔가 잘못되었다고 생각되면 돌아가서 개요를 변경하세요. 여기에서 다른 것으로 변경하지 마세요.
         arc: c?.arc ?? '',
         relationships: [], evidence: [],
       },
@@ -518,23 +465,23 @@ export function seedFromOutline(outline) {
 /* ------------------------------------------------------------------ */
 
 const IMPORTANCE = ['protagonist', 'major', 'supporting', 'minor'];
-/** 中日韩表意文字与假名、谚文——图像/TTS 提示词里出现就说明串语言了。 */
+/** 중국어, 일본어, 한국어 표의 문자, 가나, 속담 - 이미지/TTS 프롬프트 단어가 나타나 언어 문자열을 나타냅니다.*/
 const CJK = /[㐀-鿿぀-ヿ가-힯]/;
-/** 假名单独一条：用来把日文和中文区分开。 */
+/** 가나만: 일본어와 중국어를 구별하는 데 사용됩니다.*/
 const KANA = /[぀-ヿ]/;
 
 const PERSONA_STRINGS = ['gender', 'ageRange', 'identity', 'appearance', 'temperament', 'motivation', 'arc'];
-/** 机器输入，永远英文——图像和 TTS 引擎都吃英文最稳，跟报告语言无关。 */
+/** 기계 입력은 항상 영어입니다. 이미지와 TTS 엔진은 보고 언어에 관계없이 영어로 가장 안정적입니다.*/
 const MACHINE_FIELDS = { image: ['prompt', 'negativePrompt', 'sheet'], voice: ['prompt'] };
-/** 给人读的，跟随报告语言。 */
+/** 사람들이 읽을 수 있도록 보고 언어를 따르십시오.*/
 const HUMAN_VOICE_FIELDS = ['timbre', 'pitch', 'pace', 'accent', 'emotion', 'referenceHint'];
 
 const normalise = (s) => String(s).replace(/\s+/g, '');
 
 /**
- * @param characters 角色卡数组
- * @param sourceText 原文；null 则跳过逐字引文校验
- * @param lang       报告语言，决定人类可读字段该是什么语言
+ * @param 캐릭터 캐릭터 카드 배열
+ * @param sourceText 원본 텍스트; null은 축어적 인용 확인을 건너뜁니다.
+ * @param lang 보고 언어는 사람이 읽을 수 있는 필드에 어떤 언어를 사용해야 하는지 결정합니다.
  */
 export function validateCast(characters, sourceText, lang = DEFAULT_LANG) {
   const problems = [];
@@ -545,18 +492,18 @@ export function validateCast(characters, sourceText, lang = DEFAULT_LANG) {
     return ['cast가 비어 있거나 배열이 아닙니다'];
   }
 
-  // --- 同批角色的提示词不许雷同 ---
+  // --- 동일한 문자 배치에 대한 프롬프트 단어는 동일할 수 없습니다 ---
   /*
-   * profile-pass.md 早就写着「同一批角色之间要能区分开，别把长相和声线做成一个样」，
-   * 但没有门。模型第二趟出卡时容易套同一个模板：个体描述写得短，剩下全是真实感样板
-   * 与固定的构图光照尾巴——两个年龄性别接近的角色出来就是同一个人（issue #9）。
+   * profile-pass.md는 오랫동안 "동일한 캐릭터는 구별이 가능해야 하며 외모와 목소리를 동일하게 만들어서는 안 된다"고 말했습니다.
+   * 그런데 문이 없어요. 두 번째 모델이 출시되면 동일한 템플릿을 사용하기 쉽습니다. 개별 설명은 짧고 나머지는 현실적인 샘플로 가득 차 있습니다.
+   * 고정된 구성과 조명 꼬리를 사용하면 나이와 성별이 비슷한 두 캐릭터가 같은 사람으로 보입니다(문제 #9).
    *
-   * 判定：按词集合算 Jaccard 相似度，超阈值就点名那一对。
-   * 阈值取 0.75，是量出来的不是拍的——自带样例四个角色两两最高 39%，
-   * 而「只改年龄与衣服颜色」的雷同用例是 98%，中间余量极大。
+   * 결정: 단어 집합을 기반으로 Jaccard 유사성을 계산하고 임계값을 초과하는 경우 쌍의 이름을 지정합니다.
+   * 임계값은 0.75이며 이는 측정된 것이지 사용되지 않은 것입니다. 자체 포함된 샘플의 4개 문자는 쌍으로 최대 39%를 갖습니다.
+   * "연령과 옷 색상만 변경"하는 동일한 사용 사례는 98%로 큰 마진을 가지고 있습니다.
    *
-   * image.sheet 刻意不查：三分区排版规范是大段固定文本，真实角色之间本来就有 63%
-   * 重合，设门必然误拦——误拦的门比没有门更糟。
+   * image.sheet 의도적으로 확인하지 않음: 3부분 레이아웃 사양은 큰 고정 텍스트이며 실제 문자 사이에 63%가 있습니다.
+   * 문이 겹치는 경우 문을 설치하면 필연적으로 실수로 문이 막히게 됩니다. 실수로 막는 문은 문이 아예 없는 것보다 더 나쁩니다.
    */
   const promptSim = (a, b) => {
     const words = (s) => new Set(String(s ?? '').toLowerCase().split(/[^a-z]+/).filter((w) => w.length > 2));
@@ -585,7 +532,7 @@ export function validateCast(characters, sourceText, lang = DEFAULT_LANG) {
   for (const c of characters) {
     const name = c?.name ?? '(이름 없음)';
 
-    // --- 结构 ---
+    // --- 구조 ---
     if (typeof c?.name !== 'string' || !c.name.trim()) at(name, 'name이 없습니다');
     if (!Array.isArray(c?.aliases)) at(name, 'aliases는 배열이어야 합니다');
     if (!IMPORTANCE.includes(c?.importance)) {
@@ -626,20 +573,20 @@ export function validateCast(characters, sourceText, lang = DEFAULT_LANG) {
         if (typeof voice[f] !== 'string' || !voice[f].trim()) at(name, `voice.${f}가 없거나 비어 있습니다`);
       }
       /*
-       * 音色提示词里不许出现引号包起来的台词。
-       * profile-pass.md 第 7 条写着「描述乐器本身，不是某一句台词的演绎」，
-       * 但模型会写出「杀意藏在『规矩就是规矩』这类客套话里」这种句子——
-       * 台词一进去，有些 TTS 引擎会把它当成要朗读的内容（生产里踩过）。
-       * 只查成对的引号，判定干净：正常的音色描述不需要引任何一句话。
+       * 따옴표로 묶인 행은 팀버 프롬프트에서 허용되지 않습니다.
+       * profile-pass.md의 항목 7에는 "특정 라인의 해석이 아닌 악기 자체를 설명합니다"라고 되어 있는데,
+       * 하지만 모델은 "규칙은 규칙이다" 같은 예의바른 말 속에 살인 의도가 숨겨져 있다' 같은 문장을 써주게 된다.
+       * 행이 입력되면 일부 TTS 엔진은 이를 읽을 콘텐츠로 처리합니다(이는 프로덕션에서 수행되었습니다).
+       * 따옴표 쌍만 확인하면 판단이 명확합니다. 일반적인 음색 설명에는 인용이 필요하지 않습니다.
        */
       /*
-       * 音色提示词要紧凑，不要散文。
-       * voice design 引擎（Qwen3-TTS Voice Design / ElevenLabs / MiniMax）吃的是
-       * 参数密度：年龄性别、音色、音区、共鸣、动态、音量、语速、语调、口音、默认情绪。
-       * 写成流畅的英文散文会把这些参数稀释掉——生产里实测对比过，紧凑版明显更好。
+       * 음색 프롬프트 단어는 산문이 아닌 간결해야 합니다.
+       * 음성 디자인 엔진(Qwen3-TTS Voice Design/ElevenLabs/MiniMax)이 먹습니다.
+       * 매개변수 밀도: 연령 및 성별, 음색, 보컬 범위, 공명, 역동성, 볼륨, 말하기 속도, 억양, 악센트, 기본 감정.
+       * 유창한 영어 산문을 작성하면 이러한 매개변수가 희석됩니다. 실제 프로덕션 테스트에서는 컴팩트 버전이 훨씬 더 나은 것으로 나타났습니다.
        *
-       * 上限 400 字符是量出来的：自带样例四个角色 218–245，而被实测判为过冗余的
-       * 散文版是 490–514，中间余量很大。它拦的是「写成小作文」，不是「写得细」。
+       * 최대 400자 제한이 측정되었습니다. 샘플에 포함된 4자는 218~245자로 실제 테스트에서는 너무 중복된 것으로 판단됩니다.
+       * 산문 버전은 490–514이며 그 사이에 큰 여백이 있습니다. 금지하는 것은 '세세하게 쓰기'가 아니라 '짧게 쓰기'이다.
        */
       if (typeof voice.prompt === 'string' && voice.prompt.length > 400) {
         at(name, `voice.prompt가 ${voice.prompt.length}자로 400자를 초과했습니다 — 음색 프롬프트는 산문이 아니라 촘촘한 파라미터 나열이어야 합니다. 파라미터는 빠짐없이, 수식은 빼고 쓰세요`);
@@ -652,7 +599,7 @@ export function validateCast(characters, sourceText, lang = DEFAULT_LANG) {
       }
     }
 
-    // --- 引文必须逐字 ---
+    // --- 인용문은 그대로 작성해야 합니다 ---
     if (flatSource && Array.isArray(persona?.evidence)) {
       for (const quote of persona.evidence) {
         if (typeof quote !== 'string') {
@@ -663,7 +610,7 @@ export function validateCast(characters, sourceText, lang = DEFAULT_LANG) {
       }
     }
 
-    // --- 出图提示词不许出现人名 ---
+    // --- 그림 프롬프트에는 이름이 허용되지 않습니다 ---
     if (image) {
       const names = [c?.name, ...(Array.isArray(c?.aliases) ? c.aliases : [])].filter(
         (n) => typeof n === 'string' && n.trim(),
@@ -677,9 +624,9 @@ export function validateCast(characters, sourceText, lang = DEFAULT_LANG) {
       }
     }
 
-    // --- 语言分工 ---
-    // 机器字段永远英文；人类字段跟随报告语言。
-    // ko / zh / en / ja 만 안정적으로 자동 판별할 수 있고, 다른 언어는 추측하지 않고 건너뛴다.
+    // --- 언어 구분 ---
+    // 기계 필드는 항상 영어입니다. 인간 필드는 보고 언어를 따릅니다.
+    // ko / en / ja 만 안정적으로 자동 판별할 수 있고, 다른 언어는 추측하지 않고 건너뛴다.
     for (const [group, fields] of Object.entries(MACHINE_FIELDS)) {
       const obj = c?.[group];
       if (!obj) continue;
@@ -700,14 +647,14 @@ export function validateCast(characters, sourceText, lang = DEFAULT_LANG) {
         const v = voice[f];
         if (typeof v !== 'string' || !v.trim()) continue;
         if (lang === 'en' && CJK.test(v)) at(name, `voice.${f}는 영어여야 합니다. 한중일 문자가 들어 있습니다`);
-        if (lang === 'zh' && !CJK.test(v)) at(name, `voice.${f}는 중국어여야 합니다. 실제 값:「${v}」`);
-        if (lang === 'zh' && KANA.test(v)) at(name, `voice.${f}는 중국어여야 합니다. 일본어 가나가 들어 있습니다`);
+
+
         if (lang === 'ja' && !KANA.test(v) && !CJK.test(v)) {
           at(name, `voice.${f}는 일본어여야 합니다. 실제 값:「${v}」`);
         }
         // ko: CJK 정규식에 한글이 이미 들어 있으므로 「CJK 가 하나도 없음」= 영어 등으로 잘못 씀.
         // 원작이 중국어일 때 한자 고유명사가 섞이는 건 정상이라 한글 필수까지는 요구하지 않는다.
-        if (lang === 'ko' && !CJK.test(v)) at(name, `voice.${f}는 한국어(또는 CJK)여야 합니다. 실제 값:「${v}」`);
+        if (lang === 'ko' && !/[가-힯]/.test(v)) at(name, `voice.${f}는 한국어여야 합니다. 실제 값:「${v}」`);
         if (lang === 'ko' && KANA.test(v)) at(name, `voice.${f}는 한국어여야 합니다. 일본어 가나가 들어 있습니다`);
       }
     }
@@ -721,20 +668,20 @@ export function validateCast(characters, sourceText, lang = DEFAULT_LANG) {
 /* ------------------------------------------------------------------ */
 
 /**
- * 把第二趟的角色卡合成 cast.json 的顶层结构。纯机械活——之前留给模型
- * 手拼，手拼会丢字段、写错顶层键。
+ * 두 번째 패스의 캐릭터 카드를 Cast.json의 최상위 구조로 합성합니다. 순수한 기계 작업 - 이전에는 모델에 맡겨졌습니다.
+ * 손으로 철자를 입력하면 필드가 손실되고 잘못된 최상위 키가 작성됩니다.
  *
- * 排序：importance 分档，同档按 order（merge 输出的名字顺序，即戏份
- * 顺序）。不给 order 就保持传入顺序——CLI 按文件名读卡，那是 slug
- * 字典序不是戏份序，所以报告要「按戏份排序」就必须给 order。
+ * 정렬 : 중요도를 파일로 나누고, 같은 파일은 순서(병합 출력의 이름순, 즉 역할)로 나눈다.
+ * 주문). 명령을 내리지 않고 들어오는 순서를 유지합니다. CLI는 파일 이름, 즉 슬러그로 카드를 읽습니다.
+ * 사전 순서는 플레이 순서가 아니므로 보고서를 "플레이별로 정렬"하려면 순서를 지정해야 합니다.
  */
 export function assembleCast(cards, { source, lang = DEFAULT_LANG, summary = '', ui = null, order = null } = {}) {
   const rank = (c) => {
     const i = IMPORTANCE.indexOf(c?.importance);
-    return i < 0 ? IMPORTANCE.length : i; // 越界的排最后，让 validate 去报，这里不崩
+    return i < 0 ? IMPORTANCE.length : i; // 경계를 넘은 자는 최하위로 기록되며, 보고서의 유효성을 확인하면 여기서는 붕괴가 발생하지 않습니다.
   };
   const orderIndex = new Map((order ?? []).map((name, i) => [String(name).trim().toLowerCase(), i]));
-  // 不在 order 里的排到同档末尾（保持传入顺序），不报错——卡是从 merge 结果生成的，正常对得上
+  // 순서가 맞지 않은 파일은 동일한 파일의 끝에 배치되며(들어오는 순서 유지) 오류가 보고되지 않습니다. 카드는 병합 결과에서 생성되며 정상적으로 일치합니다.
   const byOrder = (c) => orderIndex.get(String(c?.name ?? '').trim().toLowerCase()) ?? orderIndex.size;
   const characters = cards
     .map((card, i) => [card, i])
@@ -753,7 +700,7 @@ export function assembleCast(cards, { source, lang = DEFAULT_LANG, summary = '',
 
 export function renderMarkdown(characters, source, summary = '', lang = DEFAULT_LANG, ui = null) {
   const t = strings(lang, ui);
-  // 한국어는 전각 문장부호（、：）를 쓰지 않는다. zh/en/ja 출력은 원래 모양 그대로 둔다.
+
   const P = lang === 'ko'
     ? { sep: ', ', colon: ': ', open: ' (', close: ')', gap: ' ' }
     : { sep: '、', colon: '：', open: '（', close: '）', gap: '　' };
@@ -809,11 +756,10 @@ export function renderMarkdown(characters, source, summary = '', lang = DEFAULT_
 /* render — html                                                       */
 /* ------------------------------------------------------------------ */
 /*
- * 三栏工作台。设计约定见 references/report-style.md。不能破的：
- *   1. 双字域：衬线=叙事与原文，无衬线=分析，等宽=喂给机器的提示词
- *   2. 「（推断）」自动高亮，让读者一眼分清有据和补全
- *   3. 一次只看一个角色，靠左栏切换 + 顶栏搜索找人
- *   4. 打印时全部展开——屏幕上一次一个，纸上要是完整的一份
+ * 3열 작업대. 디자인 규칙은 reference/report-style.md를 참조하세요. 깨뜨릴 수 없는 것:
+ *   1. 이중 단어 필드: serif = 설명 및 원본 텍스트, sans serif = 분석, monospaced = 기계에 입력되는 프롬프트 단어
+ *   3. 한 번에 한 캐릭터만 보려면 왼쪽 열로 전환 + 위쪽 열에서 해당 인물을 검색하세요.
+ *   4. 인쇄할 때 모두 확장하세요. 화면에서는 한 번에 하나씩, 종이에서는 전체 복사본을 볼 수 있습니다.
  */
 
 const esc = (s) =>
@@ -823,13 +769,13 @@ const esc = (s) =>
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
 
-/** 추론 표시: 반각/전각 × 推断/inferred/추정 을 모두 인식한다. 모델은 가리지 않고 섞어 쓴다. */
-const INFERRED = /（\s*(?:推断|inferred|추정)[^）]*）|\(\s*(?:推断|inferred|추정)[^)]*\)/gi;
+/** 표시: 반각/전각 × inferred/inferred/추정을 모두 인식합니다. 모델은 제외하고.*/
+const INFERRED = /（\s*(?:inferred|추정)[^）]*）|\(\s*(?:inferred|추정)[^)]*\)/gi;
 const marked = (s) => esc(s).replace(INFERRED, (m) => `<span class="inf">${m}</span>`);
 
 const IMPORTANCE_ORDER = ['protagonist', 'major', 'supporting', 'minor'];
 
-/** 左栏的一条角色。缩略图取设定图的左半边——那里正好是半身像。 */
+/** 왼쪽 열의 문자입니다. 썸네일은 설정 이미지의 왼쪽 절반에서 가져옵니다. 바로 흉상이 있는 부분입니다.*/
 function renderRosterItem(c, index, t) {
   const meta = [c.persona?.gender, c.persona?.ageRange].filter(Boolean).join(' · ');
   const hay = [
@@ -969,23 +915,23 @@ function renderCharacter(c, index, t) {
 }
 
 /* ------------------------------------------------------------------ */
-/* render — 关系图谱                                                    */
+/* 렌더링 — 관계 그래프*/
 /* ------------------------------------------------------------------ */
 /*
- * 圆环布局 + 向心贝塞尔。位置在 Node 里算好直接写进内联 SVG，
- * 浏览器端只管高亮和跳转——报告要能离线双击打开，不许引任何库。
+ * 토러스 레이아웃 + 구심성 베지어. 위치는 Node에서 계산되고 인라인 SVG에 직접 기록됩니다.
+ * 브라우저는 강조 표시하고 점프하기만 하면 됩니다. 보고서는 오프라인에서 두 번 클릭하여 열 수 있어야 하며 라이브러리는 허용되지 않습니다.
  */
 
-/** 节点大小按戏份分档，一眼能看出谁是主角。 */
+/** 노드 크기가 역할별로 나누어져 있어 누가 주인공인지 한눈에 알 수 있다.*/
 const NODE_R = { protagonist: 11, major: 9, supporting: 7, minor: 5.5 };
 const r1 = (n) => Math.round(n * 10) / 10;
 
 /**
- * 把 persona.relationships 解析成无向边。
+ * persona.relationships를 방향이 지정되지 않은 가장자리로 구문 분석합니다.
  *
- * 按**名字 + 别名**建索引：老周的关系里写「老伯」也要连到同一个节点，
- * 只按 name 匹配会把一半的边漏掉。同一对人的两条单向记述合并成一条边，
- * 两个方向的说法都留着。指向没做画像的人算 dangling——不画，但要报数。
+ * **이름 + 별칭**을 기반으로 인덱스를 생성합니다. 주 떠 관계에서 "Old man"도 동일한 노드에 연결되어야 합니다.
+ * 이름만으로 일치하면 가장자리의 절반이 누락됩니다. 동일한 쌍의 사람들에 대한 두 개의 단방향 설명 병합가 가장자리를 형성합니다.
+ * 양방향은 모두 열려 있습니다. 그림을 그리지 않은 사람을 가리키는 것은 그림을 그리는 것이 아니라 숫자를 세는 것입니다.
  */
 export function buildGraph(characters) {
   const key = (s) => String(s).trim().toLowerCase();
@@ -1017,7 +963,7 @@ export function buildGraph(characters) {
 function renderGraph(ordered, t) {
   const { edges, dangling } = buildGraph(ordered);
   const n = ordered.length;
-  // 半径跟人数走，四个人不必撑满一整张画布；两侧留 110 给名字
+  // 반경은 인원수에 따라 다릅니다. 네 사람이 전체 캔버스를 채울 필요는 없습니다. 이름은 양쪽에 110을 남겨주세요.
   const R = Math.max(130, Math.min(260, 40 + n * 14));
   const side = Math.round((R + 110) * 2);
   const c0 = side / 2;
@@ -1028,13 +974,13 @@ function renderGraph(ordered, t) {
     pos.set(c.name, { x: c0 + R * Math.cos(a), y: c0 + R * Math.sin(a), cos: Math.cos(a), sin: Math.sin(a) });
   });
 
-  // 控制点往圆心拉，弦是弯的——直线在人多时会糊成一团网
+  // 제어점은 원의 중심쪽으로 당겨지고 끈은 곡선이 됩니다. 사람이 많을 때 직선이 네트워크가 됩니다.
   const arcs = edges.map((e, i) => {
     const p = pos.get(e.a);
     const q = pos.get(e.b);
     const cxq = c0 + ((p.x + q.x) / 2 - c0) * 0.35;
     const cyq = c0 + ((p.y + q.y) / 2 - c0) * 0.35;
-    // 标签沿弦错位排：正对面的两条弦中点都在圆心，全放 t=0.5 会叠成一坨
+    // 레이블은 문자열을 따라 잘못 정렬됩니다. 정반대에 있는 두 문자열의 중간점이 원의 중심에 있으며, 모두 t=0.5에 배치되면 더미로 쌓이게 됩니다.
     const t = 0.5 + ((i % 3) - 1) * 0.14;
     const u = 1 - t;
     return {
@@ -1049,13 +995,13 @@ function renderGraph(ordered, t) {
     .map((a) => `<path class="gedge" data-a="${esc(a.e.a)}" data-b="${esc(a.e.b)}" d="${a.d}"></path>`)
     .join('');
 
-  // 弦上的关系文字：取最短的一条说法截断，全文进 <title> 当原生 tooltip
+  // 문자열의 관련 텍스트: 가장 짧은 문장을 잘라내고 기본 툴팁으로 <title>에 전체 텍스트를 입력합니다.
   const labels = arcs
     .map((a) => {
       const notes = a.e.notes.filter((x) => x.text.trim());
       if (!notes.length) return '';
       const pick = notes.reduce((s, x) => ([...x.text].length < [...s.text].length ? x : s), notes[0]);
-      // 六个字。再长就压到隔壁那条弦上去了——全文在 title 和右侧关系表里
+      // 여섯 단어. 길어지면 옆집 문자열에 부딪히게 됩니다 - 전문은 제목에 있고 오른쪽 관계표에 있습니다
       const chars = [...pick.text.trim()];
       const text = chars.length > 6 ? `${chars.slice(0, 6).join('')}…` : chars.join('');
       const full = notes.map((x) => `${x.from} · ${x.text}`).join('\n');
@@ -1066,7 +1012,7 @@ function renderGraph(ordered, t) {
   const dots = ordered
     .map((c) => {
       const p = pos.get(c.name);
-      // 圆顶和圆底的名字居中放，两侧的往外甩，免得压在节点上
+      // 돔의 이름과 둥근 바닥의 이름이 중앙에 배치되고 양쪽의 이름은 노드가 누르지 않도록 바깥쪽으로 던져집니다.
       const flat = Math.abs(p.cos) < 0.25;
       const anchor = flat ? 'middle' : p.cos < 0 ? 'end' : 'start';
       const lx = c0 + (R + 15) * p.cos;
@@ -1088,7 +1034,7 @@ function renderGraph(ordered, t) {
     )
     .join('');
 
-  // 边少就直接把关系文字标上；边一多就糊成一团，默认收起来，开关留给用户
+  // 가장자리 수가 적으면 관련 텍스트를 직접 표시하면 됩니다. 가장자리가 너무 많으면 기본적으로 공으로 뭉쳐서 저장되며 스위치는 사용자에게 맡겨집니다.
   const labelsOn = edges.length <= 14;
 
   return `<section class="graph${labelsOn ? ' labels' : ''}" id="graph">
@@ -1117,11 +1063,11 @@ function renderGraph(ordered, t) {
 }
 
 /*
- * 报告里内嵌的那份数据，形状**就是 cast.json**——编辑完能直接喂回
- * `render` 重新出报告，不另立一套导出格式。
+ * 보고서에 포함된 데이터는 Cast.json 형식이므로 편집 후 바로 피드백할 수 있습니다.
+ * `render` 새 내보내기 형식을 생성하지 않고 보고서를 다시 발행하십시오.
  *
- * `<` 转成 <：JSON 里 `<` 只可能出现在字符串值中，整体替换是安全的，
- * 而不转的话正文里一个 `</script` 就能把这个数据块提前截断。
+ * `<`는 JSON에서 <: `<`로 변환되어 문자열 값으로만 나타날 수 있으며 전체 대체가 안전합니다.
+ * 변환되지 않은 경우 텍스트의 `</script`는 데이터 블록을 미리 자릅니다.
  */
 function embedCast(characters, source, summary, lang, ui) {
   const data = { source, lang, summary, ...(ui ? { ui } : {}), characters };
@@ -1691,13 +1637,13 @@ function readJson(path) {
   return JSON.parse(readFileSync(resolve(path), 'utf8'));
 }
 
-/** 取 --flag 的值，没有就返回 fallback。 */
+/** --flag 값을 취하고, 그렇지 않은 경우 fallback을 반환합니다.*/
 function flag(rest, name, fallback = null) {
   const i = rest.indexOf(name);
   return i >= 0 && rest[i + 1] ? rest[i + 1] : fallback;
 }
 
-/** cast.json 可以是 {source, lang, summary, characters}，也可以是裸数组（旧格式）。 */
+/** Cast.json은 {source, lang, summary,characters} 또는 기본 배열(이전 형식)일 수 있습니다.*/
 function loadCast(path) {
   const raw = readJson(path);
   const characters = Array.isArray(raw) ? raw : raw.characters;
@@ -1763,7 +1709,7 @@ function main(argv) {
       const raw = readJson(applyPath);
       cast = applyMerges(cast, Array.isArray(raw) ? raw : (raw.merges ?? []));
     }
-    // mergeCandidates 是嫌疑名单不是判决：由调用方复核后写 merges.json 再 --apply
+    // mergeCandidates는 평결이 아닌 용의자 목록입니다. 호출자는 merges.json을 검토하고 작성한 다음 --apply를 작성합니다.
     console.log(JSON.stringify({ characters: cast, mergeCandidates: mergeCandidates(cast) }, null, 2));
     return;
   }
@@ -1781,7 +1727,7 @@ function main(argv) {
     const files = readdirSync(dir).filter((f) => /^card-.*\.json$/.test(f)).sort();
     if (!files.length) throw new Error(`${dir}에 card-*.json 이 없습니다`);
 
-    // 宽容解析：一份坏卡不废整批——逐个点名，重跑坏的那个角色就行
+    // 관용적 분석: 불량 카드 하나가 전체 배치를 낭비하지 않습니다. 카드에 하나씩 이름을 지정하고 불량 캐릭터를 다시 실행하면 됩니다.
     const problems = [];
     const cards = [];
     const seen = new Map();
@@ -1805,7 +1751,7 @@ function main(argv) {
       cards.push(card);
     }
 
-    // 三份附带文件都能单独指定路径；不给才去工作目录里找 skill 自己写下的那份
+    // 세 개의 동반 파일 경로는 개별적으로 지정할 수 있습니다. 그렇지 않은 경우 작업 디렉터리로 이동하여 해당 스킬이 직접 작성한 디렉터리를 찾으세요.
     const summaryPath = resolve(flag(rest, '--summary', join(dir, 'summary.txt')));
     const summary = existsSync(summaryPath) ? readFileSync(summaryPath, 'utf8').trim() : '';
     if (!summary) problems.push(`${summaryPath}(줄거리 요약)가 없습니다 — 보고서 언어로 3~5문장을 써 넣거나 --summary 로 지정하세요`);
@@ -1816,8 +1762,8 @@ function main(argv) {
       problems.push(`lang=${lang} 은(는) 내장 화면 언어가 아닌데 ${uiPath} 가 없습니다 — ui-template 으로 골격을 만들어 번역해 넣거나 --ui 로 지정하세요`);
     }
 
-    // 同档角色的戏份顺序来自 merge 的输出——卡按文件名读入是 slug 字典序，
-    // 不给顺序的话「按戏份排序」就名存实亡
+    // 동일한 캐릭터의 플레이 순서는 병합 출력에서 나옵니다. 카드는 파일 이름별로 슬러그 사전 순서로 읽혀집니다.
+    // 순서가 없으면 "역할별 정렬"은 이름만 존재하게 됩니다.
     const orderPath = flag(rest, '--order', existsSync(join(dir, 'merged.json')) ? join(dir, 'merged.json') : null);
     let order = null;
     if (orderPath) {
@@ -1854,11 +1800,11 @@ function main(argv) {
     const source = bookPath ? readFileSync(resolve(bookPath), 'utf8') : null;
     if (!bookPath) console.error('⚠️ 원문이 없어 인용 원문 일치 검사를 건너뜁니다');
     const problems = validateCast(characters, source, lang);
-    // 顶层的故事摘要——报告要用，缺了就没法在顶部交代背景
+
     if (typeof summary !== 'string' || !summary.trim()) {
       problems.unshift('최상위에 summary(줄거리 요약)가 없습니다. 보고서 상단이 비게 됩니다');
     }
-    // 内置表没有这个语言，又没给 ui 翻译 —— 报告界面会露出英文
+    // 내장 테이블에는 이 언어가 없으며 UI는 번역되지 않습니다. 보고서 인터페이스에는 영어가 표시됩니다.
     if (needsUiTranslation(lang) && !ui) {
       problems.unshift(
         `lang=${lang} 은(는) 내장 화면 언어(${SUPPORTED_UI_LANGS.join('/')})가 아니므로 ` +
@@ -1886,9 +1832,9 @@ function main(argv) {
     const lang = flag(rest, '--lang', castLang);
     const title = sourceFlag ?? source ?? basename(castPath).replace(/\.[^.]+$/, '');
 
-    // 图是用户在下游出好的素材，放哪由用户定：--images 按普通命令行路径解析，
-    // 不给才退回 cast.json 同级的 images/。报告默认写在 cast.json 旁边，
-    // src 写成相对那里的路径，整个目录一起挪也不断。图不存在就渲染成占位。
+    // 사진은 하류의 사용자가 생산하는 좋은 자료입니다. 어디에 넣을지 결정하는 것은 사용자의 몫입니다. --images는 일반 명령줄 경로에 따라 구문 분석됩니다.
+    // 그렇지 않은 경우, Cast.json과 동일한 수준의 Images/가 반환됩니다. 보고서는 기본적으로 Cast.json 옆에 작성됩니다.
+    // src는 해당 경로를 기준으로 작성되며 전체 디렉토리는 지속적으로 함께 이동됩니다. 이미지가 존재하지 않으면 자리 표시자로 렌더링됩니다.
     const outDir = resolve(castPath, '..');
     const imagesDir = imagesFlag ? resolve(imagesFlag) : join(outDir, 'images');
     for (const c of characters) {
@@ -1925,9 +1871,9 @@ function main(argv) {
   throw new Error(`알 수 없는 명령 ${cmd}\n\n${USAGE}`);
 }
 
-// 只有直接运行才跑 CLI —— selftest.mjs 需要 import 这些函数。
-// 两边都取 realpath：软链安装时 argv[1] 是链接路径，而 import.meta.url
-// 已被 Node 解析成真实路径，不归一化就永远不相等。
+// CLI를 직접 실행하기만 하세요. selftest.mjs는 이러한 기능을 가져와야 합니다.
+// 양쪽에서 realpath를 사용합니다. 소프트 링크를 설치할 때 argv[1]이 링크 경로이고 import.meta.url입니다.
+// Node에 의해 실제 경로로 구문 분석되었으며 정규화 없이는 결코 동일하지 않습니다.
 function isMainModule() {
   if (!process.argv[1]) return false;
   try {
@@ -1938,7 +1884,7 @@ function isMainModule() {
 }
 
 if (isMainModule()) {
-  // `render ... | head` 这类管道提前关闭时安静退出，别甩 EPIPE 堆栈
+  // `render ... | head` 이런 종류의 파이프가 일찍 닫히면 조용히 종료하고 EPIPE 스택을 덤프하지 마십시오.
   process.stdout.on('error', (e) => {
     if (e.code === 'EPIPE') process.exit(0);
     throw e;

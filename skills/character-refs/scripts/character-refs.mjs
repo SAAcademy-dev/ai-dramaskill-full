@@ -16,7 +16,7 @@ import { CONFIG_PATH, configMissing, generate, loadConfig, maskConfig, modelKind
 
 const readJson = (p) => JSON.parse(readFileSync(resolve(p), 'utf8'));
 
-/** --look 的值：先当预设名（写实 / realistic / 动漫 / anime …），不是预设再当 JSON 文件路径。 */
+/** --look 값: 먼저 기본값이 아닌 기본 이름(현실적/현실적/애니메이션/애니메이션...)을 지정한 다음 JSON 파일 경로를 지정합니다.*/
 export function resolveLookArg(arg) {
   if (arg == null) return lookSnapshot(findLook(DEFAULT_LOOK_ID));
   const preset = findLook(arg);
@@ -36,12 +36,12 @@ const posArgs = (rest) => rest.filter((a, i) => !a.startsWith('--') && !(i > 0 &
 export const safeName = (s) => String(s).trim().replace(/[\s/\\:*?"<>|·]+/g, '-').replace(/^-+|-+$/g, '') || 'character';
 
 /* ------------------------------------------------------------------ */
-/* 一次性输入的模板                                                       */
+/* 일회성 입력 템플릿*/
 /* ------------------------------------------------------------------ */
 export const INTAKE_TEMPLATE = {
-  _说明: [
+  _instructions: [
     '사용자가 캐릭터를 한 번에 설명하면, 당신(모델)이 아래 각 필드로 나눠 넣습니다. 빠진 것은 알아서 채우고 source를 사실대로 표시합니다: stated 원문 / inferred 추론 / default 기본값.',
-    'lang은 확인표와 리포트의 언어입니다. 사용자가 쓰는 언어로 채웁니다(ko / zh / en / ja 내장. 그 밖의 언어는 먼저 ui-template <lang>을 실행해 번역한 뒤 ui 필드에 넣기).',
+    'lang은 확인표와 리포트의 언어입니다. 사용자가 쓰는 언어로 채웁니다(ko / en / ja 내장. 그 밖의 언어는 먼저 ui-template <lang>을 실행해 번역한 뒤 ui 필드에 넣기).',
     'en은 이미지 프롬프트에 들어가며 항상 영어입니다. 캐릭터 이름, 화풍 단어, (inferred) 같은 표시는 쓰지 않습니다. text는 사람이 읽는 설명으로, lang에 지정한 언어로 씁니다.',
     '나이, 성별, 시대를 추론할 수 없으면 사용자에게 물어보세요. 이 세 가지만은 지어내면 안 됩니다.',
     'build / skin / backCue는 생략할 수 있습니다. 피부는 나이에 맞춰 기본값을 주고, 뒷모습은 헤어스타일과 의상으로 조합합니다.',
@@ -73,7 +73,7 @@ export const INTAKE_TEMPLATE = {
 };
 
 /* ------------------------------------------------------------------ */
-/* 出图                                                                  */
+/* 사진 게시*/
 /* ------------------------------------------------------------------ */
 async function genViews(assetPath, viewIds, opts) {
   const cfg = loadConfig();
@@ -114,7 +114,7 @@ async function genViews(assetPath, viewIds, opts) {
     writeFileSync(join(dir, version.file), out);
     const ident = version.id;
     const g = version.gates;
-    writeJson(assetPath, asset);   // 每出一张就落盘：中途断了也不丢
+    writeJson(assetPath, asset);   // 카드가 나올 때마다 접시 위에 올려놓는다. 중간에 깨져도 잃어버리지 않는다.
     const bad = g.filter((x) => !x.ok);
     console.log(`${bad.length ? '△' : '✓'} ${ident}  ${model}  ${Math.round((Date.now() - t0) / 1000)}s${bad.length ? `  게이트 불통과: ${bad.map((x) => `${x.label}(${x.detail})`).join('; ')}` : ''}${notes.length ? `  메모: ${notes.join('; ')}` : ''}`);
     if (isAnchor && version.confirmed === false && !(cfg.confirmAnchor && !opts.noConfirm)) console.log(`  앵커가 게이트를 통과하지 못해 자동 확인이 막혔습니다. 이미지를 본 뒤 confirm ${assetPath}를 실행하거나 앵커를 다시 뽑으세요`);
@@ -124,7 +124,7 @@ async function genViews(assetPath, viewIds, opts) {
 }
 
 /* ------------------------------------------------------------------ */
-/* 检查                                                                  */
+/* 확인*/
 /* ------------------------------------------------------------------ */
 export function checkReport(asset, oid) {
   const outfit = asset.outfits[oid];
@@ -148,7 +148,7 @@ export function checkReport(asset, oid) {
 }
 
 /* ------------------------------------------------------------------ */
-/* 报告                                                                  */
+/* 보고하다*/
 /* ------------------------------------------------------------------ */
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const rel = (from, abs) => relative(from, abs).split(sep).join('/');
@@ -233,7 +233,7 @@ export const fontStack = (htmlLang) => (/^ko\b/i.test(String(htmlLang))
 export function renderHtml(items, outDir, opts = {}) {
   const ui = reportUi(items, opts);
   const font = fontStack(ui.htmlLang);
-  // 有过期的图才显示图例：红框就是「过期」的标记
+  // 만료된 수치가 있는 경우에만 범례가 표시됩니다. 빨간색 상자는 "만료됨" 표시입니다.
   const anyStale = items.some(({ asset }) => Object.entries(asset.outfits).some(([oid, o]) => Object.keys(allViews(o)).some((v) => staleCodes(asset, oid, v).length)));
   const body = items.map(({ asset, assetDir }) => Object.keys(asset.outfits).map((oid) => outfitSection(asset, oid, assetDir, outDir, ui)).join('\n')).join('\n');
   return `<!doctype html><html lang="${esc(ui.htmlLang)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -320,7 +320,7 @@ const USAGE = `character-refs.mjs — 캐릭터 레퍼런스 이미지
   check <asset.json> [--outfit id]         게이트와 만료 검사. 문제가 있으면 exit 1
   render <asset.json>... [--out report.html] [--lang 코드] [--ui ui.json]
                                            리포트 출력(기본은 세부 컷 숨김, 페이지에서 전환). 언어 기본값은 에셋의 lang
-  ui-template <언어코드>                   내장 언어(ko / zh / en / ja) 밖의 화면 문구 뼈대. 번역해 intake의 ui에 넣음
+  ui-template <언어코드>                   내장 언어(ko / en / ja) 밖의 화면 문구 뼈대. 번역해 intake의 ui에 넣음
 
 뷰: front-full(앵커, 1단계) face-front side-full back-full(2단계)
     detail-hair detail-neck detail-sleeve detail-feet(3단계) face-45(4단계)`;
@@ -339,7 +339,7 @@ async function main(argv) {
       const v = flag(rest, f);
       if (v) { modelKind(v); set(k, v); }
     }
-    if (cfg.anchorModel && !cfg.deriveModel) cfg.deriveModel = cfg.anchorModel;   // 默认派生与主图同一个
+    if (cfg.anchorModel && !cfg.deriveModel) cfg.deriveModel = cfg.anchorModel;   // 기본 파생은 기본 이미지와 동일합니다.
     const ca = flag(rest, '--confirm-anchor');
     if (ca) {
       if (!['yes', 'no'].includes(ca)) throw new Error('--confirm-anchor는 yes / no만 가능합니다');
@@ -380,7 +380,7 @@ async function main(argv) {
     const [name] = posArgs(rest);
     const preset = findLook(name ?? DEFAULT_LOOK_ID);
     if (!preset) throw new Error(`「${name}」라는 화풍 프리셋이 없습니다(looks로 전체 보기)`);
-    console.log(JSON.stringify({ ...lookSnapshot(preset), id: 'custom', label: { ko: '나만의 화풍', zh: '我的画风', en: 'My style' } }, null, 2));
+    console.log(JSON.stringify({ ...lookSnapshot(preset), id: 'custom', label: { ko: '나만의 화풍', en: 'My style' } }, null, 2));
     return;
   }
   if (cmd === 'restyle') {
@@ -450,7 +450,7 @@ async function main(argv) {
     const all = allViews(outfit);
     let list = tier ? viewsOfTier(outfit, Number(tier)) : views;
     if (!tier && !views.length) {
-      // 默认：把第一、二档里还没出的、已过期的补齐。锚点要人确认时，出完锚点先停，确认后再跑同一条命令接着出
+      // 앵커 포인트를 확인해야 할 경우 앵커 포인트를 벗어난 후 먼저 중지하십시오. 확인 후 동일한 명령을 실행하고 계속 종료합니다.
       const todo = Object.keys(all).filter((v) => all[v].tier <= DEFAULT_TIER && (!current(outfit, v) || staleReasons(asset, oid, v).length));
       if (!todo.length) { console.log(`✓ 기본 ${DEFAULT_TIER}단계가 이미 다 갖춰졌습니다. 세부 컷이 필요하면: gen ${p} --tier 3`); return; }
       const cfg = loadConfig();

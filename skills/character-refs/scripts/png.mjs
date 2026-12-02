@@ -1,8 +1,8 @@
-// PNG 的最小读写：读尺寸、解像素、写入/读出 iTXt 标识。只用 node 标准库。
+// PNG의 최소 읽기 및 쓰기: 읽기 크기, 픽셀 디코딩, iTXt 플래그 쓰기/읽기. 노드 표준 라이브러리만 사용하세요.
 //
-// 为什么自己写：skill 要零依赖。检查门只需要尺寸和四边像素，标识只需要一个文本块，
-// 用不着图像库。只支持 8 位深、非隔行的 PNG——三家出图服务给的都是这种；
-// 遇到别的格式就明说「无法检查」，不猜。
+// 직접 작성해야 하는 이유: 이 기술에는 종속성이 전혀 필요하지 않습니다. 검사문에는 크기와 4픽셀만 필요하고 로고에는 텍스트 블록만 필요합니다.
+// 이미지 라이브러리가 필요하지 않습니다. 8비트 깊이의 비인터레이스 PNG만 지원합니다. 세 가지 렌더링 서비스 모두 이를 제공합니다.
+// 다른 형식을 발견하면 "확인할 수 없습니다"라고 말하고 추측하지 마세요.
 
 import { deflateSync, inflateSync } from 'node:zlib';
 
@@ -26,9 +26,9 @@ export function crc32(buf) {
 
 export const isPng = (buf) => buf.length > 8 && buf.subarray(0, 8).equals(SIG);
 
-/** 逐块遍历：[{type, data, start, end}]，end 是这一块（含 CRC）之后的偏移。 */
+/** 블록 단위로 트래버스: [{type, data, start, end}], end는 이 블록 뒤의 오프셋입니다(CRC 포함).*/
 export function chunks(buf) {
-  if (!isPng(buf)) throw new Error('不是 PNG 文件');
+  if (!isPng(buf)) throw new Error('PNG 파일이 아닙니다');
   const out = [];
   let off = 8;
   while (off + 12 <= buf.length) {
@@ -43,7 +43,7 @@ export function chunks(buf) {
 
 export function pngInfo(buf) {
   const ihdr = chunks(buf).find((c) => c.type === 'IHDR');
-  if (!ihdr) throw new Error('PNG 缺 IHDR');
+  if (!ihdr) throw new Error('PNG에 IHDR이 없습니다');
   const d = ihdr.data;
   return { width: d.readUInt32BE(0), height: d.readUInt32BE(4), depth: d[8], colorType: d[9], interlace: d[12] };
 }
@@ -58,10 +58,10 @@ function chunk(type, data) {
 }
 
 /**
- * 带透明度的 PNG 铺到白底上，另存成不透明的 RGB（8 位）。
- * GPT（codex）出的图是透明背景：看图软件显示成白底，实际像素是透明的黑，
- * 视频模型拿到怎么处理背景说不准——参考图一律存成实打实的白底。
- * 不带透明度、透明度通道全是不透明、或不是 8 位非隔行（解不开），都原样返回。
+ * 흰색 배경에 투명도가 있는 PNG이며 불투명 RGB(8비트)로 저장됩니다.
+ * GPT(codex)로 생성된 이미지는 배경이 투명합니다. 이미지 보기 소프트웨어는 흰색 배경을 표시하지만 실제 픽셀은 투명한 검정색입니다.
+ * 비디오 모델을 얻을 때 배경이 어떻게 처리될지는 확실하지 않습니다. 참조 이미지는 항상 단색 흰색 배경으로 저장됩니다.
+ * 투명도 없음, 모두 불투명하거나 8비트 비인터레이스(디인터레이스 불가)인 투명도 채널은 변경되지 않고 반환됩니다.
  */
 export function flattenAlpha(buf) {
   if (!isPng(buf)) return { buf, changed: false };
@@ -70,7 +70,7 @@ export function flattenAlpha(buf) {
   const img = decode(buf);
   if (!img) return { buf, changed: false };
   const { width: w, height: h, bpp, px } = img;
-  // 带透明度通道但每个像素都不透明（Qwen 就是）：原样保留，不改文件、不留注
+  // 투명도 채널이 있지만 각 픽셀이 불투명합니다(Qwen은 그렇습니다): 유지 그대로, 파일에 대한 변경 사항 없음, 메모 없음
   let anyClear = false;
   for (let i = bpp - 1; i < px.length; i += bpp) if (px[i] < 255) { anyClear = true; break; }
   if (!anyClear) return { buf, changed: false };
@@ -90,8 +90,8 @@ export function flattenAlpha(buf) {
 }
 
 /**
- * 写入 iTXt（UTF-8 文本块）。标识里有中文角色名，tEXt 只收 Latin-1，所以用 iTXt。
- * 同一个关键字已存在就替换，插在 IEND 之前。
+ * iTXt(UTF-8 텍스트 블록)를 작성합니다. 로고에 한자 이름이 있고, tEXt는 Latin-1만 허용하므로 iTXt를 사용합니다.
+ * 동일한 키워드가 이미 존재하는 경우 해당 키워드를 교체하여 IEND 앞에 삽입하세요.
  */
 export function withText(buf, entries) {
   const kept = chunks(buf).filter((c) => !(c.type === 'iTXt' && Object.hasOwn(entries, c.data.toString('latin1', 0, c.data.indexOf(0)))));
@@ -100,7 +100,7 @@ export function withText(buf, entries) {
   kept.forEach((c, i) => {
     if (i === iend) {
       for (const [k, v] of Object.entries(entries)) {
-        // keyword\0 压缩标志 0、压缩方法 0、语言标签 \0、译名 \0、正文（UTF-8）
+        // 키워드\0 압축 플래그 0, 압축 방법 0, 언어 태그 \0, 번역 \0, 텍스트(UTF-8)
         parts.push(chunk('iTXt', Buffer.concat([Buffer.from(k, 'latin1'), Buffer.from([0, 0, 0, 0, 0]), Buffer.from(String(v), 'utf8')])));
       }
     }
@@ -115,7 +115,7 @@ export function readText(buf) {
     if (c.type !== 'iTXt') continue;
     const k = c.data.indexOf(0);
     const key = c.data.toString('latin1', 0, k);
-    // 跳过 压缩标志、压缩方法，再跳过语言标签与译名两个以 \0 结尾的串
+    // 압축 플래그, 압축 방법을 건너뛰고 \0으로 끝나는 언어 태그와 번역 문자열을 건너뜁니다.
     let p = k + 3;
     p = c.data.indexOf(0, p) + 1;
     p = c.data.indexOf(0, p) + 1;
@@ -124,7 +124,7 @@ export function readText(buf) {
   return out;
 }
 
-/** 解出 RGB(A) 像素。只支持 8 位深、非隔行；否则返回 null（门会明说跳过）。 */
+/** RGB(A) 픽셀을 해결합니다. 8비트 깊이, 비인터레이스만 지원됩니다. 그렇지 않으면 null이 반환됩니다(게이트는 이를 명시적으로 건너뜁니다).*/
 export function decode(buf) {
   const info = pngInfo(buf);
   const bpp = { 0: 1, 2: 3, 4: 2, 6: 4 }[info.colorType];
@@ -152,7 +152,7 @@ export function decode(buf) {
   return { width: w, height: h, bpp, px };
 }
 
-/** 生成纯色 RGB PNG——只给自测用，也方便调用方造占位图。 */
+/** 단색 RGB PNG 생성 - 자체 테스트용으로만 사용되며 자리 표시자 이미지를 호출하는 데도 편리합니다.*/
 export function solidPng(w, h, rgb = [255, 255, 255], paint = null) {
   const stride = w * 3;
   const raw = Buffer.alloc(h * (stride + 1));

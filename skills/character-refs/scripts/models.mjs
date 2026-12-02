@@ -1,6 +1,6 @@
-// 出图适配层：Qwen（远程 ComfyUI）、GPT（本机 codex 内置 $imagegen）、OpenAI Images API（GPT Image 2）、自定义命令模板。
-// 每个适配器只做一件事：给定 {text, negative, ratio, refs[文件路径], seed}，返回 PNG 字节。
-// 凭据只从环境变量或配置里指定的 .env 文件读，从不打印。
+// 이미지 출력 적응 레이어: Qwen(원격 ComfyUI), GPT(네이티브 코덱스에 내장된 $imagegen), OpenAI Images API(GPT 이미지 2), 사용자 정의 명령 템플릿.
+// 각 어댑터는 한 가지 작업만 수행합니다. 즉, {text, negative, ratio, refs[파일 경로], 시드}가 주어지면 PNG 바이트를 반환합니다.
+// 자격 증명은 구성에 지정된 환경 변수 또는 .env 파일에서만 읽을 수 있으며 인쇄되지 않습니다.
 
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 const IS_WIN = process.platform === 'win32';
 
-/** 在本机 shell 里运行一条用户配置的命令；显式指定解释器，避免 shell:true 再做一层字符串解析。 */
+/** 기본 셸에서 사용자 구성 명령을 실행합니다. shell:true가 문자열 구문 분석의 또 다른 계층을 수행하는 것을 방지하려면 인터프리터를 명시적으로 지정하십시오.*/
 export function runShell(cmd, opts = {}, platform = process.platform) {
   if (platform === 'win32') {
     const comspec = opts.env?.ComSpec || process.env.ComSpec || 'cmd.exe';
@@ -20,29 +20,29 @@ export function runShell(cmd, opts = {}, platform = process.platform) {
 }
 
 export const SKILL_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-/** 配置放在 skill 安装目录（install.sh 是软链，重装不会冲掉）；文件名带 .local，不进版本控制。 */
-export const CONFIG_PATH = process.env.CHARACTER_REFS_CONFIG || join(SKILL_DIR, 'config.local.json');   // 环境变量只给自测用
+/** 구성은 스킬 설치 디렉터리에 있습니다(install.sh는 소프트 링크이며 재설치로 인해 지워지지 않습니다). 파일 이름에는 .local이 포함되어 있으며 버전 제어가 적용되지 않습니다.*/
+export const CONFIG_PATH = process.env.CHARACTER_REFS_CONFIG || join(SKILL_DIR, 'config.local.json');   // 환경 변수는 자체 테스트 목적으로만 사용됩니다.
 
 export const DEFAULT_CONFIG = {
-  anchorModel: null,          // 主图（锚点）用哪个模型：qwen / codex / openai / custom:<名字>
-  deriveModel: null,          // 派生图用哪个模型；初次设置时与 anchorModel 相同，可以单独改
-  confirmAnchor: null,        // 出完锚点是否停下来等人确认；初次运行时由用户决定
+  anchorModel: null,          // 기본 이미지(앵커)에 사용할 모델: qwen/codex/openai/custom:<name>
+  deriveModel: null,          // 파생된 그래프에 어떤 모델이 사용됩니까? 최초 설정 시의 AnchorModel과 동일하며, 별도로 변경할 수 있습니다.
+  confirmAnchor: null,        // 앵커 포인트를 떠난 후 정지하고 확인을 기다릴지 여부; 이는 첫 번째 실행 중에 사용자가 결정합니다.
   models: {
     qwen: {
-      envFile: null,          // 可选：从这个 .env 读 COMFY_URL / COMFY_USER / COMFY_PASS
+      envFile: null,          // 선택 사항: 이 .env에서 COMFY_URL/COMFY_USER/COMFY_PASS를 읽습니다.
       unet: 'qwen_image_2.1_int8_convrot.safetensors',
       clip: 'qwen3vl_8b_int8_convrot.safetensors',
       vae: 'qwen_image_2.1_vae_bf16.safetensors',
       steps: 20, cfg: 2.5, shift: 3.1,
     },
-    codex: { bin: null },     // 不给就自动找本机版本最高的 codex
-    openai: {                 // OpenAI Images API（GPT Image 2）；也可指向兼容 OpenAI 格式的中转
-      envFile: null,          // 可选：从这个 .env 读 OPENAI_API_KEY（与 OPENAI_BASE_URL）
+    codex: { bin: null },     // 제공되지 않으면 자동으로 가장 높은 로컬 버전의 코덱스를 찾습니다.
+    openai: {                 // OpenAI 이미지 API(GPT 이미지 2); OpenAI 형식과 호환되는 릴레이를 가리킬 수도 있습니다.
+      envFile: null,          // 선택 사항: 이 .env에서 OPENAI_API_KEY(OPENAI_BASE_URL 포함)를 읽습니다.
       baseUrl: 'https://api.openai.com/v1',
       model: 'gpt-image-2',
-      quality: 'high',        // 认脸敏感的编辑官方建议 high
+      quality: 'high',        // 얼굴인식에 민감한 편집자의 공식 추천 : 높음
     },
-    custom: {},               // { 名字: { cmd: "mytool --prompt-file {prompt_file} --ref {refs} --out {out} --size {width}x{height}" } }
+    custom: {},               // { 이름: { cmd: "mytool --prompt-file {prompt_file} --ref {refs} --out {out} --size {너비}x{높이}" } }
   },
 };
 
@@ -60,7 +60,7 @@ export function loadConfig(path = CONFIG_PATH) {
 }
 export const saveConfig = (cfg, path = CONFIG_PATH) => writeFileSync(path, JSON.stringify(cfg, null, 2) + '\n', 'utf8');
 
-/** 初次运行要问用户的三件事，缺一件就不出图。 */
+/** 처음 실행 시 사용자에게 물어볼 사항은 3가지 입니다. 그 중 하나가 누락되면 사진이 나타나지 않습니다.*/
 export function configMissing(cfg) {
   const m = [];
   if (!cfg.anchorModel) m.push('앵커(메인 이미지)에 쓸 모델');
@@ -76,9 +76,9 @@ export function modelKind(name) {
 }
 
 /* ------------------------------------------------------------------ */
-/* Qwen · 远程 ComfyUI                                                   */
+/* Qwen · 원격 ComfyUI*/
 /* ------------------------------------------------------------------ */
-// 尺寸都是 16 的倍数、约 1.6–1.8 百万像素（Qwen Image 的舒适区），比例严格等于 2:3 / 4:5 / 1:1
+// 크기는 모두 16의 배수인 약 1.6~1.8메가픽셀(Qwen Image의 안전 영역)이며 비율은 2:3 / 4:5 / 1:1과 엄격하게 동일합니다.
 export const QWEN_SIZES = { '2:3': [1056, 1584], '4:5': [1152, 1440], '1:1': [1328, 1328] };
 
 export function parseEnv(text) {
@@ -100,8 +100,8 @@ export function qwenEndpoint(qcfg, env = process.env) {
 }
 
 /**
- * ComfyUI 工作流（API 格式）。锚点纯文生图；其余把参考图接进 TextEncodeQwenImageEditPlus
- * （最多 3 张，参考图走文本编码器条件，不是 img2img）。与实测时的工作流逐项一致。
+ * ComfyUI 워크플로우(API 형식). 앵커 포인트는 순수한 텍스트 이미지입니다. 나머지 참조 이미지는 TextEncodeQwenImageEditPlus에 연결됩니다.
+ * (최대 3개 사진, img2img가 아닌 사진의 텍스트 인코더 조건을 참조하세요.) 실제 측정 중 작업 흐름과 일치합니다.
  */
 export function qwenWorkflow({ text, negative, ratio, seed }, refNames, q) {
   const [w, h] = QWEN_SIZES[ratio];
@@ -132,7 +132,7 @@ export function qwenWorkflow({ text, negative, ratio, seed }, refNames, q) {
 
 async function http(ep, method, path, body, { timeoutMs = 120_000, raw = false } = {}) {
   let last;
-  for (let i = 0; i < 4; i++) {  // 隧道偶尔返回空响应，重试
+  for (let i = 0; i < 4; i++) {  // 터널이 때때로 빈 응답을 반환합니다. 다시 시도하세요.
     try {
       const headers = { ...(ep.auth ? { Authorization: ep.auth } : {}), ...(body && !(body instanceof FormData) ? { 'Content-Type': 'application/json' } : {}) };
       const r = await fetch(ep.url + path, { method, headers, body: body && !(body instanceof FormData) ? JSON.stringify(body) : body, signal: AbortSignal.timeout(timeoutMs) });
@@ -179,15 +179,15 @@ export async function qwenGenerate(job, cfg) {
 }
 
 /* ------------------------------------------------------------------ */
-/* GPT · 本机 codex 内置 $imagegen                                        */
+/* GPT · 네이티브 코덱 내장 $imagegen*/
 /* ------------------------------------------------------------------ */
-// 不需要 API key，吃 ChatGPT 订阅额度（实测约二十多张触顶，几小时后恢复）。
-// 尺寸不能作为参数传，只能写进提示词——所以比例门对它是必需的（实测它会照提示词出严格的 2:3 / 4:5）。
+// API 키는 필요하지 않습니다. ChatGPT 구독 할당량을 사용하면 됩니다(정확히 말하면 약 20장의 사진으로 정점에 달했고 몇 시간 후에 복구되었습니다).
+// 크기는 매개변수로 전달될 수 없으며 프롬프트 단어에만 기록될 수 있습니다. 따라서 비율 게이트가 필요합니다(실제 테스트에서는 프롬프트 단어에 따라 엄격한 2:3 / 4:5가 출력됩니다).
 
 export function findCodex(explicit = null) {
   if (explicit) return explicit;
   const home = homedir();
-  // Windows 的 where.exe 可能同时返回 .cmd / .exe 多行；直接调用，不把固定查询再交给 shell。
+  // Windows의 where.exe는 동시에 여러 .cmd / .exe 행을 반환할 수 있습니다. 고정된 쿼리를 셸에 전달하지 않고 직접 호출합니다.
   const discovered = IS_WIN
     ? (spawnSync('where.exe', ['codex'], { encoding: 'utf8' }).stdout ?? '').split(/\r?\n/).map((s) => s.trim()).filter(Boolean)
     : [(spawnSync('sh', ['-c', 'command -v codex'], { encoding: 'utf8' }).stdout ?? '').trim()].filter(Boolean);
@@ -198,7 +198,7 @@ export function findCodex(explicit = null) {
     const v = runProgram(c, ['--version'], { encoding: 'utf8', env: { ...process.env, NODE_OPTIONS: '' } }).stdout?.match(/(\d+)\.(\d+)\.(\d+)/);
     if (!v) continue;
     const n = +v[1] * 1e6 + +v[2] * 1e3 + +v[3];
-    if (n > bestN) { bestN = n; best = c; }  // 机器上可能装了多个，旧版会直接报 requires a newer version
+    if (n > bestN) { bestN = n; best = c; }  // 컴퓨터에 여러 개가 설치되어 있을 수 있으며 이전 버전은 "최신 버전이 필요합니다"라고 직접 보고합니다.
   }
   if (!best) throw new Error('codex를 찾을 수 없습니다. npm i -g @openai/codex로 설치하거나 설정에 models.codex.bin을 적으세요');
   return best;
@@ -219,7 +219,7 @@ export function codexGenerate(job, cfg) {
   const dir = mkdtempSync(join(tmpdir(), 'character-refs-'));
   try {
     const args = ['exec', '--skip-git-repo-check', '--sandbox', 'workspace-write', ...job.refs.flatMap((f) => ['-i', resolve(f)]), '-'];
-    // 父进程的 NODE_OPTIONS 会被 codex 继承，指向已删除的预加载文件时它会在启动阶段崩
+    // 상위 프로세스의 NODE_OPTIONS는 코덱스에 의해 상속되며, 삭제된 사전 로드 파일을 가리킬 때 시작 단계에서 충돌이 발생합니다.
     const r = runProgram(bin, args, { cwd: dir, input: codexStdin(job), encoding: 'utf8', timeout: 15 * 60_000, env: { ...process.env, NODE_OPTIONS: '' }, maxBuffer: 64 * 2 ** 20 });
     const out = join(dir, 'out.png');
     if (existsSync(out)) return readFileSync(out);
@@ -235,9 +235,9 @@ export function codexGenerate(job, cfg) {
 /* ------------------------------------------------------------------ */
 /* GPT Image · OpenAI Images API                                         */
 /* ------------------------------------------------------------------ */
-// 锚点走 /images/generations，派生图走 /images/edits（参考图用 image[] 逐张附上，gpt-image 最多 16 张）。
-// 接口没有反向提示词，写成 Avoid: 附在正文后。gpt-image-2 对输入图恒为高保真，不传 input_fidelity；
-// 老的 gpt-image-1 / 1.5 才传 input_fidelity=high。尺寸与 Qwen 同一套：都是 16 的倍数、比例严格。
+// 앵커 포인트는 /images/세대로 이동하고 파생된 이미지는 /images/edits로 이동합니다(참조 이미지는 image[]를 사용하여 하나씩 첨부되며, gpt-image에는 최대 16개의 이미지가 있습니다).
+// 인터페이스에는 회피:로 작성되고 텍스트에 첨부되는 역방향 프롬프트 단어가 없습니다. gpt-image-2는 항상 입력 이미지에 대해 높은 충실도를 유지하고 input_fidelity를 전달하지 않습니다.
+// 이전 gpt-image-1 / 1.5는 input_fidelity=high만 전달했습니다. 치수는 Qwen과 동일합니다. 즉, 16의 배수이고 비율이 엄격합니다.
 
 export function openaiEndpoint(ocfg, env = process.env) {
   const file = ocfg.envFile ? parseEnv(readFileSync(resolve(ocfg.envFile.replace(/^~/, homedir())), 'utf8')) : {};
@@ -276,25 +276,25 @@ export async function openaiGenerate(job, cfg) {
 }
 
 /* ------------------------------------------------------------------ */
-/* 自定义命令模板                                                        */
+/* 사용자 정의 명령 템플릿*/
 /* ------------------------------------------------------------------ */
 
 const CMD_META = /([()\][%!^"`<>&|;, *?])/g;
 
-/** 把一个值安全地放进本机 shell 的单个参数，模型提示词也不能逃出参数边界。 */
+/** 기본 셸의 단일 매개변수에 값을 안전하게 입력하고 모델 프롬프트는 매개변수 경계를 벗어날 수 없습니다.*/
 export function quoteShellArg(value, platform = process.platform) {
   const s = String(value);
   if (platform !== 'win32') return `'${s.replace(/'/g, `'\\''`)}'`;
   if (s.includes('\0')) throw new Error('Windows shell 인수에는 NUL 문자를 넣을 수 없습니다');
 
-  // cmd.exe 先解析元字符，再把双引号参数交给 Windows 程序；反斜杠与引号要按两层规则转义。
-  // CR/LF 不能安全放进 /c 命令行；需要保留换行的提示词应使用 {prompt_file}。
+  // cmd.exe는 먼저 메타 문자를 구문 분석한 다음 큰따옴표로 묶인 매개 변수를 Windows 프로그램에 전달합니다. 백슬래시와 따옴표는 2단계 규칙에 따라 이스케이프되어야 합니다.
+  // CR/LF는 /c 명령줄에서 안전하지 않습니다. 유지 줄 바꿈이 필요한 프롬프트는 {prompt_file}을 사용해야 합니다.
   let arg = s.replace(/\r\n?|\n/g, ' ').replace(/(?=(\\+?)?)\1"/g, '$1$1\\"').replace(/(?=(\\+?)?)\1$/, '$1$1');
   arg = `"${arg}"`;
   return arg.replace(CMD_META, '^$1');
 }
 
-/** .cmd / .bat 不能直接 CreateProcess；只对这两类入口走 cmd.exe，其余程序仍按参数数组执行。 */
+/** .cmd / .bat는 직접 createProcess를 생성할 수 없습니다. 이 두 가지 유형의 항목에는 cmd.exe만 사용되며 다른 프로그램은 여전히 ​​매개변수 배열에 따라 실행됩니다.*/
 function runProgram(command, args, opts = {}) {
   if (IS_WIN && /\.(?:cmd|bat)$/i.test(command)) {
     const escapedCommand = String(command).replace(CMD_META, '^$1');
@@ -304,7 +304,7 @@ function runProgram(command, args, opts = {}) {
   return spawnSync(command, args, opts);
 }
 
-/** 占位符：{prompt_file} {negative_file} {prompt} {negative} {refs} {ref1} {ref2} {ref3} {out} {width} {height} {ratio} {seed}，全部已加引号。 */
+/** 자리 표시자: {prompt_file} {negative_file} {prompt} {negative} {refs} {ref1} {ref2} {ref3} {out} {width} {height} {ratio} {seed}, 모두 따옴표로 묶입니다.*/
 export function fillTemplate(cmd, vars, platform = process.platform) {
   const quote = (value) => quoteShellArg(value, platform);
   return cmd.replace(/\{(\w+)\}/g, (m, k) => (k === 'refs' ? vars.refs.map(quote).join(' ') : k in vars ? quote(vars[k]) : m));
@@ -337,7 +337,7 @@ export async function generate(model, job, cfg) {
   return customGenerate(job, cfg, model.slice('custom:'.length));
 }
 
-/** 展示用：密码与令牌打码。 */
+/** 표시 목적: 비밀번호 및 토큰 코딩.*/
 export function maskConfig(cfg) {
   const c = JSON.parse(JSON.stringify(cfg));
   if (c.models?.qwen?.pass) c.models.qwen.pass = '(숨김)';

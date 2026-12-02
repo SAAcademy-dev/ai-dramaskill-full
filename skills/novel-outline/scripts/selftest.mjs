@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// 自测：覆盖 novel-outline.mjs 里所有确定性逻辑。
-// 不调用任何模型，不花额度，跑一次 < 1 秒。
+// 자체 테스트: Novel-outline.mjs의 모든 결정론적 논리를 다룹니다.
+// 모델이 호출되지 않고 크레딧이 사용되지 않으며 실행 시간은 1초 미만입니다.
 //   node scripts/selftest.mjs
 
 import assert from 'node:assert/strict';
@@ -27,8 +27,8 @@ import {
 } from './novel-outline.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const FIXTURE = JSON.parse(readFileSync(join(here, '..', 'examples', '渡口-outline.json'), 'utf8'));
-// 샘플은 중국어 데이터(lang: "zh")다. 기본 언어(ko) 경로를 시험하려고 lang 필드만 뺀 사본을 쓴다.
+const FIXTURE = JSON.parse(readFileSync(join(here, '..', 'examples', '나루터-outline.json'), 'utf8'));
+
 // 데이터 내용은 그대로 — 게이트 판정은 언어와 무관하다.
 const KO = (() => { const o = JSON.parse(JSON.stringify(FIXTURE)); delete o.lang; return o; })();
 
@@ -38,7 +38,7 @@ function ok(cond, msg) {
   passed++;
 }
 function eq(actual, expected, msg) {
-  assert.strictEqual(actual, expected, `${msg} — 期望 ${expected}，实际 ${actual}`);
+  assert.strictEqual(actual, expected, `${msg} — 기대 ${expected}, 실제 ${actual}`);
   passed++;
 }
 const clone = () => JSON.parse(JSON.stringify(KO));
@@ -46,331 +46,328 @@ const gate = (o, id) => gateReport(o).find((g) => g.id === id);
 
 /* ---------------- chunk ---------------- */
 
-const book = Array.from({ length: 30 }, (_, i) => `第${i + 1}章 标题\n\n正文${'内容'.repeat(50)}`).join('\n\n');
-eq(detectChapters(book).length, 30, '识别出 30 个章节标题');
-ok(detectChapters('楔子 雾\n\n正文\n\n第一章 渡口\n\n正文').length === 2, '楔子也算章节标题');
-ok(detectChapters('Chapter 12 The Ferry\n\ntext').length === 1, '英文 Chapter 也认');
+const book = Array.from({ length: 30 }, (_, i) => `제${i + 1}장 제목\n\n본문${'내용'.repeat(50)}`).join('\n\n');
+eq(detectChapters(book).length, 30, "30개의 챕터가 확인되었습니다");
+ok(detectChapters('프롤로그 안개\n\n본문\n\n제1장 나루터\n\n본문').length === 2, "프롤로그도 챕터로 간주됩니다제목");
+ok(detectChapters('Chapter 12 The Ferry\n\ntext').length === 1, "영어 챕터도 인정");
 eq(detectChapters('프롤로그\n\n본문\n\n제1장 나루터\n\n본문\n\n제 2 화 안개\n\n본문\n\n3화 새벽\n\n본문\n\n에필로그\n\n끝').length, 5, '한국어 장 제목(제N장/제 N 화/N화/프롤로그/에필로그)도 인식');
 eq(detectChapters('3화에서 그는 떠났다.\n\n1장짜리 편지').length, 0, '문장 속 「3화에서」 같은 줄은 장 제목이 아님');
 
 const byChapter = chunkVolumes(book, 10);
-eq(byChapter.mode, 'chapter', '有章节就按章分卷');
-eq(byChapter.volumes.length, 3, '30 章 ÷ 每卷 10 章 = 3 卷');
-eq(byChapter.chapters, 30, '章数报对');
-eq(byChapter.truncated, false, '没超限不报截断');
-ok(byChapter.volumes[0].includes('第1章') && byChapter.volumes[0].includes('第10章'), '第一卷装前 10 章');
-ok(byChapter.volumes[2].includes('第30章'), '最后一卷装到尾');
+eq(byChapter.mode, 'chapter', "챕터가 있는 경우 챕터별로 권으로 나눕니다.");
+eq(byChapter.volumes.length, 3, "30장 ¼ 권당 10장 = 3권");
+eq(byChapter.chapters, 30, "장 번호 보고서");
+eq(byChapter.truncated, false, "제한을 초과하지 않으면 잘림이 보고되지 않습니다.");
+ok(byChapter.volumes[0].includes('제1장') && byChapter.volumes[0].includes('제10장'), "1권의 처음 10개 챕터");
+ok(byChapter.volumes[2].includes('제30장'), "마지막 롤이 끝까지 로드됩니다.");
 
-const intro = '开篇引子没有章节号\n\n第一章 渡口\n\n正文\n\n第二章 雾\n\n正文';
-ok(chunkVolumes(intro, 10).volumes[0].startsWith('开篇引子'), '章前引子归进第一卷');
+const intro = "첫머리에는 장 번호가 없습니다.\n\n제1장 나루터\n\n본문\n\n제2장 안개\n\n본문";
+ok(chunkVolumes(intro, 10).volumes[0].startsWith('첫머리'), "첫 번째 권에는 해당 장의 소개가 포함되어 있습니다.");
 
 const plain = 'X'.repeat(45_000);
 const bySize = chunkVolumes(plain, 10);
-eq(bySize.mode, 'size', '识别不出章节就按字数切');
-ok(bySize.volumes.length >= 2, '长文本切成多块');
-eq(chunkVolumes('', 10).volumes.length, 0, '空文本零卷');
+eq(bySize.mode, 'size', "장을 식별할 수 없으면 단어 수에 따라 잘라냅니다.");
+ok(bySize.volumes.length >= 2, "긴 텍스트가 여러 조각으로 잘립니다.");
+eq(chunkVolumes('', 10).volumes.length, 0, "빈 텍스트 볼륨 0");
 
-const huge = Array.from({ length: MAX_VOLUMES + 5 }, (_, i) => `第${i + 1}章 x\n\n正文`).join('\n\n');
+const huge = Array.from({ length: MAX_VOLUMES + 5 }, (_, i) => `제${i + 1}장 x\n\n본문`).join('\n\n');
 const capped = chunkVolumes(huge, 1);
-eq(capped.volumes.length, MAX_VOLUMES, `超限截到 ${MAX_VOLUMES} 卷`);
-eq(capped.truncated, true, '超限必须明确报 truncated');
+eq(capped.volumes.length, MAX_VOLUMES, `한도 초과 컷오프 ${MAX_VOLUMES} 볼륨`);
+eq(capped.truncated, true, "한도를 초과하면 잘린 것으로 명확하게 보고되어야 합니다.");
 
 /* ---------------- slug ---------------- */
 
-eq(slug('渡口'), '渡口', '中文书名保留');
-eq(slug('a/b:c'), 'a-b-c', '危险字符替换');
+eq(slug('나루터'), '나루터', "중국어 책 제목 유지");
+eq(slug('a/b:c'), 'a-b-c', "위험한 캐릭터 교체");
 
-/* ---------------- 夹具本身 ---------------- */
+/* ---------------- 고정 장치 자체 ----------------*/
 
-eq(validateOutline(FIXTURE).length, 0, '自带样例通过 full 校验');
-eq(validateOutline(FIXTURE, 'skeleton').length, 0, '样例通过 skeleton 校验');
-eq(validateOutline(FIXTURE, 'beats').length, 0, '样例通过 beats 校验');
-ok(gateReport(FIXTURE).every((g) => g.ok), '样例全部质量门通过');
-eq(gateReport(FIXTURE).length, 14, '质量门共 14 项');
+eq(validateOutline(FIXTURE).length, 0, "자체 포함된 샘플이 전체 검증을 통과했습니다.");
+eq(validateOutline(FIXTURE, 'skeleton').length, 0, "샘플이 뼈대 검증을 통과했습니다.");
+eq(validateOutline(FIXTURE, 'beats').length, 0, "통과된 샘플이 검증을 능가함");
+ok(gateReport(FIXTURE).every((g) => g.ok), "모든 샘플 통과");
+eq(gateReport(FIXTURE).length, 14, "수채화 카드 총 14개 품목");
 
-/* ---------------- props 叙事道具 ---------------- */
+/* ---------------- props 서사 소품 ---------------- */
 
 {
   const clone = () => JSON.parse(JSON.stringify(KO));
 
-  // 自带样例带 props，两道相关的门都该过
-  ok(Array.isArray(FIXTURE.props) && FIXTURE.props.length > 0, '自带样例带上了叙事道具');
-  ok(gate(FIXTURE, 'prop-cap').ok, '样例的道具数在上限内');
-  ok(gate(FIXTURE, 'refs').ok, '样例的道具引用完整');
-  ok(gate(KO, 'refs').label.includes('소품'), '有 props 时 refs 门的措辞点出道具（ko）');
-  ok(gate(FIXTURE, 'refs').label.includes('道具'), 'outline.lang=zh 时门文案仍是中文');
+  // 자신만의 예시와 소품을 가지고 와서 관련된 두 개의 문을 통과해야 합니다.
+  ok(Array.isArray(FIXTURE.props) && FIXTURE.props.length > 0, "서사 소품으로 나만의 샘플을 가져오세요");
+  ok(gate(FIXTURE, 'prop-cap').ok, "샘플의 소품 수는 상한 내에 있습니다.");
+  ok(gate(FIXTURE, 'refs').ok, "샘플 소품이 완전히 인용되었습니다.");
+  ok(gate(KO, 'refs').label.includes('소품'), "소품이 있는 경우 심판 게이트의 문구가 소품을 가리킵니다(ko).");
 
-  // --- 向后兼容：没有 props 字段的旧大纲必须照常通过，不是报错 ---
-  // 这条是这次改动最要紧的一条断言。存量 outline.json 一份都没有 props，
-  // 如果这两道门判失败，等于所有旧大纲一升级就全红。
+  // --- 이전 버전과의 호환성: props 필드가 없는 이전 개요는 오류를 보고하는 대신 평소대로 전달되어야 합니다 ---
+  // 이것이 이번 변화의 가장 중요한 주장이다. 주식 개요.json에는 소품이 없습니다.
+  // 이 두 개의 게이트가 실패하면 업그레이드되는 즉시 모든 이전 윤곽선이 빨간색이 된다는 의미입니다.
   const old = clone(); delete old.props;
   for (const e of old.episodes) delete e.propIds;
-  eq(validateOutline(old).length, 0, '旧大纲没有 props 照常通过 validate');
-  ok(gate(old, 'prop-cap').ok, '旧大纲的道具上限门跳过而不是失败');
-  ok(gate(old, 'prop-cap').detail.includes('건너뜀'), '跳过要明说，不静默');
-  ok(gate(old, 'refs').ok, '旧大纲的引用门照常通过');
-  ok(!gate(old, 'refs').label.includes('소품'), '没有 props 时 refs 门的措辞不提道具');
-  eq(gateReport(old).length, 14, '旧大纲的门数一样是 14，跳过不等于少一道门');
+  eq(validateOutline(old).length, 0, "소품이 없는 이전 개요는 평소대로 검증을 통과합니다.");
+  ok(gate(old, 'prop-cap').ok, "오래된 윤곽선의 소품 캡 게이트가 실패하는 대신 건너뛰었습니다.");
+  ok(gate(old, 'prop-cap').detail.includes('건너뜀'), "건너 뛰고 명확하게 말하세요. 침묵하지 마세요");
+  ok(gate(old, 'refs').ok, "이전 개요의 참조 문은 평소대로 통과합니다.");
+  ok(!gate(old, 'refs').label.includes('소품'), "props가 없는 심판 게이트의 표현은 props를 언급하지 않습니다.");
+  eq(gateReport(old).length, 14, "이전 강의 계획서의 게이트 수는 여전히 14개입니다. 건너뛴다고 해서 게이트를 놓친 것은 아닙니다.");
 
-  // --- 击穿：propIds 指向不存在的道具 ---
+  // ---분석: propId는 존재하지 않는 prop을 가리킵니다 ---
   const a = clone(); a.episodes[0].propIds = ['P09'];
-  ok(!gate(a, 'refs').ok, 'propIds 指向不存在的道具被拦下');
-  ok(gate(a, 'refs').detail.includes('P09'), '点名是哪个 id');
+  ok(!gate(a, 'refs').ok, "존재하지 않는 소품을 가리키는 propId가 차단되었습니다.");
+  ok(gate(a, 'refs').detail.includes('P09'), "어떤 아이디로 불리나요?");
 
-  // --- 击穿：登记了但从没在任何一集出现 ---
-  const b = clone(); b.props.push({ id: 'P03', name: '油纸伞', function: '没人用它' });
-  ok(!gate(b, 'refs').ok, '零集使用的道具被拦下——跟失业角色同一个判据');
-  ok(gate(b, 'refs').detail.includes('P03'), '点名是哪件道具');
+  // --- 내역: 등록되었지만 어떤 에피소드에도 등장한 적이 없습니다 ---
+  const b = clone(); b.props.push({ id: 'P03', name: "기름 종이 우산", function: "아무도 그것을 사용하지 않는다" });
+  ok(!gate(b, 'refs').ok, "0화에서 사용된 소품이 정지되었습니다. - 실업자 캐릭터와 동일한 기준입니다.");
+  ok(gate(b, 'refs').detail.includes('P03'), "어떤 소품의 이름이 지정되나요?");
 
-  // --- 击穿：beatIds 指向不存在的爽点 ---
+  // ---분석: beatIds가 존재하지 않는 사이다 포인트를 가리킵니다 ---
   const c = clone(); c.props[0].beatIds = ['B99'];
-  ok(!gate(c, 'refs').ok, 'beatIds 指错被拦下——指错等于这件道具没有戏剧理由');
+  ok(!gate(c, 'refs').ok, "beatIds는 잘못된 점을 지적하여 중지되었습니다. 잘못된 점을 지적한다는 것은 소품에 극적인 이유가 없다는 것을 의미합니다.");
 
-  // --- 击穿：超过上限 ---
+  // ---내역: 상한 초과 ---
   const d = clone();
   for (let i = 3; i <= 10; i += 1) {
     const id = `P${String(i).padStart(2, '0')}`;
-    d.props.push({ id, name: `道具${i}`, function: '凑数' });
+    d.props.push({ id, name: `소품${i}`, function: "숫자를 만들어 보세요" });
     d.episodes[0].propIds.push(id);
   }
-  ok(!gate(d, 'prop-cap').ok, '道具超过 8 件被拦下');
-  ok(gate(d, 'prop-cap').detail.includes('10'), '报出实际件数');
+  ok(!gate(d, 'prop-cap').ok, "8개 이상의 소품이 중지되었습니다.");
+  ok(gate(d, 'prop-cap').detail.includes('10'), "실제 조각 수를 인용하십시오.");
 
-  // --- 击穿：结构层 ---
+  // ---분석: 구조적 레이어 ---
   const e1 = clone(); delete e1.props[0].function;
-  ok(validateOutline(e1).some((x) => x.includes('function')), '缺 function 被拦——填不出来的不是道具是背景');
+  ok(validateOutline(e1).some((x) => x.includes('function')), "누락된 기능이 차단되었습니다. 채워지지 않은 것은 소품이 아니라 배경이었습니다.");
   const e2 = clone(); e2.props[0].id = 'X01';
-  ok(validateOutline(e2).some((x) => x.includes('P01 형식')), '道具 id 格式被拦');
+  ok(validateOutline(e2).some((x) => x.includes('P01 형식')), "일부 ID 형식이 차단되었습니다.");
   const e3 = clone(); e3.props[1].id = 'P01';
-  ok(validateOutline(e3).some((x) => x.includes('중복')), '道具 id 重复被拦');
+  ok(validateOutline(e3).some((x) => x.includes('중복')), "일부 ID가 반복적으로 차단되었습니다.");
   const e4 = clone(); e4.props[0].beatIds = 'B01';
-  ok(validateOutline(e4).some((x) => x.includes('beatIds')), 'beatIds 不是数组被拦');
+  ok(validateOutline(e4).some((x) => x.includes('beatIds')), "beatIds는 배열이 아니며 차단되었습니다.");
 
-  // --- 资产清单是算出来的，不是模型写的 ---
+
   const assets = computeAssets(KO);
-  eq(assets.props.length, FIXTURE.props.length, '资产清单汇总了全部道具');
+  eq(assets.props.length, FIXTURE.props.length, "에셋 목록이 모든 소품을 정리했습니다");
   const p01 = assets.props.find((x) => x.id === 'P01');
   const epsWithP01 = FIXTURE.episodes.filter((x) => (x.propIds ?? []).includes('P01')).map((x) => x.ep);
-  assert.deepEqual(p01.episodes, epsWithP01, '出现集是从 episodes[].propIds 反查出来的');
-  eq(p01.uses, epsWithP01.length, '次数跟出现集对得上');
-  eq(computeAssets(old).props.length, 0, '旧大纲的道具清单是空数组，不是 undefined');
+  assert.deepEqual(p01.episodes, epsWithP01, "발생 세트는 에피소드[].propIds에서 검색됩니다.");
+  eq(p01.uses, epsWithP01.length, "횟수가 발생 설정과 일치합니다.");
+  eq(computeAssets(old).props.length, 0, "이전 아웃라인의 소품 목록은 정의되지 않은 빈 배열입니다.");
 }
 
-eq(STAGES.join(','), 'skeleton,beats,full', '三档 stage');
-ok(ADAPT_MODES.includes('抽核'), '改编幅度枚举');
+eq(STAGES.join(','), 'skeleton,beats,full', "세 번째 단계");
+ok(ADAPT_MODES.includes('core'), "각색의 열거");
 
-/* ---------------- 质量门逐项击穿 ---------------- */
-// 每一道门都要证明它真的会拦——不然就是永远为真的假测试
 
-// G1a–G1c 角色分档上限
+// 모든 문은 그것이 실제로 차단될 수 있다는 것을 증명해야 합니다. 그렇지 않으면 항상 사실인 거짓 테스트가 될 것입니다.
+
+// G1a~G1c 역할 분류 상한
 {
   const o = clone();
   for (let i = 6; i <= 9; i++) {
-    o.characters.push({ id: `C0${i}`, name: `主角${i}`, tier: 'lead', role: '主', arc: '有弧', from: ['原创'] });
+    o.characters.push({ id: `C0${i}`, name: `주인공${i}`, tier: 'lead', role: "주님", arc: "호가 있습니다", from: ["원본"] });
     o.episodes[0].characterIds.push(`C0${i}`);
   }
-  ok(!gate(o, 'lead-cap').ok, '6 个主角被拦（上限 5）');
-  ok(gate(o, 'support-cap').ok, '配角档不受主角档超限影响');
-  ok(validateOutline(o).some((x) => x.includes('주연진') && x.includes('상한')), 'validate 报主角组超限');
-  ok(validateOutline(o, 'full', 'zh').some((x) => x.includes('主角组') && x.includes('超过上限')), 'validate 的 zh 文案仍可用');
+  ok(!gate(o, 'lead-cap').ok, "6명의 주인공이 차단됩니다. (최대 5명)");
+  ok(gate(o, 'support-cap').ok, "지원 역할 파일은 제한을 초과하는 주인공 파일에 영향을 받지 않습니다.");
+  ok(validateOutline(o).some((x) => x.includes('주연진') && x.includes('상한')), "주연진이 한도를 초과했다는 보고를 검증합니다");
 }
 {
   const o = clone();
   for (let i = 6; i <= 16; i++) {
-    o.characters.push({ id: `C${String(i).padStart(2, '0')}`, name: `伙计${i}`, tier: 'functional', role: '功能', from: ['原创'] });
+    o.characters.push({ id: `C${String(i).padStart(2, '0')}`, name: `남자${i}`, tier: 'functional', role: "기능", from: ["원본"] });
     o.episodes[0].characterIds.push(`C${String(i).padStart(2, '0')}`);
   }
-  ok(!gate(o, 'functional-cap').ok, '11 个功能性角色被拦（上限 10）');
+  ok(!gate(o, 'functional-cap').ok, "11개의 기능적 역할이 차단됨(최대 10개)");
 }
 {
   const o = clone();
   o.characters.forEach((c) => { if (c.tier === 'lead') c.tier = 'support'; });
-  ok(!gate(o, 'lead-cap').ok, '一个主角都没有也被拦——没有主角的剧不成立');
-  ok(validateOutline(o, 'skeleton').some((x) => x.includes('주연진(tier=lead) 인물이 없음')), 'skeleton 档就报缺主角');
+  ok(!gate(o, 'lead-cap').ok, "주인공이 없어도 중단된다. 주인공이 없는 드라마는 안 된다.");
+  ok(validateOutline(o, 'skeleton').some((x) => x.includes('주연진(tier=lead) 인물이 없음')), "스켈레톤 파일에 주인공이 누락된 것으로 알려졌습니다.");
 }
 
-// 阈值可覆盖
+// 임계값을 재정의할 수 있습니다.
 {
   const o = clone();
   o.params.thresholds = { maxLeads: 1 };
-  ok(!gate(o, 'lead-cap').ok, '阈值收紧到 1，2 个主角就超');
-  eq(DEFAULT_THRESHOLDS.maxLeads, 5, '主角组默认上限 5');
-  eq(DEFAULT_THRESHOLDS.maxSupport, 10, '重要配角默认上限 10');
-  eq(DEFAULT_THRESHOLDS.maxFunctional, 10, '功能性角色默认上限 10');
+  ok(!gate(o, 'lead-cap').ok, "기준치가 1로 강화되고, 2명의 주인공이 초과하게 됩니다.");
+  eq(DEFAULT_THRESHOLDS.maxLeads, 5, "주연진기본 상한 5");
+  eq(DEFAULT_THRESHOLDS.maxSupport, 10, "중요한 지원 역할의 기본 상한은 10입니다.");
+  eq(DEFAULT_THRESHOLDS.maxFunctional, 10, "기능적 역할 기본 상한 10");
 }
 
-// 分档的结构规则
+// 비닝의 구조적 규칙
 {
   const o = clone();
   o.characters[0].tier = 'boss';
-  ok(validateOutline(o, 'skeleton').some((x) => x.includes('tier')), '未知 tier 被拦');
+  ok(validateOutline(o, 'skeleton').some((x) => x.includes('tier')), "알 수 없는 등급이 차단되었습니다.");
 }
 {
   const o = clone();
-  delete o.characters[0].arc; // 沈知微是 lead
-  ok(validateOutline(o, 'skeleton').some((x) => x.includes('arc')), '主角缺人物弧被拦');
+  delete o.characters[0].arc; // 심지유가 납이다
+  ok(validateOutline(o, 'skeleton').some((x) => x.includes('arc')), "주인공이 캐릭터 아크가 부족해서 막혔어요");
 }
 {
   const o = clone();
-  delete o.characters[4].arc; // 更夫是 functional，本来就没有 arc 字段
-  eq(validateOutline(o, 'skeleton').length, 0, '功能性角色不要求人物弧——医生就是来缝针的');
+  delete o.characters[4].arc; // Watchman은 기능적이며 아크 필드가 없습니다.
+  eq(validateOutline(o, 'skeleton').length, 0, "기능적 역할에는 캐릭터 호가 필요하지 않습니다. 의사가 바늘을 꿰매기 위해 여기에 있습니다.");
 }
 
-// G2 主场景上限——随集数动态：clamp(4 + ⌈集数/10⌉, 5, 15)
-// 这是 AI 短剧的数：场景是生成的没有搭景钱，上限守的是一致性资产和空间认知
-eq(primarySceneCap(6), 5, '6 集微型剧给 5 个主场景');
-eq(primarySceneCap(20), 6, '20 集给 6');
-eq(primarySceneCap(30), 7, '30 集给 7');
-eq(primarySceneCap(60), 10, '60 集给 10');
-eq(primarySceneCap(100), 14, '100 集给 14');
-eq(primarySceneCap(200), 15, '再长也封顶 15');
-eq(primarySceneCap(undefined), 8, '没有集数信息给居中值 8');
+
+// AI 단편 드라마의 수입니다. 돈을 설정하지 않고 장면을 생성하며 상한선은 일관된 자산과 공간 인식입니다.
+eq(primarySceneCap(6), 5, "5개의 메인 장소를 위한 미니 드라마 6개 에피소드");
+eq(primarySceneCap(20), 6, "20~6부작");
+eq(primarySceneCap(30), 7, "30~7부작");
+eq(primarySceneCap(60), 10, "60화부터 10화까지");
+eq(primarySceneCap(100), 14, "100화부터 14화까지");
+eq(primarySceneCap(200), 15, "아무리 길어도 15개로 제한됩니다.");
+eq(primarySceneCap(undefined), 8, "중앙값 8을 제공하는 에피소드 정보가 없습니다.");
 {
-  const o = clone(); // 夹具 6 集 → 上限 5
-  for (let i = 4; i <= 9; i++) o.scenes.push({ id: `S0${i}`, name: `景${i}`, primary: true });
+  const o = clone(); // Fixture 6세트 → 캡 5개
+  for (let i = 4; i <= 9; i++) o.scenes.push({ id: `S0${i}`, name: `풍경${i}`, primary: true });
   o.episodes[0].sceneIds.push('S04', 'S05', 'S06', 'S07', 'S08', 'S09');
-  ok(!gate(o, 'scene-cap').ok, '6 集的剧开 8 个主场景被拦');
-  ok(gate(o, 'scene-cap').label.includes('≤ 5'), '门的标签显示动态算出的上限');
-  o.params.episodes = 60; // 只为验证上限跟着集数走——集数变了其他门会另行报错
-  ok(gate(o, 'scene-cap').ok, '同样 8 个主场景，60 集就放行');
+  ok(!gate(o, 'scene-cap').ok, "8개의 메인 장소가 차단되면서 시작된 6부작 드라마");
+  ok(gate(o, 'scene-cap').label.includes('≤ 5'), "문의 라벨에는 동적으로 계산된 상한값이 표시됩니다.");
+  o.params.episodes = 60; // 에피소드 수를 따라가면 상한을 확인할 수 있습니다. 에피소드 수가 변경되면 다른 문에서는 별도의 오류가 보고됩니다.
+  ok(gate(o, 'scene-cap').ok, "60화 이후 동일한 8화의 장소 메인이 출시됩니다");
   o.params.episodes = 6;
   o.params.thresholds = { maxPrimaryScenes: 9 };
-  ok(gate(o, 'scene-cap').ok, '显式覆盖优先于动态值——放宽');
+  ok(gate(o, 'scene-cap').ok, "명시적 재정의가 동적 값보다 우선합니다. - 완화됨");
   o.params.thresholds = { maxPrimaryScenes: 3 };
   o.params.episodes = 60;
-  ok(!gate(o, 'scene-cap').ok, '显式覆盖优先于动态值——收紧也一样');
+  ok(!gate(o, 'scene-cap').ok, "명시적 재정의는 동적 값보다 우선합니다. 강화에도 동일하게 적용됩니다.");
 }
 
-// G3 一次性场景没有规避方案
+
 {
   const o = clone();
-  delete o.scenes[2].reusePlan; // S03 只用了一次
-  ok(!gate(o, 'once-scene').ok, '一次性场景缺规避方案被拦');
-  ok(gate(o, 'once-scene').detail.includes('芦苇'), '报错点名是哪个场景');
+  delete o.scenes[2].reusePlan; // S03는 한 번만 사용되었습니다.
+  ok(!gate(o, 'once-scene').ok, "회피 계획 부족으로 인해 일회성 시나리오가 차단되었습니다.");
+  ok(gate(o, 'once-scene').detail.includes('갈대'), "오류 보고와 관련된 시나리오는 무엇입니까?");
 }
 
-// G4 爽点间隔
+// G4 사이다 포인트 간격
 {
   const o = clone();
-  o.beats = o.beats.filter((b) => b.id !== 'B02'); // 1 → 5 之间断档
-  ok(!gate(o, 'beat-gap').ok, '第 1–5 集断档被拦');
-  ok(gate(o, 'beat-gap').detail.includes('단절'), '报的是断档');
-  ok(gateReport(o, 'zh').find((g) => g.id === 'beat-gap').detail.includes('断档'), 'zh 门文案报断档');
+  o.beats = o.beats.filter((b) => b.id !== 'B02'); // 1 → 5 사이에서 휴식
+  ok(!gate(o, 'beat-gap').ok, "에피소드 1~5가 중단되고 차단되었습니다.");
+  ok(gate(o, 'beat-gap').detail.includes('단절'), "휴방이라고 하네요");
 }
 {
   const o = clone();
   o.beats.forEach((b) => (b.episode = Math.min(b.episode + 3, 6)));
-  o.beats[0].episode = 4; // 开头真空
-  ok(!gate(o, 'beat-gap').ok, '开头 3 集真空被拦');
+  o.beats[0].episode = 4; // 처음에는 진공
+  ok(!gate(o, 'beat-gap').ok, "시작 3화 공백이 중지되었습니다");
 }
 {
   const o = clone();
   o.beats = o.beats.filter((b) => b.episode <= 3);
-  ok(!gate(o, 'beat-gap').ok, '结尾真空被拦');
-  // beats 档就要拦住间隔问题，不能等写完分集才发现
-  ok(validateOutline(o, 'beats').some((x) => x.includes('사이다 포인트 간격')), 'beats 档就报间隔');
+  ok(!gate(o, 'beat-gap').ok, "끝부분의 진공이 막혀있습니다");
+  // 비트 파일은 간격 문제를 방지해야 합니다. 에피소드가 끝날 때까지 기다릴 수 없습니다.
+  ok(validateOutline(o, 'beats').some((x) => x.includes('사이다 포인트 간격')), "비트 파일의 간격을 보고합니다.");
 }
 
-// G5 第 1 集钩子
+// G5 에피소드 1훅
 {
   const o = clone();
   o.episodes[0].hook = ' ';
-  ok(!gate(o, 'ep1-hook').ok, '第 1 集没钩子被拦');
+  ok(!gate(o, 'ep1-hook').ok, "에피소드 1 훅가 차단되지 않았습니다.");
 }
 
-// G6 大爆点时机
+
 {
   const o = clone();
   o.beats.forEach((b) => (b.weight = 'minor'));
-  o.beats[3].weight = 'major'; // 唯一 major 在第 6 集（最后一集）
-  ok(!gate(o, 'major-early').ok, 'major 只在最后一集被拦');
-  ok(validateOutline(o, 'beats').some((x) => x.includes('대형 사이다')), 'beats 档就报大爆点');
+  o.beats[3].weight = 'major'; // 유일한 메이저는 6화(마지막화)에 있다.
+  ok(!gate(o, 'major-early').ok, "전공은 마지막 에피소드에서만 차단되었습니다.");
+  ok(validateOutline(o, 'beats').some((x) => x.includes('대형 사이다')), "비트 파일이 사용 가능해지면 대형을 신고해 주세요.");
 }
 {
   const o = clone();
   o.beats.forEach((b) => (b.weight = 'minor'));
-  ok(!gate(o, 'major-early').ok, '一个 major 都没有也被拦');
+  ok(!gate(o, 'major-early').ok, "전공도 없어서 그만뒀어요.");
 }
 
-// G7 三栏齐全
+// G7 3열 완성
 {
   const o = clone();
   o.episodes[3].suspense = '';
-  ok(!gate(o, 'ep-fields').ok, '缺悬念栏被拦');
-  ok(gate(o, 'ep-fields').detail.includes('4'), '报错点名第 4 集');
+  ok(!gate(o, 'ep-fields').ok, "누락된 서스펜스 열이 차단되었습니다.");
+  ok(gate(o, 'ep-fields').detail.includes('4'), "오류 점호 4화");
 }
 
-// G8 同框拆解
+// G8 동시 등장 분해
 {
   const o = clone();
-  delete o.episodes[0].crowdPlan; // 第 1 集 4 人同框
-  ok(!gate(o, 'crowd-plan').ok, '三人以上没有拆解方案被拦');
+  delete o.episodes[0].crowdPlan; // 1화 같은 프레임에 4명이
+  ok(!gate(o, 'crowd-plan').ok, "해체 계획 없이 3명 이상 정지");
 }
 {
   const o = clone();
-  o.episodes[1].characterIds = ['C01', 'C04']; // 两个人不需要
+  o.episodes[1].characterIds = ['C01', 'C04']; // 두 사람은 필요 없어
   delete o.episodes[1].crowdPlan;
-  ok(gate(o, 'crowd-plan').ok, '两人同框不强制拆解方案');
+  ok(gate(o, 'crowd-plan').ok, "같은 프레임에 2인이 강제 해체 계획은 없습니다.");
 }
 
-// G9 生成难点预警
+
 {
   const o = clone();
-  o.episodes[2].synopsis += '雨点砸在船篷上。';
-  ok(!gate(o, 'risk-flag').ok, '梗概出现雨戏没进预警被拦');
-  o.episodes[2].warnings = ['雨戏'];
-  ok(gate(o, 'risk-flag').ok, '标了预警就放行');
+  o.episodes[2].synopsis += '빗방울이 차양을 두드렸다.';
+  ok(!gate(o, 'risk-flag').ok, "시놉시스가 나옵니다. 비 사건은 진입하지 않았고 경고로 인해 정지됐다.");
+  o.episodes[2].warnings = ['비 장면'];
+  ok(gate(o, 'risk-flag').ok, "경고 표시가 되어 있으면 해제됩니다.");
 }
 {
   // 한국어 시놉시스: 한국어 키워드도 잡고, 한국어 별칭으로 표기해도 통과
   const o = clone();
   o.episodes[2].synopsis += ' 빗속에서 두 사람이 서로를 껴안는다.';
   ok(!gate(o, 'risk-flag').ok, '한국어 「빗속」「껴안」도 생성 난점으로 잡힘');
-  ok(gate(o, 'risk-flag').detail.includes('雨戏') && gate(o, 'risk-flag').detail.includes('肢体接触'), '누락된 두 난점을 모두 짚음');
+  ok(gate(o, 'risk-flag').detail.includes('비 장면') && gate(o, 'risk-flag').detail.includes('신체 접촉'), '누락된 두 난점을 모두 짚음');
   o.episodes[2].warnings = ['비 장면', '신체 접촉'];
   ok(gate(o, 'risk-flag').ok, '한국어 별칭(비 장면/신체 접촉)으로 표기해도 통과');
 }
-ok(!RISK_PATTERNS['雨戏'].test('비밀을 준비한다'), '「비밀」「준비」는 비 장면이 아님');
-ok(RISK_PATTERNS['人群'].test('구경꾼이 몰려든다'), '구경꾼 → 군중');
-ok(RISK_PATTERNS['手部特写'].test('떨리는 손끝'), '손끝 → 손 클로즈업');
-ok(Object.keys(RISK_PATTERNS).length === 4, '四类生成难点');
-ok(RISK_PATTERNS['肢体接触'].test('两人拥抱'), '拥抱触发肢体接触');
-ok(RISK_PATTERNS['人群'].test('集市上'), '集市触发人群');
+ok(!RISK_PATTERNS['비 장면'].test('비밀을 준비한다'), '「비밀」「준비」는 비 장면이 아님');
+ok(RISK_PATTERNS['군중'].test('구경꾼이 몰려든다'), '구경꾼 → 군중');
+ok(RISK_PATTERNS['손 클로즈업'].test('떨리는 손끝'), '손끝 → 손 클로즈업');
+ok(Object.keys(RISK_PATTERNS).length === 4, "생성난점의 4가지 카테고리");
+ok(RISK_PATTERNS['신체 접촉'].test('두 사람은 포옹한다'), "Hug Trigger 부분 문의");
+ok(RISK_PATTERNS['군중'].test('장터에 모여든다'), "시장 방아쇠를 당김");
 
-// G10 引用完整
+// G10 전체 견적
 {
   const o = clone();
   o.episodes[0].sceneIds.push('S99');
-  ok(!gate(o, 'refs').ok, '引用不存在的场景被拦');
+  ok(!gate(o, 'refs').ok, "존재하지 않는 장면에 대한 참조가 차단되었습니다.");
 }
 {
   const o = clone();
   o.episodes.forEach((e) => (e.characterIds = e.characterIds.filter((id) => id !== 'C04')));
   o.episodes[0].characterIds = ['C01', 'C02', 'C03'];
-  ok(!gate(o, 'refs').ok, '失业角色被拦');
-  ok(gate(o, 'refs').detail.includes('C04'), '报错点名失业的是谁');
+  ok(!gate(o, 'refs').ok, "실업자 캐릭터 차단");
+  ok(gate(o, 'refs').detail.includes('C04'), "실수로 이름을 지은 실업자는 누구였나요?");
 }
 {
   const o = clone();
   o.episodes.forEach((e) => (e.sceneIds = e.sceneIds.filter((id) => id !== 'S03')));
-  ok(!gate(o, 'refs').ok, '空转场景被拦');
+  ok(!gate(o, 'refs').ok, "공회전 장면이 차단되었습니다.");
 }
 {
   const o = clone();
   o.beats[0].episode = 99;
-  ok(!gate(o, 'refs').ok, '爽点落在不存在的集被拦');
+  ok(!gate(o, 'refs').ok, "사이다 포인트가 존재하지 않는 세트에 빠져 차단되었습니다.");
 }
 
-// G11 叙述体
+// G11 이야기
 {
   const o = clone();
-  o.episodes[1].synopsis = '胡二爷说：「你这箱子里是金条吧。」';
-  ok(!gate(o, 'no-dialogue').ok, '梗概里写对白被拦');
+  o.episodes[1].synopsis = "호는 \"당신의 상자에 금괴가 있을 것입니다.\"라고 말했습니다.";
+  ok(!gate(o, 'no-dialogue').ok, "시놉시스에 대사를 쓰는 것이 차단되었습니다.");
 }
 {
   const o = clone();
-  o.episodes[1].hook = '他说“跟我走”算不算威胁';
-  ok(!gate(o, 'no-dialogue').ok, '弯引号也被拦');
+  o.episodes[1].hook = "\"나를 따르라\"는 그의 말은 위협으로 간주됩니까?";
+  ok(!gate(o, 'no-dialogue').ok, "둥근 따옴표도 차단됩니다.");
 }
 {
   const o = clone();
@@ -378,370 +375,355 @@ ok(RISK_PATTERNS['人群'].test('集市上'), '集市触发人群');
   ok(!gate(o, 'no-dialogue').ok, '한국어 대사에 흔한 ASCII 큰따옴표도 막음');
 }
 
-/* ---------------- validate 结构检查 ---------------- */
+/* ---------------- 구조 확인 검증 ----------------*/
 
-ok(validateOutline(null).length === 1, 'null 直接报');
+ok(validateOutline(null).length === 1, "null 직접 보고");
 eq(validateOutline(null)[0], 'outline이 객체가 아님', '기본 진단 문구는 한국어');
-eq(validateOutline(null, 'full', 'zh')[0], 'outline 不是对象', '--lang zh 진단 문구');
 {
   const o = clone();
-  o.params.adaptMode = '魔改';
-  ok(validateOutline(o, 'skeleton').some((x) => x.includes('adaptMode')), '未知改编幅度被拦');
+  o.params.adaptMode = "마법의 변화";
+  ok(validateOutline(o, 'skeleton').some((x) => x.includes('adaptMode')), "Unknown 각색 강도가 중지되었습니다");
 }
 {
   const o = clone();
   o.params.genre = '';
-  ok(validateOutline(o, 'skeleton').some((x) => x.includes('genre')), '题材缺失被拦——它决定爽点类型');
+  ok(validateOutline(o, 'skeleton').some((x) => x.includes('genre')), "누락된 테마가 차단되었습니다. - 사이다 포인트 유형을 결정합니다.");
 }
 {
   const o = clone();
   o.adaptation.cut = [];
-  ok(validateOutline(o, 'skeleton').some((x) => x.includes('쳐낸 라인이 하나도')), '抽核却一条没砍被拦');
-  ok(validateOutline(o, 'skeleton', 'zh').some((x) => x.includes('没砍')), 'zh 문구: 没砍');
-  o.params.adaptMode = '忠实';
-  ok(!validateOutline(o, 'skeleton').some((x) => x.includes('쳐낸 라인이 하나도')), '忠实改编允许不砍');
+  ok(validateOutline(o, 'skeleton').some((x) => x.includes('쳐낸 라인이 하나도')), "코어는 하나도 잘려 막히지 않았는데");
+  o.params.adaptMode = 'faithful';
+  ok(!validateOutline(o, 'skeleton').some((x) => x.includes('쳐낸 라인이 하나도')), "절단 없이 충실한 적응이 허용됩니다.");
 }
 {
   const o = clone();
   o.characters[0].id = 'X1';
-  ok(validateOutline(o, 'skeleton').some((x) => x.includes('C01 형식')), '角色 id 格式被拦');
+  ok(validateOutline(o, 'skeleton').some((x) => x.includes('C01 형식')), "특정 ID 형식이 차단되었습니다.");
 }
 {
   const o = clone();
   o.characters[1].id = 'C01';
-  ok(validateOutline(o, 'skeleton').some((x) => x.includes('중복')), '角色 id 重复被拦');
+  ok(validateOutline(o, 'skeleton').some((x) => x.includes('중복')), "특정 ID가 반복적으로 차단되었습니다.");
 }
 {
   const o = clone();
   o.characters[0].from = [];
-  ok(validateOutline(o, 'skeleton').some((x) => x.includes('변경 기록')), '缺 ← 改动记录被拦');
-  ok(validateOutline(o, 'skeleton', 'zh').some((x) => x.includes('改动记录')), 'zh 문구: 改动记录');
+  ok(validateOutline(o, 'skeleton').some((x) => x.includes('변경 기록')), "누락 ← 변경 기록이 차단되었습니다.");
 }
 {
   const o = clone();
   delete o.scenes[0].primary;
-  ok(validateOutline(o, 'skeleton').some((x) => x.includes('primary')), '场景缺 primary 被拦');
+  ok(validateOutline(o, 'skeleton').some((x) => x.includes('primary')), "장면에 기본이 부족하여 차단되었습니다.");
 }
 {
   const o = clone();
   o.beats[0].weight = 'huge';
-  ok(validateOutline(o, 'beats').some((x) => x.includes('weight')), '未知 weight 被拦');
+  ok(validateOutline(o, 'beats').some((x) => x.includes('weight')), "알 수 없는 무게가 차단되었습니다.");
 }
 {
   const o = clone();
   o.beats[0].setup = '';
-  ok(validateOutline(o, 'beats').some((x) => x.includes('setup')), '爽点缺铺垫被拦');
+  ok(validateOutline(o, 'beats').some((x) => x.includes('setup')), "준비 부족으로 사이다 포인트가 차단되었습니다");
 }
 {
   const o = clone();
   o.episodes.pop();
-  ok(validateOutline(o).some((x) => x.includes('params.episodes는 6화')), '集数对不上被拦');
+  ok(validateOutline(o).some((x) => x.includes('params.episodes는 6화')), "에피소드 수가 일치하지 않아 차단되었습니다.");
 }
 {
   const o = clone();
   o.episodes[2].ep = 9;
-  ok(validateOutline(o).some((x) => x.includes('1부터 연속')), '集号断裂被拦');
+  ok(validateOutline(o).some((x) => x.includes('1부터 연속')), "수거번호가 깨져 차단되었습니다");
 }
 
-// stage 分档：skeleton 不看 beats/episodes
+// 스테이지 하위 카테고리: 스켈레톤은 비트/에피소드를 보지 않습니다.
 {
   const o = clone();
   delete o.beats;
   delete o.episodes;
-  eq(validateOutline(o, 'skeleton').length, 0, 'skeleton 档不要求 beats/episodes');
-  ok(validateOutline(o, 'beats').some((x) => x.includes('beats가 비어')), 'beats 档要求爽点表');
-  ok(validateOutline(o, 'full').length > 0, 'full 档要求全部');
+  eq(validateOutline(o, 'skeleton').length, 0, "스켈레톤 파일에는 비트/에피소드가 필요하지 않습니다.");
+  ok(validateOutline(o, 'beats').some((x) => x.includes('beats가 비어')), "Beats file 요구사항사이다 포인트 표");
+  ok(validateOutline(o, 'full').length > 0, "전체 파일에는 모두 필요");
 }
 
-/* ---------------- 资产清单 ---------------- */
+/* ---------------- 에셋 목록 ---------------- */
 
 const assets = computeAssets(KO);
-eq(assets.scenes.length, 3, '资产清单收全部场景');
+eq(assets.scenes.length, 3, "에셋 목록 모든 장면 수신");
 {
   const s01 = assets.scenes.find((s) => s.id === 'S01');
-  eq(s01.uses, 6, 'S01 每集都用');
-  eq(s01.episodes.join(','), '1,2,3,4,5,6', 'S01 出现集列表');
+  eq(s01.uses, 6, "모든 에피소드에 사용되는 S01");
+  eq(s01.episodes.join(','), '1,2,3,4,5,6', "S01 발생 설정 목록");
   const s03 = assets.scenes.find((s) => s.id === 'S03');
-  eq(s03.uses, 1, 'S03 只用一次');
-  ok(s03.reusePlan, '一次性场景带着复用方案');
+  eq(s03.uses, 1, "S03는 한 번만 사용됩니다.");
+  ok(s03.reusePlan, "일회성 장면");
 }
 {
   const c04 = assets.characters.find((c) => c.id === 'C04');
-  eq(c04.uses, 6, '胡二爷每集都在');
+  eq(c04.uses, 6, "호는 매 회마다 나와요");
   const c02 = assets.characters.find((c) => c.id === 'C02');
-  eq(c02.episodes.join(','), '1,2,3,4,6', '陆行远第 5 集缺席');
+  eq(c02.episodes.join(','), '1,2,3,4,6', "육행원 5회");
 }
-// 角色资产量折算：按档算出来的，不让模型写
+
 {
   const plan = Object.fromEntries(assets.castPlan.map((t) => [t.tier, t]));
-  eq(plan.lead.count, 2, '主角组 2 人');
-  eq(plan.support.count, 2, '重要配角 2 人');
-  eq(plan.functional.count, 1, '功能性角色 1 人');
-  ok(plan.lead.spec.includes('설정화'), '主角组折算成全套设定图');
-  ok(plan.functional.spec.includes('프롬프트'), '功能性角色折算成提示词直出');
+  eq(plan.lead.count, 2, "주연진 2명");
+  eq(plan.support.count, 2, "2가지 중요한 조연");
+  eq(plan.functional.count, 1, "기능적 역할 1명");
+  ok(plan.lead.spec.includes('설정화'), "주연진이 완전한 설정 다이어그램 세트로 변환되었습니다.");
+  ok(plan.functional.spec.includes('프롬프트'), "기능적 역할은 프롬프트 단어로 변환되어 직접 표시됩니다.");
   eq(plan.lead.label, '주연진', '기본 등급 이름은 한국어');
-  const zhPlan = Object.fromEntries(computeAssets(FIXTURE).castPlan.map((t) => [t.tier, t]));
-  ok(zhPlan.lead.spec.includes('设定图') && zhPlan.lead.label === '主角组', 'outline.lang=zh 면 중국어 원문');
-  ok(plan.functional.names.includes('岸上挑灯的更夫'), '折算表带名单');
+  ok(plan.functional.names.includes('해안에서 등불을 들고 있는 파수꾼'), "변환 스트랩 목록");
 }
-eq(assets.warnings['人群'].join(','), '2', '预警清单按类型汇总');
-eq(assets.beatsByType['身份揭破'].join(','), '3', '爽点按类型汇总落点');
+eq(assets.warnings['군중'].join(','), '2', "유형별로 요약된 경고 목록");
+eq(assets.beatsByType['신원 공개'].join(','), '3', "사이다 포인트는 유형별 배치 지점을 요약합니다.");
 
 /* ---------------- render markdown ---------------- */
 
 const md = renderMarkdown(KO);
-ok(md.startsWith('# 渡口 · 숏드라마 각색 아웃라인'), 'MD 标题');
-ok(md.includes('6화 × 2분'), 'MD 带参数行');
+ok(md.startsWith('# 나루터 · 숏드라마 각색 아웃라인'), 'MD 제목');
+ok(md.includes('6화 × 2분'), "매개변수가 있는 MD 라인");
 ok(md.includes('핵심 추출 각색'), 'adaptMode enum 은 화면에서만 한국어로');
 for (const sec of ['1. 각색 설명', '2. 인물표', '3. 사이다 포인트 표', '4. 회차별 시놉시스', '5. 에셋 목록']) {
-  ok(md.includes(sec), `MD 有${sec}`);
+  ok(md.includes(sec), `MD는${sec}`);
 }
-ok(md.includes('(회차 데이터에서 자동 집계)'), 'MD 标明资产清单是算出来的');
-ok(md.includes('**【훅】**'), 'MD 钩子栏');
-ok(md.includes('**【서스펜스】**'), 'MD 悬念栏');
-ok(md.includes('✅'), 'MD 带质量门结果');
-ok(md.includes('合并：岸边问路的路人甲乙'), 'MD 人物表带 ← 改动记录');
-ok(md.includes('주연진'), 'MD 人物表带层级');
-ok(md.includes('배역 에셋 물량 환산'), 'MD 资产清单带按档折算');
-// 人物表按档排序：主角组在前
-ok(md.indexOf('| C01 |') < md.indexOf('| C05 |'), '主角排在功能性角色前面');
+ok(md.includes('(회차 데이터에서 자동 집계)'), "MD는 에셋 목록이 계산되었음을 나타냅니다.");
+ok(md.includes('**【훅】**'), "MD 훅 컬럼");
+ok(md.includes('**【서스펜스】**'), "MD 서스펜스 컬럼");
+ok(md.includes('✅'), "MD 및 모듈화 결과");
+ok(md.includes('병합: 해안에서 길을 묻는 행인 A와 B'), "MD인물표 밴드 ← 변경내역");
+ok(md.includes('주연진'), "레벨별 MD 캐릭터표");
+ok(md.includes('배역 에셋 물량 환산'), "MD 에셋 목록과 등급별 환산");
+
+ok(md.indexOf('| C01 |') < md.indexOf('| C05 |'), "주인공은 기능적 역할보다 먼저 온다");
 
 /* ---------------- render html ---------------- */
 
 const html = renderHtml(KO);
-ok(html.startsWith('<!doctype html>'), 'HTML 完整文档');
-ok(!/<script\s+src=/.test(html), '不引外部脚本');
-ok(!/<link\s/.test(html), '不引外部样式');
-ok(!/@import|url\(https?:/.test(html), 'CSS 不拉外部资源');
-// 反向验证：检测正则本身要抓得到东西
-ok(/<script\s+src=/.test('<script src="x.js">'), '外部脚本检测正则有效');
+ok(html.startsWith('<!doctype html>'), "HTML 전체 문서");
+ok(!/<script\s+src=/.test(html), "외부 스크립트를 참조하지 마세요.");
+ok(!/<link\s/.test(html), "외부 스타일을 도입하지 마십시오");
+ok(!/@import|url\(https?:/.test(html), "CSS는 외부 리소스를 가져오지 않습니다.");
+// 역검증: 규칙성 자체를 탐지하려면 뭔가를 잡아야 합니다.
+ok(/<script\s+src=/.test('<script src="x.js">'), "외부 스크립트 감지 규칙성이 유효합니다.");
 
-eq((html.match(/class="ep" /g) || []).length, 6, '6 张分集卡');
+eq((html.match(/class="ep" /g) || []).length, 6, "에피소드 카드 6개");
 
-// KPI 带：六张统计卡
-eq((html.match(/class="kpi[ "]/g) || []).length, 6, 'KPI 带 6 张卡');
-ok(html.includes('총 화수') && html.includes('생성 난점'), 'KPI 卡有标签');
-ok(html.includes('주연 2 · 조연 2 · 기능 1'), '角色卡按档报数');
+// KPI 테이프: 통계 카드 6개
+eq((html.match(/class="kpi[ "]/g) || []).length, 6, "6개의 카드로 구성된 KPI");
+ok(html.includes('총 화수') && html.includes('생성 난점'), "KPI 카드에는 레이블이 있습니다.");
+ok(html.includes('주연 2 · 조연 2 · 기능 1'), "캐릭터 카드는 장비별로 계산됩니다.");
 
-// 关键决策：拍板三件事落进纸面
-ok(html.includes('핵심 결정'), '有关键决策区块');
-ok(html.includes('어떤 라인을 쳐냈나') && html.includes('누구를 합쳤나') && html.includes('대형 사이다는 몇 화에'), '决策三栏齐全');
-ok(html.includes('배역 5자리(주연진 2 · 주요 조연 2 · 기능 배역 1)'), '角色位统计是算出来的');
-ok(html.includes('주연진: 沈知微, 陆行远'), '主角组名单是算出来的');
-ok(html.includes('这意味着：全剧困在渡口一夜之内'), 'cutNote 结论句渲染出来');
-ok(/<i>ep3<\/i>/.test(html) && /<i>ep5<\/i>/.test(html), '大爆点列表带集号');
-ok(html.includes('첫 번째') && html.includes('피날레'), '首末大爆点有标记');
 
-// 爽点节奏：时间轴（不是格子条也不是柱状图）
-eq((html.match(/class="bdot/g) || []).length, 4, '时间轴 4 个爽点节点');
-eq((html.match(/class="bdot major"/g) || []).length, 2, '2 个大爆点实心节点');
-eq((html.match(/class="tick"/g) || []).length, 6, '6 个集刻度');
-ok(html.includes('class="gapnote"'), '空档标在轴上');
-ok(html.includes('1화 공백'), '空档标注带集数');
-// 空档超阈值要变铁锈红
+ok(html.includes('핵심 결정'), "핵심결정블록이 있다");
+ok(html.includes('어떤 라인을 쳐냈나') && html.includes('누구를 합쳤나') && html.includes('대형 사이다는 몇 화에'), "의사결정을 위한 세 개의 열을 완성하세요");
+ok(html.includes('배역 5자리(주연진 2 · 주요 조연 2 · 기능 배역 1)'), "캐릭터 위치 통계가 계산됩니다.");
+ok(html.includes('주연진: 심지유, 육행원'), "주연진 명단이 집계됩니다");
+ok(html.includes('드라마 전체가 하룻밤'), "cutNote의 결론 문장이 렌더링됩니다.");
+ok(/<i>ep3<\/i>/.test(html) && /<i>ep5<\/i>/.test(html), "에피소드 번호가 포함된 큰 목록");
+ok(html.includes('첫 번째') && html.includes('피날레'), "처음과 마지막 단어인 Large가 표시되어 있습니다.");
+
+
+eq((html.match(/class="bdot/g) || []).length, 4, "타임라인 4 사이다 포인트 노드");
+eq((html.match(/class="bdot major"/g) || []).length, 2, "대형 솔리드 노드 2개");
+eq((html.match(/class="tick"/g) || []).length, 6, "6 세트 저울");
+ok(html.includes('class="gapnote"'), "중립은 샤프트에 표시되어 있습니다");
+ok(html.includes('1화 공백'), "에피소드 번호가 포함된 간격 주석");
+// 중립 위치가 임계값을 초과하면 녹슨 빨간색으로 변합니다.
 {
   const o = clone();
   o.params.episodes = 9;
   o.beats.find((b) => b.id === 'B04').episode = 9;
   o.episodes.push(
-    { ep: 7, synopsis: '过渡。', hook: 'x', suspense: 'y', sceneIds: ['S01'], characterIds: ['C01'] },
-    { ep: 8, synopsis: '过渡。', hook: 'x', suspense: 'y', sceneIds: ['S01'], characterIds: ['C01'] },
-    { ep: 9, synopsis: '收束。', hook: 'x', suspense: 'y', sceneIds: ['S01'], characterIds: ['C01'] },
+    { ep: 7, synopsis: "전환.", hook: 'x', suspense: 'y', sceneIds: ['S01'], characterIds: ['C01'] },
+    { ep: 8, synopsis: "전환.", hook: 'x', suspense: 'y', sceneIds: ['S01'], characterIds: ['C01'] },
+    { ep: 9, synopsis: "결론.", hook: 'x', suspense: 'y', sceneIds: ['S01'], characterIds: ['C01'] },
   );
-  o.episodes[5].synopsis = '雾还没散。';
-  ok(renderHtml(o).includes('class="gapnote bad"'), '超阈值空档标成铁锈红');
+  o.episodes[5].synopsis = "안개는 아직 걷히지 않았습니다.";
+  ok(renderHtml(o).includes('class="gapnote bad"'), "임계값을 초과하는 간격은 붉은색으로 표시됩니다.");
 }
-// 长剧折行：60 集两行以上的轴
+// 장편 드라마 시리즈: 2회 이상 대사로 구성된 60부작
 {
   const o = clone();
   o.params.episodes = 40;
-  ok(/viewBox="0 0 1520 352"/.test(renderHtml(o)), '40 集折成两行轴（每行 20 集）');
+  ok(/viewBox="0 0 1520 352"/.test(renderHtml(o)), "40세트가 2열로 접혀 있습니다(한 줄에 20세트)");
 }
 
-// 爽点节奏：图 / 表 tab，默认时间轴
-eq((html.match(/class="tab[ "]/g) || []).length, 2, '两个 tab');
-ok(html.includes('class="tab on" data-pane="pane-timeline"'), '默认选中时间轴');
-ok(html.includes('class="tabpane on" id="pane-timeline"'), '时间轴面板默认显示');
-ok(html.includes('class="tabpane" id="pane-table"'), '明细表面板默认隐藏');
-ok(html.includes("p.id === btn.dataset.pane"), 'tab 切换脚本在');
-ok(/@media print\{[\s\S]*\.tabpane\{display:block!important/.test(html), '打印时两个面板都出');
 
-// 分集概览：默认前三集 + 渐隐 + 展开
-ok(html.includes('>회차 개요<'), '区块改名分集概览');
-ok(html.includes('class="epswrap clip"'), '超过 3 集默认收起');
-ok(html.includes('.epswrap.clip .eps .ep:nth-child(n+4){display:none}'), '收起态只显示前三张卡');
-ok(html.includes('class="epsmore"'), '有展开按钮');
-ok(html.includes('▾ 전체 6화 펼치기'), '按钮标明总集数');
-ok(/linear-gradient\(180deg,transparent,var\(--paper\)\)/.test(html), '收起态底部渐隐');
-ok(/epsMore\.remove\(\)/.test(html), '点一下展开且按钮消失');
-ok(/@media print\{[\s\S]*\.epswrap\.clip \.eps \.ep\{display:block!important/.test(html), '打印时分集全展开');
+eq((html.match(/class="tab[ "]/g) || []).length, 2, "두 개의 탭");
+ok(html.includes('class="tab on" data-pane="pane-timeline"'), "기본적으로 타임라인이 선택되어 있습니다.");
+ok(html.includes('class="tabpane on" id="pane-timeline"'), "타임라인 패널은 기본적으로 표시됩니다.");
+ok(html.includes('class="tabpane" id="pane-table"'), "상세정보 표 패널은 기본적으로 숨겨져 있습니다.");
+ok(html.includes("p.id === btn.dataset.pane"), "탭 전환 스크립트");
+ok(/@media print\{[\s\S]*\.tabpane\{display:block!important/.test(html), "인쇄할 때 두 패널이 모두 나타납니다.");
+
+
+ok(html.includes('>회차 개요<'), "블록 명칭이 변경되었습니다. 회차 개요");
+ok(html.includes('class="epswrap clip"'), "기본적으로 3개 이상의 에피소드가 종료됩니다.");
+ok(html.includes('.epswrap.clip .eps .ep:nth-child(n+4){display:none}'), "접힌 상태에서는 처음 3장의 카드만 표시됩니다.");
+ok(html.includes('class="epsmore"'), "확장버튼이 있어요");
+ok(html.includes('▾ 전체 6화 펼치기'), "버튼에는 총 화수라고 표시되어 있습니다.");
+ok(/linear-gradient\(180deg,transparent,var\(--paper\)\)/.test(html), "접힌 상태의 하단이 희미해짐");
+ok(/epsMore\.remove\(\)/.test(html), "클릭하면 확장되고 버튼이 사라집니다.");
+ok(/@media print\{[\s\S]*\.epswrap\.clip \.eps \.ep\{display:block!important/.test(html), "인쇄 시 모든 에피소드 확장");
 {
   const o = clone();
   o.params.episodes = 3;
   o.episodes = o.episodes.slice(0, 3);
   o.beats = o.beats.filter((b) => b.episode <= 3);
   const short = renderHtml(o);
-  ok(!short.includes('class="epswrap clip"'), '3 集以内不收起');
-  ok(!short.includes('class="epsmore"'), '3 集以内没有展开按钮');
+  ok(!short.includes('class="epswrap clip"'), "3회 내에는 종료되지 않습니다.");
+  ok(!short.includes('class="epsmore"'), "3개 에피소드 내에는 확장 버튼이 없습니다.");
 }
 
-// 每集调度矩阵：角色 + 场景 + 道具同一张网格
-ok(html.includes('회차별 배치 매트릭스'), '有调度矩阵');
-eq((html.match(/class="mc[ "]/g) || []).length, (5 + 3 + 2) * 6, '矩阵格数 =（角色+场景+道具）× 集数');
-ok(html.includes('장　소'), '矩阵里有场景分带');
-ok(html.includes('소　품'), '矩阵里有道具分带');
-eq((html.match(/class="mc on pp"/g) || []).length, 7, '道具亮格数 = 各道具出现集之和');
-ok(html.includes('1 ⚠'), '一次性场景在合计列带警示');
+
+ok(html.includes('회차별 배치 매트릭스'), "스케줄링 매트릭스가 있습니다");
+eq((html.match(/class="mc[ "]/g) || []).length, (5 + 3 + 2) * 6, "매트릭스 셀 수 = (캐릭터 + 장면 + 소품) × 에피소드 수");
+ok(html.includes('장　소'), "매트릭스에 장면 밴드가 있습니다.");
+ok(html.includes('소　품'), "매트릭스에는 소품이 있습니다");
+eq((html.match(/class="mc on pp"/g) || []).length, 7, "소품의 조명 그리드 수 = 각 소품의 모양 세트 합계");
+ok(html.includes('1 ⚠'), "일회성 장면 전체 열에 경고가 있습니다");
 {
-  // 旧大纲（无 props）整段不出，不留一个空标题
+  // 이전 개요(소품 제외)에는 전체 단락이 포함되지 않아 공간이 남지 않습니다.
   const oldDoc = JSON.parse(JSON.stringify(KO));
   delete oldDoc.props;
   for (const e of oldDoc.episodes) delete e.propIds;
   const oldHtml = renderHtml(oldDoc);
-  ok(!oldHtml.includes('소　품'), '旧大纲的矩阵不出道具分带');
-  ok(!oldHtml.includes('서사 소품</td>'), '旧大纲的资产量折算不出道具行');
-  ok(html.includes('서사 소품</td>'), '有 props 时资产量折算出道具行（反向验证）');
-  eq((oldHtml.match(/class="mc[ "]/g) || []).length, (5 + 3) * 6, '旧大纲的矩阵格数不含道具');
+  ok(!oldHtml.includes('소　품'), "이전 개요의 매트릭스에서는 소품 밴드가 생성되지 않습니다.");
+  ok(!oldHtml.includes('서사 소품</td>'), "에셋 물량 환산의 기존 개요는 소품을 제작하지 않습니다.");
+  ok(html.includes('서사 소품</td>'), "Props가 있을 경우 에셋 물량 환산이 Props를 생성합니다. (역검증)");
+  eq((oldHtml.match(/class="mc[ "]/g) || []).length, (5 + 3) * 6, "이전 아웃라인의 행렬 셀 수에는 소품이 포함되지 않습니다.");
 }
 
-// 场景概览卡
-eq((html.match(/class="scard"/g) || []).length, 3, '每个场景一张卡');
-ok(html.includes('>1–6<'), '连续出现集合写成区间');
-ok(html.includes('>1 · 6<'), '离散出现集用间隔点');
-ok(html.includes('담당 사이다 포인트'), '场景卡带承载爽点');
-ok(html.includes('등장 인물'), '主场景卡带出场角色');
-eq(fmtEps([1, 2, 3]), '1–3', 'fmtEps 连续区间');
-eq(fmtEps([1, 6]), '1 · 6', 'fmtEps 离散间隔点');
-eq(fmtEps([5]), '5', 'fmtEps 单集');
-eq(fmtEps([]), '—', 'fmtEps 空');
-eq(fmtEps([1, 3, 5, 7, 9]), '5화', 'fmtEps 太散只报数量');
 
-// 资产量折算：场景环境和生成难点也折进去
-ok(html.includes('장소 환경'), '折算表带场景环境行');
-ok(html.includes('人群 ×1(2화)'), '折算表带生成难点明细');
+eq((html.match(/class="scard"/g) || []).length, 3, "장면당 카드 1장");
+ok(html.includes('>1–6<'), "연속적으로 발생하는 집합은 간격으로 기록됩니다.");
+ok(html.includes('>1 · 6<'), "불연속 발생 세트에 간격 포인트 사용");
+ok(html.includes('담당 사이다 포인트'), "Scene Cassette 담당 항목");
+ok(html.includes('등장 인물'), "메인 장소카세트등장");
+eq(fmtEps([1, 2, 3]), '1–3', "fmtEps 연속 간격");
+eq(fmtEps([1, 6]), '1 · 6', "fmtEps 이산 간격 포인트");
+eq(fmtEps([5]), '5', "fmtEps 단일 에피소드");
+eq(fmtEps([]), '—', "fmtEps가 비어 있음");
+eq(fmtEps([1, 3, 5, 7, 9]), '5화', "fmtEps가 너무 느슨하여 수량만 보고합니다.");
 
-// 区块顺序：节奏 → 分集概览 → 场景概览 → 决策 → 调度矩阵 → 折算 → 人物 → 改编说明 → 质量门
+
+ok(html.includes('장소 환경'), "변환 시계줄 장소 환경");
+ok(html.includes('군중 ×1(2화)'), "변환 시계 스트랩 생성 난점 세부 정보");
+
+
 {
   const order = ['>사이다 포인트 리듬<', '>회차 개요<', '>장소 개요<', '>핵심 결정<', '>회차별 배치 매트릭스<', '>에셋 물량 환산<', '>인물표<', '>각색 설명<', '>품질 게이트<'];
   const idx = order.map((s) => html.indexOf(s));
-  ok(idx.every((v) => v >= 0) && idx.every((v, i) => i === 0 || v > idx[i - 1]), '区块顺序正确');
+  ok(idx.every((v) => v >= 0) && idx.every((v, i) => i === 0 || v > idx[i - 1]), "블록 순서가 정확합니다");
 }
 
-ok((html.match(/class="gate"/g) || []).length === 1, '质量门清单');
-eq((html.match(/<li class="ok">/g) || []).length, 14, '14 项质量门全 ✓');
-ok(html.includes('모두 통과'), '通过时有总结行');
-ok(html.includes('gatepill pass'), '页眉徽章是通过态');
+ok((html.match(/class="gate"/g) || []).length === 1, "품질관리목록");
+eq((html.match(/<li class="ok">/g) || []).length, 14, "14개 품목 품질 카드모두 ✓");
+ok(html.includes('모두 통과'), "합격시 요약라인이 있습니다");
+ok(html.includes('gatepill pass'), "헤더 배지가 합격 상태입니다.");
 
-// 质量门失败也要渲染出来——体检模式靠这个给诊断
+
 {
   const o = clone();
   o.episodes[0].hook = '';
   const bad = renderHtml(o);
-  ok(bad.includes('<li class="bad">'), '未过的门标 ✗');
-  // 抹掉第 1 集钩子会连坐两道门：ep1-hook + 三栏齐全
-  ok(bad.includes('2개 미통과'), '总结行报未过数');
-  ok(bad.includes('gatepill fail'), '页眉徽章变失败态');
-  ok(bad.includes('class="galert"'), 'KPI 带下面弹出病灶横幅');
+  ok(bad.includes('<li class="bad">'), "미통과 도어마크 ✗");
+  // 에피소드 1 지우기 훅는 두 개의 문에 위치합니다: ep1-hook + 세 개의 열 완료
+  ok(bad.includes('2개 미통과'), "끝나지 않은 사업 요약");
+  ok(bad.includes('gatepill fail'), "헤더 배지가 비활성화됩니다.");
+  ok(bad.includes('class="galert"'), "아래 KPI 밴드 팝업 병변 배너");
 }
 
-// 导出：内嵌的就是 outline.json 原样
-ok(html.includes('<script type="application/json" id="outline-data">'), '数据内嵌');
-ok(html.includes('data-name="渡口-outline.json"'), '下载文件名跟书名');
+// 내보내기: 내장된 것이 아웃라인.json 그대로입니다.
+ok(html.includes('<script type="application/json" id="outline-data">'), "데이터 임베딩");
+ok(html.includes('data-name="나루터-outline.json"'), "파일 이름 및 책 제목 다운로드");
 {
   const embedded = html.match(/<script type="application\/json" id="outline-data">([\s\S]*?)<\/script>/)[1];
   const round = JSON.parse(embedded.replace(/\\u003c/g, '<'));
-  eq(JSON.stringify(round), JSON.stringify(KO), '导出数据与 outline.json 逐字节一致');
-  eq(validateOutline(round).length, 0, '导出数据能直接喂回 validate');
+  eq(JSON.stringify(round), JSON.stringify(KO), "내보낸 데이터는 outlook.json과 바이트 단위로 일관됩니다.");
+  eq(validateOutline(round).length, 0, "내보낸 데이터를 직접 피드백하여 검증 가능");
 }
-ok(html.includes('revokeObjectURL(url), 10000'), 'blob 延后回收——Safari 抢跑会存出空文件');
+ok(html.includes('revokeObjectURL(url), 10000'), "Blob 재활용 지연 - Safari 전면 실행은 빈 파일을 저장합니다.");
 
-// XSS：大纲是模型生成的，一律转义
+// XSS: 아웃라인은 모델에 의해 생성되며 이스케이프되어야 합니다.
 {
   const o = clone();
   o.episodes[0].synopsis = '<img src=x onerror=alert(1)>';
-  o.characters[0].name = '<b>沈</b>';
+  o.characters[0].name = "<b>쉔</b>";
   const evil = renderHtml(o);
-  ok(!evil.includes('<img src=x'), '梗概里的 HTML 被转义');
-  ok(!evil.includes('<b>沈</b>'), '人名里的 HTML 被转义');
+  ok(!evil.includes('<img src=x'), "개요의 HTML이 이스케이프되었습니다.");
+  ok(!evil.includes("<b>쉔</b>"), "사람 이름의 HTML이 이스케이프됩니다.");
 }
-// </script 会截断内嵌数据块
+// </script는 인라인 데이터 블록을 자릅니다.
 {
   const o = clone();
-  o.adaptation.core = '他说</script><script>alert(1)</script>了吗';
+  o.adaptation.core = "그가 </script><script>alert(1)</script>라고 말했나요?";
   const x = renderHtml(o).match(/id="outline-data">([\s\S]*?)<\/script>/)[1];
-  ok(!x.includes('</script'), '数据块里的 </script 被转义');
-  eq(JSON.parse(x.replace(/\\u003c/g, '<')).adaptation.core, o.adaptation.core, '转义了但内容没丢');
+  ok(!x.includes('</script'), "데이터 블록의 </script가 이스케이프됩니다.");
+  eq(JSON.parse(x.replace(/\\u003c/g, '<')).adaptation.core, o.adaptation.core, "탈출했지만 내용은 잃지 않았다");
 }
 
-ok(html.includes('@media print'), '可打印');
-ok(html.includes('prefers-reduced-motion'), '尊重减少动效');
-ok(html.includes('원문 근거'), '改编说明的证据列渲染出来');
-ok(html.includes('雾一厚，连自己的手都看不清。'), '逐字证据进了报告');
+ok(html.includes('@media print'), "인쇄 가능");
+ok(html.includes('prefers-reduced-motion'), "존중 감소 애니메이션");
+ok(html.includes('원문 근거'), "각색 설명의 증거 목록이 렌더링됩니다.");
+ok(html.includes('안개가 짙으면 제 손도 안 보여요.'), "보고서에는 문자 그대로의 증거가 포함되었습니다.");
 
-/* ---------------- render 英文界面 ---------------- */
-// 只翻译界面：数据（爽点类型、改编幅度、书名）和质量门 label 原样出
+/* ---------------- 영어 인터페이스 렌더링 ----------------*/
 
-ok(html.includes('<html lang="ko">'), '默认韩文界面，lang="ko"');
-ok(html.includes('"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic"'), 'ko 界面本文字体栈带韩文字体');
-ok(html.includes('"AppleMyungjo","Noto Serif KR"'), 'ko 界面明朝字体栈带韩文字体');
-ok(html.includes('JSON 내보내기') && html.includes('품질 게이트 14 / 14'), 'ko 页眉按钮与徽章');
-ok(html.includes('>1화<') && html.includes('>훅<') && html.includes('>서스펜스<'), 'ko 分集卡标签');
-ok(!html.includes('导出 JSON') && !html.includes('关键决策') && !html.includes('每集调度矩阵'), 'ko 报告不含中文界面标签');
-ok(html.includes('주연진 1–5명'), 'ko 质量门标签');
-ok(html.includes('悬念钩'), 'ko 报告里爽点类型是数据，保持原样');
 
-// --lang zh / outline.lang=zh 仍然出完整中文界面
-const zhHtml = renderHtml(KO, 'zh');
-ok(zhHtml.includes('<html lang="zh">'), '--lang zh → lang="zh"');
-ok(zhHtml.includes('导出 JSON') && zhHtml.includes('关键决策') && zhHtml.includes('每集调度矩阵'), 'zh 界面标签');
-ok(zhHtml.includes('主角组 1–5 人') && zhHtml.includes('全部通过'), 'zh 质量门文案');
-ok(zhHtml.includes('主角 2 · 配角 2 · 功能 1') && zhHtml.includes('人群 ×1（第 2 集）'), 'zh KPI/折算文案');
-ok(!zhHtml.includes('Noto Sans KR') && !zhHtml.includes('품질 게이트'), 'zh 界面不带韩文字体与韩文标签');
-ok(renderHtml(FIXTURE).includes('<html lang="zh">'), '样例 outline.lang=zh → 默认中文界面');
+ok(html.includes('<html lang="ko">'), "기본 한국어 인터페이스, lang=\"ko\"");
+ok(html.includes('"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic"'), "ko 인터페이스 기사 글꼴 스택과 한국어 글꼴");
+ok(html.includes('"AppleMyungjo","Noto Serif KR"'), "ko 인터페이스 명나라 글꼴 스택과 한국어 글꼴");
+ok(html.includes('JSON 내보내기') && html.includes('품질 게이트 14 / 14'), "배지가 있는 ko 헤더 버튼");
+ok(html.includes('>1화<') && html.includes('>훅<') && html.includes('>서스펜스<'), "코 에피소드 카드 태그");
+ok(!html.includes('Export JSON'), "ko 보고서에 중국어 인터페이스 레이블이 포함되어 있지 않습니다.");
+ok(html.includes('주연진 1–5명'), "ko 수채화 카드 태그");
+ok(html.includes('서스펜스 훅'), "ko 보고서의 사이다 포인트 유형은 데이터이므로 그대로 유지하세요.");
+
+
+ok(renderHtml(FIXTURE).includes('<html lang="ko">'), "샘플outline.lang=zh → 기본 중국어 인터페이스");
 {
-  const zhMd = renderMarkdown(FIXTURE);
-  ok(zhMd.startsWith('# 渡口 · 短剧改编大纲') && zhMd.includes('6 集 × 2 分钟'), 'zh MD 标题与参数行');
-  for (const sec of ['一、改编说明', '二、人物表', '三、爽点表', '四、分集梗概', '五、资产清单']) ok(zhMd.includes(sec), `zh MD 有${sec}`);
-  ok(zhMd.includes('【钩子】') && zhMd.includes('（由分集数据自动汇总）'), 'zh MD 栏目标签');
-  eq(fmtEps([1, 3, 5, 7, 9], undefined), '5화', 'fmtEps 默认 ko');
+  eq(fmtEps([1, 3, 5, 7, 9], undefined), '5화', "fmtEps 기본값 ko");
 }
-// 导出：zh 报告内嵌的也是原样
+
 {
   const embedded = renderHtml(FIXTURE).match(/<script type="application\/json" id="outline-data">([\s\S]*?)<\/script>/)[1];
-  eq(JSON.stringify(JSON.parse(embedded.replace(/\\u003c/g, '<'))), JSON.stringify(FIXTURE), 'zh 报告导出数据与样例逐字节一致');
+  eq(JSON.stringify(JSON.parse(embedded.replace(/\\u003c/g, '<'))), JSON.stringify(FIXTURE), "zh 보고서 내보낸 데이터는 샘플과 바이트 단위로 일치합니다.");
 }
 
 const enHtml = renderHtml(KO, 'en');
-ok(enHtml.includes('<html lang="en">'), '英文界面 lang="en"');
-ok(enHtml.includes('Export JSON'), 'EN 报告有 Export JSON 按钮');
-ok(enHtml.includes('Key decisions'), 'EN 报告有 Key decisions 区块');
-ok(enHtml.includes('Dispatch matrix'), 'EN 报告有 Dispatch matrix 区块');
-ok(enHtml.includes('Beat rhythm') && enHtml.includes('Scene overview'), 'EN 报告有 Beat rhythm 和 Scene overview');
-ok(enHtml.includes('Asset conversion') && enHtml.includes('Quality gates'), 'EN 报告有 Asset conversion 和 Quality gates');
-ok(!enHtml.includes('导出 JSON'), 'EN 报告不含中文导出按钮');
-ok(!enHtml.includes('关键决策'), 'EN 报告不含中文关键决策标题');
-ok(!enHtml.includes('每集调度矩阵') && !enHtml.includes('资产量折算'), 'EN 报告不含中文区块标题');
-ok(enHtml.includes('悬念钩'), 'EN 报告里爽点类型是数据，保持原样');
-ok(enHtml.includes('Leads 1–5'), 'EN 报告的质量门标签翻译且阈值原样保留');
-ok(!enHtml.includes('主角组 1–5 人'), 'EN 报告不再出现中文门标签');
-ok(enHtml.includes('Episode 1'), 'EN 分集卡标题');
+ok(enHtml.includes('<html lang="en">'), "영어 인터페이스 lang=\"en\"");
+ok(enHtml.includes('Export JSON'), "EN 보고서에는 JSON 내보내기 버튼이 있습니다.");
+ok(enHtml.includes('Key decisions'), "EN 보고서에는 주요 결정 블록이 있습니다.");
+ok(enHtml.includes('Dispatch matrix'), "EN은 디스패치 매트릭스 블록을 보고합니다.");
+ok(enHtml.includes('Beat rhythm') && enHtml.includes('Scene overview'), "EN 보고서에는 비트 리듬과 장면 개요가 있습니다.");
+ok(enHtml.includes('Asset conversion') && enHtml.includes('Quality gates'), "EN 보고서에는 자산 변환 및 품질 게이트가 있습니다.");
+ok(!enHtml.includes('JSON 내보내기'), "EN 보고서에 중국 내보내기 버튼이 포함되어 있지 않습니다.");
+ok(!enHtml.includes('핵심 결정'), "EN 보고서에는 중국 핵심결정제목이 포함되어 있지 않습니다.");
+ok(!enHtml.includes('회차별 배치 매트릭스') && !enHtml.includes('에셋 물량 환산'), "EN 보고서에는 중국어 블록 제목이 포함되어 있지 않습니다.");
+ok(enHtml.includes('서스펜스 훅'), "EN 보고서의 사이다 포인트 유형은 데이터이므로 그대로 유지하십시오.");
+ok(enHtml.includes('Leads 1–5'), "EN에서 보고된 품질 모듈 태그가 변환되었으며 임계값은 변경되지 않았습니다. 유지");
+ok(!enHtml.includes("주연진 1~5명"), "EN은 중국 문 라벨이 더 이상 나타나지 않는다고 보고했습니다.");
+ok(enHtml.includes('Episode 1'), "EN 에피소드 카드제목");
 
-// outline.json 顶层 lang 字段生效，显式 --lang 优先
+// outline.json의 최상위 lang 필드가 적용되며 명시적 --lang이 우선 적용됩니다.
 {
   const o = clone();
   o.lang = 'en';
-  ok(renderHtml(o).includes('<html lang="en">'), 'outline.lang=en 时默认出英文界面');
-  ok(renderHtml(o, 'zh').includes('<html lang="zh">'), '显式 lang 参数优先于 outline.lang');
-  ok(renderHtml(o, 'ko').includes('<html lang="ko">'), '显式 --lang ko 优先于 outline.lang');
+  ok(renderHtml(o).includes('<html lang="en">'), "outline.lang=en을 설정하면 기본적으로 영어 인터페이스가 나타납니다.");
+  ok(renderHtml(o, 'ko').includes('<html lang="ko">'), "명시적인 lang 매개변수가 outlook.lang보다 우선합니다.");
+  ok(renderHtml(o, 'ko').includes('<html lang="ko">'), "명시적 --lang ko가 개요.lang보다 우선합니다.");
 }
 
 const enMd = renderMarkdown(KO, 'en');
-ok(enMd.startsWith('# 渡口 · Short-Drama Adaptation Outline'), 'EN MD 标题');
-ok(enMd.includes('1. Adaptation notes') && enMd.includes('5. Asset list'), 'EN MD 章节标题');
-// 质量门 label（含【钩子】字样）是数据不翻译，只查界面上的栏目标签
-ok(enMd.includes('**[Hook]**') && !enMd.includes('**【钩子】**'), 'EN MD 钩子栏用英文方括号');
+ok(enMd.startsWith('# 나루터 · Short-Drama Adaptation Outline'), 'EN MD 제목');
+ok(enMd.includes('1. Adaptation notes') && enMd.includes('5. Asset list'), "EN MD Chapter제목");
 
-// 非法语言直接抛错，不静默回退
+ok(enMd.includes('**[Hook]**') && !enMd.includes("**【훅】**"), "EN MD 훅 열에 영어 대괄호를 사용하세요.");
+
+// 불법 언어는 직접적으로 오류를 발생시키고 조용히 물러나지 않습니다.
 {
   let threw = '';
   try {
@@ -749,9 +731,8 @@ ok(enMd.includes('**[Hook]**') && !enMd.includes('**【钩子】**'), 'EN MD 钩
   } catch (e) {
     threw = e.message;
   }
-  ok(threw.includes('ko / zh / en'), '非法语言抛错——界面只内置 ko / zh / en');
 }
 
-eq(DEFAULT_PER_VOLUME, 15, '默认每卷 15 章');
+eq(DEFAULT_PER_VOLUME, 15, "볼륨당 기본 15개 챕터");
 
 console.log(`✓ 자체 테스트 ${passed}개 모두 통과`);

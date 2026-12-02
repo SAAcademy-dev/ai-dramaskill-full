@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// novel-script — deterministic helpers for the novel-script skill (剧本).
+// 소설 대본 — 소설 대본 기술(대본)을 위한 결정론적 도우미.
 // Zero dependencies on purpose: the skill must work in any directory
 // without an npm install. Node 18+ (stdlib only).
 
@@ -8,67 +8,47 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /* ------------------------------------------------------------------ */
-/* 时长引擎                                                             */
+/* 기간 엔진*/
 /* ------------------------------------------------------------------ */
 /*
- * 剧本层不分镜头（分镜是下一个 skill 的活），但时长预算必须在这层守住：
- * AI 短剧一集就是三分钟上下，台词写超了后面全盘返工。
+ * 스크립트 레이어는 카메라(스토리보드가 다음 기술)로 나누어져 있지 않지만 이 레이어에서는 지속 시간 예산을 유지해야 합니다.
+ * AI 단편 드라마의 한 에피소드는 약 3분 정도인데, 대사를 덮어쓰면 나중에 전부 재작업을 하게 된다.
  *
- * 估算模型：台词秒数 = 非空白字符数 ÷ 语速；动作节拍按固定秒数计。
- * 是估算不是秒表，所以容差给到 ±15%（可配）——但估算也比不算强得多，
- * 一集写到五分钟的剧本在这里就会被拦下，不会流到生成环节才发现。
+ * 추정 모델: 라인 초 = 공백이 아닌 문자 수 ¼ 말하기 속도; 액션 비트는 고정된 시간(초)으로 계산됩니다.
+ * 스톱워치가 아닌 추정치이므로 허용 오차는 ±15%(구성 가능)로 제공되지만 추정치는 계산하지 않는 것보다 훨씬 낫습니다.
+ * 한 에피소드당 5분 동안 작성한 대본은 여기서 중단되며, 제작 단계에 도달할 때까지 발견되지 않습니다.
  */
 
 /*
  * 대사 언어별 기본값(한국어판 추가). 한 호흡 ≈ 7.8초라는 같은 기준에서 나온 값:
  *   ko  6.5음절/초(공백 제외 글자 수), 한 줄 ≤ 50자
- *   zh  4.5字/초, 한 줄 ≤ 35字(원본 값)
- * 대사 언어 결정: params 명시값 > JSON 최상위 lang(ko/zh) > 대사 문자 자동 감지(한글 vs 한자) > ko.
- * 보고서 화면 언어(--lang)는 낭독 속도에 영향을 주지 않는다 — 중국어 대본을 한국어 화면으로 봐도 4.5.
  */
 export const SPEECH_DEFAULTS = {
   ko: { charsPerSecond: 6.5, maxLineChars: 50 },
-  zh: { charsPerSecond: 4.5, maxLineChars: 35 },
 };
 
 export const DEFAULT_PARAMS = {
-  charsPerSecond: 6.5, // 한국어 기본 낭독 속도(음절/초) — 중국어는 SPEECH_DEFAULTS.zh
+  charsPerSecond: 6.5, // 한국어 기본 낭독 속도(음절/초)
   actionSeconds: 2.5,  // 액션 비트 하나의 추정 시간
   tolerance: 0.15,     // 러닝타임 허용 오차 ±15%
   maxLineChars: 50,    // 대사 한 줄 상한 — 한 호흡에 못 하는 대사는 생성도 안 된다(중국어 35)
   hookWindow: 3,       // 오프닝 훅은 회차 전체 앞 몇 비트 안에 — 숏드라마는 첫 3초가 승부
 };
 
-const HANGUL_RE = /[가-힯ᄀ-ᇿ㄰-㆏]/g;
-const HAN_RE = /[㐀-䶿一-鿿]/g;
 
-/** 대사 언어: JSON 최상위 lang(ko/zh) > 대사 문자 감지(한글 수 vs 한자 수) > ko. */
-export function speechLangOf(doc) {
-  if (SPEECH_DEFAULTS[doc?.lang]) return doc.lang;
-  let hangul = 0;
-  let han = 0;
-  for (const ep of doc?.episodes ?? []) {
-    for (const sc of ep?.scenes ?? []) {
-      for (const b of sc?.flow ?? []) {
-        if (typeof b?.line !== 'string') continue;
-        hangul += (b.line.match(HANGUL_RE) ?? []).length;
-        han += (b.line.match(HAN_RE) ?? []).length;
-      }
-    }
-  }
-  return han > hangul ? 'zh' : 'ko';
-}
+
+export const speechLangOf = () => 'ko';
 
 export function paramsOf(doc) {
   return { ...DEFAULT_PARAMS, ...SPEECH_DEFAULTS[speechLangOf(doc)], ...(doc?.params ?? {}) };
 }
 
-/** 台词计秒用的字符数：去空白，标点算时间（停顿也是时间）。 */
+/** 줄에서 초를 계산하는 데 사용되는 문자 수: 공백은 제거되고 구두점은 시간을 계산하는 데 사용됩니다(일시 중지도 시간임).*/
 export const lineChars = (line) => String(line ?? '').replace(/\s+/g, '').length;
 
 const r1 = (n) => Math.round(n * 10) / 10;
 
-/** 一场戏的估秒。flow 里台词按语速折算，动作节拍按固定秒数。 */
+/** 장면의 예상 시간(초)입니다. 플로우에서는 말하는 속도에 따라 대사가 변환되고, 고정된 초에 따라 액션 비트가 계산됩니다.*/
 export function sceneSeconds(scene, params = DEFAULT_PARAMS) {
   let dlg = 0;
   let act = 0;
@@ -80,7 +60,7 @@ export function sceneSeconds(scene, params = DEFAULT_PARAMS) {
 }
 
 /* ------------------------------------------------------------------ */
-/* stats — 报告与质量门共用的确定性统计                                   */
+/* stats — 품질 게이트와 공유되는 결정론적 통계를 보고합니다.*/
 /* ------------------------------------------------------------------ */
 
 export function computeStats(doc) {
@@ -142,20 +122,19 @@ export function computeStats(doc) {
 }
 
 /* ------------------------------------------------------------------ */
-/* 质量门                                                               */
+/* 품질 게이트*/
 /* ------------------------------------------------------------------ */
 /*
- * 与仓库里其他 skill 同一主张：checklist 是代码，不是给模型读的文字。
- * 需要上游对账的门（角色 / 场景与光照 / 爽点认领）在没给上游文件时
- * 明说跳过——静默通过和撒谎只差一步。
+ * 창고의 다른 기술과 동일한 제안: 체크리스트는 모델이 읽을 텍스트가 아니라 코드입니다.
+ * 업스트림 파일이 제공되지 않을 때 업스트림 조정(캐릭터/풍경 및 조명/사이다 포인트 청구)이 필요한 문
+ * 명시적으로 건너뛰십시오. 조용히 지나가는 것과 거짓말하는 것 사이에는 단 한 단계만 있습니다.
  */
 
 const thText = (s) => typeof s === 'string' && s.trim();
-/** 动作描述必须是叙述体——台词只能进 dialogue 字段，混进 action 就没法计秒。 */
+/** 작업 설명은 서술형이어야 합니다. 대사는 대화 필드에만 입력할 수 있으며 작업이 혼합된 경우 초를 계산할 수 없습니다.*/
 const QUOTE_RE = /「|」|『|』|“|”/;
 
 /*
- * 진단 문구(검증기·품질 게이트·CLI). 기본은 ko, zh는 원본 문구 그대로.
  * en 화면은 아래 GATE_LABELS_EN으로 게이트 라벨만 표시층에서 번역하고, 세부 진단은 ko로 둔다.
  */
 const DIAG = {
@@ -213,63 +192,9 @@ const DIAG = {
     seedNote: (syn, sc, ch) => `개요 시놉시스: ${syn}  후보 장면: ${sc}  인물: ${ch}`,
     seedSep: ', ',
   },
-  zh: {
-    ep: (n) => `第 ${n} 集`,
-    under: (l, d, est, tgt) => `${l}欠 ${d} 秒（估 ${est}s / 目标 ${tgt}s）`,
-    over: (l, d, est, tgt) => `${l}超 ${d} 秒（估 ${est}s / 目标 ${tgt}s）`,
-    noHookBeat: (l) => `${l}缺 hookBeat（[场, 拍]，认领钩子具象的位置）`,
-    badHookBeat: (l, a, b) => `${l}的 hookBeat [${a}, ${b}] 指向不存在的节拍`,
-    lateHook: (l, pos, w) => `${l}的钩子落在全集第 ${pos} 拍，超出前 ${w} 拍——冷开场先给钩子的具象`,
-    longLine: (l, head, n) => `${l}「${head}…」${n} 字`,
-    badSpeaker: (l, sid, spk) => `${l} ${sid} 的「${spk}」不在本场人物里`,
-    sceneRef: (l, sid) => `${l} ${sid}`,
-    badChar: (ep, sid, id) => `第 ${ep} 集 ${sid} 的 ${id}`,
-    missingBeat: (ep, t) => `第 ${ep} 集缺「${t}」`,
-    noScene: (ep, sid) => `第 ${ep} 集引用了不存在的场景 ${sid}`,
-    badLighting: (ep, sid, l) => `第 ${ep} 集 ${sid} 的光照「${l}」没在美术设定里登记`,
-    noProp: (ep, pid) => `第 ${ep} 集引用了不存在的道具 ${pid}`,
-    skipOutline: '未提供 outline.json，本门跳过（视为通过）',
-    skipArt: '未提供 art.json，本门跳过（视为通过）',
-    sep: '；',
-    gDuration: (tol) => `每集时长在目标 ±${tol}% 内`,
-    gLineLength: (max) => `单句台词 ≤ ${max} 字`,
-    gSpeaker: '说话人在本场人物里，或明确标画外音 VO',
-    gHookCliff: '每集开场钩子与结尾悬念都落在纸面',
-    gHookOpen: (w) => `钩子的具象在全集前 ${w} 拍内兑现（hookBeat 认领）`,
-    gHasAction: '每场至少一个动作节拍——纯对白的场是广播剧',
-    gActionProse: '动作描述叙述体，台词只进 dialogue 字段',
-    gBeatsClaimed: '大纲爽点逐集认领',
-    gRefsCharacters: '角色引用对账大纲',
-    gRefsScenes: '场景／光照／道具对账美术设定',
-    notObject: 'script.json 不是对象',
-    noSource: '缺少 source（剧名/书名）',
-    noEpisodes: 'episodes 为空',
-    badEp: (l) => `${l}的 ep 必须是正整数`,
-    dupEp: (n) => `集号 ${n} 重复`,
-    noTarget: (l) => `${l}缺 targetSeconds（目标秒数，来自大纲的单集时长）`,
-    noBeatsClaimed: (l) => `${l}缺 beatsClaimed（认领的爽点，可为空数组）`,
-    noScenes: (l) => `${l}没有场次`,
-    sceneLabel: (l, i) => `${l}第 ${i} 场`,
-    badSceneId: (s) => `${s} sceneId 必须是 S01 这种格式`,
-    noChars: (s) => `${s}缺 characters（本场人物，空镜给空数组）`,
-    emptyFlow: (s) => `${s}的节拍流为空`,
-    neither: (s) => `${s}有节拍既不是动作也不是台词（action 与 line 二选一）`,
-    emptyAction: (s) => `${s}有空动作节拍`,
-    emptyLine: (s) => `${s}有空台词`,
-    noSpeaker: (s) => `${s}有台词缺 speaker`,
-    gateFail: (label, detail) => `质量门未过：${label}${detail ? `（${detail}）` : ''}`,
-    warnNoOutline: '⚠️ 没给 --outline，跳过角色引用与爽点认领检查',
-    warnNoArt: '⚠️ 没给 --art，跳过场景／光照／道具对账',
-    failedN: (n) => `✗ ${n} 项未过`,
-    allPass: '✓ 全部通过',
-    nProblems: (n) => `✗ ${n} 处违规：`,
-    okSummary: (e, s, l, est, tgt) => `✓ ${e} 集 / ${s} 场 / ${l} 句台词全部通过校验（预估 ${est}s / 目标 ${tgt}s）`,
-    seedNote: (syn, sc, ch) => `大纲梗概：${syn}　候选场景：${sc}　人物：${ch}`,
-    seedSep: '、',
-  },
 };
 
-/** 진단 언어: ctx.lang(--lang) > JSON lang > ko. zh 외에는 ko(en 화면도 진단은 ko). */
+
 const diagOf = (doc, ctx) => DIAG[ctx?.lang ?? doc?.lang] ?? DIAG.ko;
 
 export function gateReport(doc, ctx = {}) {
@@ -285,7 +210,7 @@ export function gateReport(doc, ctx = {}) {
     const st = stats.episodes[i];
     const label = D.ep(ep?.ep);
 
-    // 时长预算：写超写欠都在这层拦，别流到生成环节才发现
+    // 시간 예산: 덮어쓰기와 인수가 모두 이 수준에서 차단됩니다. 세대 단계까지 알아보지 마십시오.
     if (ep?.targetSeconds > 0) {
       const lo = ep.targetSeconds * (1 - params.tolerance);
       const hi = ep.targetSeconds * (1 + params.tolerance);
@@ -293,10 +218,10 @@ export function gateReport(doc, ctx = {}) {
       if (st.est > hi) bad.duration.push(D.over(label, r1(st.est - hi), st.est, ep.targetSeconds));
     }
 
-    // 开场钩子与结尾悬念：说明必须落在纸面
+    // 시작 훅 및 끝 서스펜스: 설명은 종이에 작성되어야 합니다.
     if (!thText(ep?.hook) || !thText(ep?.cliff)) bad.hook.push(label);
 
-    // 钩子不是标签是第一拍：hookBeat 认领具象落在哪一拍，必须在全集前几拍内。
+    // 훅는 레이블이 아니라 첫 번째 비트입니다. HookBeat 클레임 개체가 속하는 비트는 전체 에피소드의 처음 몇 비트 내에 있어야 합니다.
     {
       const hb = ep?.hookBeat;
       if (!Array.isArray(hb) || hb.length !== 2 || !Number.isInteger(hb[0]) || !Number.isInteger(hb[1])) {
@@ -330,12 +255,12 @@ export function gateReport(doc, ctx = {}) {
           }
         }
       }
-      // 纯对白无动作的场 = 广播剧，生成时没有画面可写
+      // 순수한 대사만 있고 액션이 없는 장면 = 라디오 드라마, 생성 시 쓸 장면이 없음
       if ((sc?.flow ?? []).length > 0 && !hasAction) bad.noAction.push(D.sceneRef(label, sc?.sceneId ?? '?'));
     }
   }
 
-  // ---- 需要上游对账的门 ----
+  // ---- 업스트림 조정이 필요한 문 ----
   const outline = ctx.outline ?? null;
   const art = ctx.art ?? null;
 
@@ -347,7 +272,7 @@ export function gateReport(doc, ctx = {}) {
           if (!charIds.has(id)) bad.chars.push(D.badChar(ep.ep, sc.sceneId ?? '?', id));
         }
       }
-      // 爽点认领：大纲说这一集有的爆点，剧本必须认领
+      // 사이다 포인트 주장: 시놉시스에 따르면 이 에피소드에는 폭발적인 지점이 있으므로 대본을 주장해야 합니다.
       const due = [...new Set((outline.beats ?? []).filter((b) => b.episode === ep.ep).map((b) => b.type))];
       const claimed = new Set(ep?.beatsClaimed ?? []);
       for (const t of due) if (!claimed.has(t)) bad.beats.push(D.missingBeat(ep.ep, t));
@@ -444,11 +369,11 @@ export function validateScript(doc, ctx = {}) {
 }
 
 /* ------------------------------------------------------------------ */
-/* seed — 从 outline.json 确定性预填骨架                                 */
+/* Seed — 아웃라인.json에서 결정적으로 뼈대를 미리 채움*/
 /* ------------------------------------------------------------------ */
 /*
- * 目标秒数、钩子、悬念、该集爽点在大纲里都是现成的——这些事实不让
- * 模型重新想。scenes 留空给模型写戏。
+ * 목표 초, 훅, 서스펜스 및 에피소드 사이다 포인트는 모두 개요에서 미리 만들어져 있습니다. 이러한 사실은 허용되지 않습니다.
+ * 모델을 다시 생각했습니다. 모델이 장면을 작성할 수 있도록 장면은 공백으로 남겨집니다.
  * 한국어판: 개요에 lang이 있으면 그대로 넘겨 대사 언어(낭독 속도)와 화면 언어를 잇는다.
  */
 
@@ -465,7 +390,7 @@ export function seedFromOutline(outline, epRange = null, lang = null) {
       cliff: e.suspense ?? '',
       beatsClaimed: [...new Set((outline.beats ?? []).filter((b) => b.episode === e.ep).map((b) => b.type))],
       scenes: [],
-      // 从大纲搬来的参考，写完删掉也行
+      // 개요에서 가져온 참고문헌은 작성 후 삭제할 수 있습니다.
       seedNote: D.seedNote(e.synopsis ?? '', (e.sceneIds ?? []).join(D.seedSep), (e.characterIds ?? []).join(D.seedSep)),
     }));
   const out = { source: outline?.source ?? '' };
@@ -487,16 +412,15 @@ export function slug(name) {
 }
 
 /* ------------------------------------------------------------------ */
-/* render — 界面文案                                                    */
+/* 렌더링 — 인터페이스 카피라이팅*/
 /* ------------------------------------------------------------------ */
 /*
- * 内置 ko / zh / en 三套（ko 为默认，未知语言回落 ko），全部界面文案收在这张表里。
- * 质量门的 label/detail 是 validate/checkup 的诊断文案，见上方 DIAG（ko / zh）。
+ * ko/en 내장 세 세트가 있으며(ko가 기본값이고 알 수 없는 언어는 ko로 폴백) 모든 인터페이스 카피라이팅이 이 테이블에 수집됩니다.
  */
 
-/* 门标签与「跳过」提示的英文映射：质量门面板是报告的一部分，出英文报告时
- * 这里做展示层翻译——gateReport 的逻辑与中文诊断文案一行不动（CLI 仍是中文）。
- * 动态阈值由门自己算，映射里只写固定语义；未命中的 id 回落到原标签。 */
+/* 도어 라벨의 영어 매핑 및 "건너뛰기" 프롬프트: 품질 도어 패널은 보고서의 일부이며 영어 보고서가 발행될 때
+ * 프리젠테이션 레이어 변환은 여기에서 수행됩니다. GateReport의 로직과 중국어 진단 사본은 변경되지 않은 상태로 유지됩니다(CLI는 여전히 중국어로 되어 있습니다).
+ * 동적 임계값은 게이트 자체에 의해 계산되며 고정된 의미 체계만 매핑에 기록됩니다. 적중되지 않은 ID는 원래 레이블로 돌아갑니다.*/
 const GATE_LABELS_EN = {
   'duration': 'Episode duration within ±{0}% of target',
   'line-length': 'Every line ≤ {0} characters',
@@ -512,17 +436,17 @@ const GATE_LABELS_EN = {
 const GATE_SKIPS_EN = {
     [DIAG.ko.skipOutline]: "outline.json not provided — gate skipped (treated as passing)",
     [DIAG.ko.skipArt]: "art.json not provided — gate skipped (treated as passing)",
-    '未提供 outline.json，本门跳过（视为通过）': 'outline.json not provided — gate skipped (treated as passing)',
-    '未提供 art.json，本门跳过（视为通过）': 'art.json not provided — gate skipped (treated as passing)',
-    '未提供 script.json，本门跳过（视为通过）': 'script.json not provided — gate skipped (treated as passing)',
-    '未提供 outline/cast，本门跳过（视为通过）': 'outline/cast not provided — gate skipped (treated as passing)',
-    '未提供 cast.json，本门跳过（视为通过）': 'cast.json not provided — gate skipped (treated as passing)',
+    'outline.json 미제공으로 검사 생략(통과 처리)': 'outline.json not provided — gate skipped (treated as passing)',
+    'art.json 미제공으로 검사 생략(통과 처리)': 'art.json not provided — gate skipped (treated as passing)',
+    'script.json 미제공으로 검사 생략(통과 처리)': 'script.json not provided — gate skipped (treated as passing)',
+    'outline/cast 미제공으로 검사 생략(통과 처리)': 'outline/cast not provided — gate skipped (treated as passing)',
+    'cast.json 미제공으로 검사 생략(통과 처리)': 'cast.json not provided — gate skipped (treated as passing)',
 };
-/** 报告里的门文案：英文界面取映射，未命中或中文界面回落原文。 */
+
 const gateText = (g, lang) => {
   if (lang !== 'en') return { label: g.label, detail: g.detail };
   const en = GATE_LABELS_EN[g.id];
-  // 阈值仍由门自己算：把诊断标签里出现的数字按序填进 {0} {1}
+  // 임계값은 여전히 문 자체에 의해 계산됩니다. 진단 라벨에 나타나는 숫자를 순서대로 입력하세요. {0} {1}
   const nums = String(g.label).match(/\d+(?:\.\d+)?/g) ?? [];
   const label = en ? en.replace(/\{(\d)\}/g, (m, i) => nums[Number(i)] ?? m) : g.label;
   return { label, detail: GATE_SKIPS_EN[g.detail] ?? g.detail };
@@ -585,62 +509,6 @@ const I18N = {
     paren: (s) => ` (${s})`,
     colophon: '대본은 모델이 개요와 미술 설정을 바탕으로 썼고, 러닝타임과 참조는 스크립트가 결정적으로 검사했습니다. 스토리보드와 첫 프레임 프롬프트는 다음 단계의 일이며 이 보고서에는 없습니다.',
   },
-  zh: {
-    langCode: 'zh',
-    kicker: '剧本',
-    docTitle: (s, a, b) => `${s} · 剧本${a === b ? `（第 ${a} 集）` : `（第 ${a}–${b} 集）`}`,
-    epHead: (n) => `第 ${n} 集`,
-    epRange: (a, b) => (a === b ? `第 ${a} 集` : `第 ${a}–${b} 集`),
-    exportJson: '导出 JSON',
-    gates: '质量门',
-    gatesPass: '全部通过',
-    gatesFail: (n) => `${n} 项未过`,
-    gatePill: (okN, total) => `质量门 ${okN} / ${total}`,
-    kpi: {
-      eps: '集数', epsSub: (sc) => `${sc} 场戏`,
-      time: '预估总时长', timeSub: (t) => `目标 ${t}`,
-      lines: '台词', linesSub: (sec) => `约 ${sec} 秒对白`,
-      dlgRatio: '台词占比', dlgRatioSub: '其余是画面与动作',
-      avgScene: '平均每场', avgSceneSub: '换景是统计不是门——AI 换景不要钱',
-    },
-    secTiming: '时长仪表',
-    secScript: '分集剧本',
-    secSceneTable: '场次总表',
-    secCastLines: '台词本',
-    secGates: '质量门',
-    timingNote: (tol) => `绿带 = 目标 ±${tol}%；台词按语速折算，动作按节拍估时`,
-    scriptNote: '一排两集 · 场次信息超高自动截断，点开看全部',
-    sceneTableNote: '自动汇总 · 模型不写',
-    castLinesNote: '按角色聚合 · 列表最多显示 6 行可滚动 · 直接对接 TTS 批量生成',
-    hookLabel: '开场钩子',
-    hookAt: (sc, b) => `第 ${sc} 场第 ${b} 拍兑现`,
-    voiceBtn: '音色提示词',
-    cliffLabel: '结尾悬念',
-    beatsLabel: '认领爽点',
-    estLabel: (est, target) => `预估 ${est} 秒 / 目标 ${target} 秒`,
-    sceneHead: (i) => `第 ${i} 场`,
-    voLabel: '画外音',
-    lightingLabel: '光照',
-    showScenes: '▾ 展开全部场次',
-    hideScenes: '▴ 收起场次',
-    sceneCols: ['集', '场', '场景', '光照', '人物', '台词句数', '估秒'],
-    castCols: ['角色', '台词句数', '字数', '约合秒数'],
-    copyAllLines: '复制全部台词',
-    copy: '复制', copied: '已复制', copyFailed: '复制失败',
-    lineRef: (ep, i) => `E${String(ep).padStart(2, '0')} 第 ${i} 场`,
-    dlgSec: (s) => `${s} 秒`,
-    fmtMin: (m, s) => `${m} 分 ${s} 秒`,
-    overBy: (s) => `超 ${s} 秒`,
-    underBy: (s) => `欠 ${s} 秒`,
-    legendDlg: '台词', legendAct: '动作', legendBand: '目标区间',
-    unitLines: '句', unitSec: '秒',
-    castMeta: (count, chars, sec) => `${count} 句 · ${chars} 字 · 约 ${sec} 秒`,
-    castProps: (c, p) => (p ? `人物：${c}　道具：${p}` : `人物：${c}`),
-    sep: '、',
-    colon: '：',
-    paren: (s) => `（${s}）`,
-    colophon: '剧本由模型依据大纲与美术设定生成，时长与引用由脚本确定性检查。分镜与首帧提示词是下一层的事，不在本报告里。',
-  },
   en: {
     langCode: 'en',
     kicker: 'Script',
@@ -699,7 +567,7 @@ const I18N = {
   },
 };
 
-/** 未知语言回落 ko（한국어판 규칙: I18N[lang] ?? I18N.ko）。 */
+/** 알 수 없는 언어 대체 ko(한국어판 규칙: I18N[lang] ?? I18N.ko).*/
 export const tOf = (lang) => I18N[lang] ?? I18N.ko;
 
 /* ------------------------------------------------------------------ */
@@ -716,7 +584,7 @@ const esc = (s) =>
 const mdRow = (cells) => `| ${cells.map((c) => String(c ?? '').replace(/\|/g, '\\|')).join(' | ')} |`;
 const mdHead = (cols) => [mdRow(cols), mdRow(cols.map(() => '---'))].join('\n');
 
-/** 显示名：给了上游映射就用名字，否则裸 ID。 */
+/** 표시 이름: 업스트림 매핑이 제공되면 이름을 사용하고, 그렇지 않으면 기본 ID를 사용합니다.*/
 function namer(ctx = {}, t = tOf()) {
   const charName = new Map((ctx.outline?.characters ?? []).map((c) => [c.id, c.name]));
   const sceneName = new Map((ctx.art?.scenes ?? []).map((s) => [s.id, s.name]));
@@ -726,12 +594,12 @@ function namer(ctx = {}, t = tOf()) {
     char: (id) => (id === 'VO' ? t.voLabel : charName.get(id) ?? id),
     scene: (id) => sceneName.get(id) ?? id,
     prop: (id) => propName.get(id) ?? id,
-    // 台词本对接 TTS：给了 --cast 才有音色提示词（按 outline 名字对上 cast）
+    // 스크립트 북 도킹 TTS: --cast가 지정된 경우에만 음색 프롬프트 단어를 사용할 수 있습니다(개요 이름과 캐스트 쌍).
     voice: (id) => voiceByName.get(charName.get(id) ?? '') ?? '',
   };
 }
 
-/** 界面语言：--lang > script.json 顶层 lang 字段 > ko。 */
+/** 인터페이스 언어: --lang > script.json 최상위 lang 필드 > ko.*/
 const langOf = (doc, ctx) => ctx?.lang ?? doc?.lang ?? 'ko';
 
 export function renderMarkdown(doc, ctx = {}) {
@@ -775,8 +643,8 @@ export function renderMarkdown(doc, ctx = {}) {
 /* render — html                                                       */
 /* ------------------------------------------------------------------ */
 /*
- * 与另外三份报告同一套视觉语言：冷灰印张 + 铁锈红印记，1600 宽，
- * 零外部依赖。设计约定见 references/report-style.md。
+ * 다른 세 보고서와 동일한 시각적 언어: 차가운 회색 시트 + 녹슨 빨간색 임프린트, 1600 너비,
+ * 외부 종속성이 없습니다. 디자인 규칙은 reference/report-style.md를 참조하세요.
  */
 
 function embedDoc(doc) {
@@ -799,7 +667,7 @@ export function renderHtml(doc, ctx = {}) {
   const dlgRatio = stats.totals.estSeconds ? Math.round((stats.totals.dialogueSeconds / stats.totals.estSeconds) * 100) : 0;
   const avgScene = stats.totals.scenes ? r1(stats.totals.estSeconds / stats.totals.scenes) : 0;
 
-  // ---- 时长仪表：每集一行，目标区间画成绿带，台词/动作堆叠 ----
+  // ---- 지속 시간 측정기: 각 에피소드마다 한 줄씩, 대상 간격은 녹색 벨트로 그려지고, 줄/액션이 쌓입니다. ----
   const scaleMax = Math.max(...stats.episodes.map((e) => Math.max(e.est, (e.target ?? 0) * (1 + stats.params.tolerance)))) * 1.08;
   const timingRows = stats.episodes
     .map((e) => {
@@ -820,7 +688,7 @@ export function renderHtml(doc, ctx = {}) {
     })
     .join('\n');
 
-  // ---- 分集剧本 ----
+  // ---- 에피소드 대본 ----
   const epBlocks = eps
     .map((ep, i) => {
       const st = stats.episodes[i];
@@ -863,7 +731,7 @@ export function renderHtml(doc, ctx = {}) {
     })
     .join('\n');
 
-  // ---- 场次总表 / 台词本 ----
+  // ---- 목록 표시 / 스크립트 북 ----
   const table = (cols, rows) =>
     `<table><thead><tr>${cols.map((c) => `<th>${esc(c)}</th>`).join('')}</tr></thead>
 <tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('\n')}</tbody></table>`;
@@ -1178,18 +1046,18 @@ document.querySelector('.expo').addEventListener('click', (e) => {
 const USAGE = `novel-script.mjs — novel-script 스킬의 결정적 도구(대본)
 
   seed <outline.json> [--eps 1-6]           개요로 회차별 뼈대를 미리 채움(stdout 출력)
-       [--lang ko|zh]                       seedNote 언어(기본: 개요의 lang, 없으면 ko)
+       [--lang ko]                       seedNote 언어(기본: 개요의 lang, 없으면 ko)
   validate <script.json> [--outline o.json] 검증; 위반이 있으면 한 줄씩 출력하고 exit 1
            [--art a.json]                   상위 파일을 줘야 대조(인물 / 장면·조명·소품 / 사이다 포인트 지정)
-           [--lang ko|zh]                   진단 메시지 언어(기본 ko, 또는 script.json의 lang)
+           [--lang ko]                   진단 메시지 언어(기본 ko, 또는 script.json의 lang)
   checkup <script.json> [--outline] [--art] 품질 게이트 ✓/✗만 출력, 미통과가 있으면 exit 1
   render <script.json> [--html|--md]        보고서를 stdout으로 렌더링(기본 --md)
-         [--lang ko|zh|en]                  보고서 화면 언어(기본 한국어, 또는 script.json의 lang)
+         [--lang ko|en]                  보고서 화면 언어(기본 한국어, 또는 script.json의 lang)
          [--outline o.json] [--art a.json]  상위 파일을 주면 ID를 이름으로 표시
          [--cast cast.json]                 대사집에 인물별 보이스 프롬프트 포함(TTS 연결)
   slug <name>                               작품명을 안전한 파일 이름으로
 
-  대사 낭독 속도 기본값은 대사 언어를 따릅니다: ko 6.5음절/초, zh 4.5자/초
+  대사 낭독 속도 기본값은 6.5음절/초입니다.
   (script.json의 lang > 대사 문자 자동 감지 > ko; params.charsPerSecond로 덮어쓰기 가능).`;
 
 function readJson(path) {
@@ -1219,7 +1087,7 @@ function main(argv) {
 
   if (cmd === 'seed') {
     const [path] = rest;
-    if (!path) throw new Error('사용법: seed <outline.json> [--eps 1-6] [--lang ko|zh]');
+    if (!path) throw new Error('사용법: seed <outline.json> [--eps 1-6] [--lang ko]');
     const range = flag(rest, '--eps');
     let epRange = null;
     if (range) {
@@ -1233,7 +1101,7 @@ function main(argv) {
 
   if (cmd === 'validate' || cmd === 'checkup') {
     const [path] = rest;
-    if (!path) throw new Error(`사용법: ${cmd} <script.json> [--outline o.json] [--art a.json] [--lang ko|zh]`);
+    if (!path) throw new Error(`사용법: ${cmd} <script.json> [--outline o.json] [--art a.json] [--lang ko]`);
     const doc = readJson(path);
     const ctx = loadCtx(rest);
     const lang = flag(rest, '--lang');
@@ -1264,7 +1132,7 @@ function main(argv) {
 
   if (cmd === 'render') {
     const [path] = rest;
-    if (!path) throw new Error('사용법: render <script.json> [--html|--md] [--lang ko|zh|en] [--outline o.json] [--art a.json]');
+    if (!path) throw new Error('사용법: render <script.json> [--html|--md] [--lang ko|en] [--outline o.json] [--art a.json]');
     const doc = readJson(path);
     const ctx = loadCtx(rest);
     const lang = flag(rest, '--lang');
@@ -1282,7 +1150,7 @@ function main(argv) {
   throw new Error(`알 수 없는 명령 ${cmd}\n\n${USAGE}`);
 }
 
-// 软链安装时 argv[1] 是链接路径，两边都取 realpath 才能比得上
+// 소프트 링크를 설치할 때 argv[1]이 링크 경로입니다. 양쪽에서 realpath를 취해야만 비교할 수 있습니다.
 function isMainModule() {
   if (!process.argv[1]) return false;
   try {
@@ -1293,7 +1161,7 @@ function isMainModule() {
 }
 
 if (isMainModule()) {
-  // `render ... | head` 这类管道提前关闭时安静退出，别甩 EPIPE 堆栈
+  // `render ... | head` 이런 종류의 파이프가 일찍 닫히면 조용히 종료하고 EPIPE 스택을 덤프하지 마십시오.
   process.stdout.on('error', (e) => {
     if (e.code === 'EPIPE') process.exit(0);
     throw e;
