@@ -36,6 +36,8 @@ metadata:
 
 각색 개요에서 목표 회차와 줄거리를 확인합니다. 장소와 소품은 `art.json`, 인물의 성격과 말투는 `cast.json`을 참고합니다. 기본적으로 한 배치에서 세 회차까지 작성합니다.
 
+사용자가 지정한 내용, 대사, 순서와 연출을 그대로 따릅니다. 검증 기준과 충돌하면 사용자가 지정한 부분을 보존하고, 충돌하는 기준과 필요한 선택을 알려줍니다.
+
 ```bash
 node {baseDir}/scripts/novel-script.mjs seed outline.json --eps 1-3 > script.json
 ```
