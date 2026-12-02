@@ -287,7 +287,7 @@ const ROUND = { name: "마호가니 라운드 테이블", alt: 'round table', pl
   ok(renderHtml(FIXTURE, 'en').includes('lang="en"') && renderHtml(FIXTURE, 'en').includes('Opening blocking'), "--lang en 영어 인터페이스를 표시합니다.");
   let threw = false;
   try { renderHtml(FIXTURE, 'jp'); } catch { threw = true; }
-  ok(threw, "내장되지 않은 언어(현재 내장된 ko/zh/en)에 대해 직접 오류를 발생시킵니다.");
+  ok(threw, "내장되지 않은 언어(현재 내장된 ko/en)에 대해 직접 오류를 발생시킵니다.");
   const withPic = clone();
   withPic.locations[1].readFrom = 'picture';
   withPic.locations[1].items.forEach((i) => { i.box = [0.1, 0.2, 0.3, 0.4]; });
@@ -320,7 +320,7 @@ const ROUND = { name: "마호가니 라운드 테이블", alt: 'round table', pl
   eq(stagingBlocking({ places: [a], extras: 3, extrasWhere: '긴 식탁 서쪽 남쪽 끝' }, 'ko'), '민수, 긴 식탁 동쪽의 북쪽 끝 쪽에 앉아 서쪽을 향해 있다. 그 밖에 보조 출연자 3명이 긴 식탁 서쪽 남쪽 끝에 있고, 배경으로만 보인다.', '한국어: 보조 출연자 몇 명, 어디');
   eq(stagingBlocking({ places: [a], extras: 0 }, 'xx'), stagingBlocking({ places: [a], extras: 0 }, 'ko'), '모르는 언어는 한국어로');
   eq(sceneLabel({ ep: 1, scene: 2 }), '1화 2씬', '씬 표기 기본값: 1화 2씬');
-  eq(sceneLabel({ ep: 1, scene: 2 }, 'ko'), '1화 2씬', 'zh 씬 표기는 그대로');
+  eq(sceneLabel({ ep: 1, scene: 2 }, 'ko'), '1화 2씬', '한국어 씬 표기는 그대로');
   eq(sceneLabel({ ep: 1, scene: 2 }, 'en'), 'E1 scene 2', 'en 씬 표기는 그대로');
 }
 {
@@ -328,7 +328,7 @@ const ROUND = { name: "마호가니 라운드 테이블", alt: 'round table', pl
   eq(blockingLines(FIXTURE, 'en')[0].blocking, '심지유 stands on the earth bank at the shore, facing north; 주 노인 sits on the moored ferry, facing south; every other seat is empty and nobody else is there.', 'en 블로킹 문장 그대로');
   const ko = blockingLines(FIXTURE, 'ko');
   eq(ko[0].label, '1화 1씬', 'ko 씬 표기');
-  eq(ko[0].blocking, '심지유, 강가 비탈 위에 서서 북쪽을 향해 있다. 주 노인, 정박된 페리 위에 앉아 남쪽을 향해 있다. 나머지 자리는 비어 있고 다른 사람은 없다.', 'zh 문서를 ko로: 물건 이름은 원래 이름(alt 영어로 바꾸지 않음)');
+  eq(ko[0].blocking, '심지유, 강가 비탈 위에 서서 북쪽을 향해 있다. 주 노인, 정박된 페리 위에 앉아 남쪽을 향해 있다. 나머지 자리는 비어 있고 다른 사람은 없다.', '한국어 문서에서: 물건 이름은 원래 이름(alt 영어로 바꾸지 않음)');
   const noLang = clone();
   delete noLang.lang;
   eq(blockingLines(noLang)[0].label, '1화 1씬', 'lang이 없으면 기본 한국어');
@@ -341,7 +341,7 @@ const ROUND = { name: "마호가니 라운드 테이블", alt: 'round table', pl
   d.scenes[0].places[0].item = '병풍';
   const problems = validateStaging(d);
   ok(problems.length === 1 && problems[0].startsWith('1화 1씬: 심지유: ') && problems[0].includes('「병풍」'), 'ko 검증: 씬·인물이 앞에 붙음');
-  ok(validateStaging(d, { lang: 'ko' })[0].startsWith('1화 1씬: 심지유'), '--lang zh 검증 메시지는 중국어 그대로');
+  ok(validateStaging(d, { lang: 'ko' })[0].startsWith('1화 1씬: 심지유'), '--lang ko 검증 메시지는 한국어 그대로');
   const live = sceneProblems(d.scenes[0], d.locations[0]);
   ok(live[0].text.includes('판독한 물건 목록에 없는'), '페이지 실시간 검사의 기본값은 한국어');
   const gates = gateReport(noLangDoc());
@@ -379,7 +379,7 @@ const ROUND = { name: "마호가니 라운드 테이블", alt: 'round table', pl
   ok(english.status === 0 && /<html lang="en">/.test(english.stdout), "기본 HTML은 영어 인터페이스를 지원합니다.");
   const conflict = render('--html', '--md');
   ok(conflict.status !== 0 && conflict.stdout === '', "형식 충돌 시 혼합된 제품을 출력하지 않음");
-  ok(primary.stdout.includes('<html lang="ko">'), 'lang 없이 render: staging.json의 lang(zh)을 따름');
+  ok(primary.stdout.includes('<html lang="ko">'), 'lang 없이 render: staging.json의 lang(ko)을 따름');
   const korean = render('--lang', 'ko');
   ok(korean.status === 0 && /<html lang="ko">/.test(korean.stdout) && korean.stdout.includes('JSON 내보내기'), '--lang ko HTML 보고서');
   const blocking = (...args) => spawnSync(process.execPath, [cli, 'blocking', fixture, ...args], { encoding: 'utf8' });

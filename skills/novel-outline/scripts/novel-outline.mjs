@@ -76,7 +76,7 @@ export function primarySceneCap(episodes) {
 /*
  * 키(Rain play 등)는 warnings 에 적에는 표준 열거형 값이라든지 있다. 영어로 아웃라인은
  * RISK_ALIASES_KO 의 한국어 이름으로 적어도 같은 것으로 인정한다.
- * 정규식은 중국어 + 한국어 키워드를 함께 본다. 한국어 「비」는 비밀·준비 등과 겹쳐
+ * 정규식은 한국어 키워드를 본다. 「비」는 비밀·준비 등과 겹쳐
  * 단독으로 쓰지 않고 빗속·빗물·폭우 같은 복합어로만 잡는다.
  */
 export const RISK_PATTERNS = {
@@ -287,7 +287,7 @@ const MSG = {
 /** 진단 문구 표: 명시 lang > outline.lang > ko. 표에 없는 언어(en 등)는 ko 로. */
 const msgOf = (lang, outline) => MSG[lang] ?? MSG[outline?.lang] ?? MSG.ko;
 
-/** warnings 에 생성 난점이 올라갔는지: 중국어 표준 키 또는 한국어 별칭 어느 쪽이든 인정. */
+/** warnings 에 생성 난점이 올라갔는지: 허용된 한국어 키워드를 사용한다. */
 const hasRisk = (warnings, risk) =>
   (warnings ?? []).includes(risk);
 
@@ -295,7 +295,7 @@ export function gateReport(outline, lang) {
   const m = msgOf(lang, outline);
   const th = thresholdsOf(outline);
   const gates = [];
-  // enKey: 조건에 따라 중국어 라벨이 변경되는 문(현재는 refs만 해당) 영어 조회 테이블에는 또 다른 키가 필요합니다.
+  // enKey: 조건에 따라 한국어 라벨이 변경되는 게이트(현재는 refs만 해당) 영어 조회 테이블에는 또 다른 키가 필요합니다.
   // 게이트 ID는 안정적으로 유지됩니다. 이는 다운스트림과의 로그 조정 증거입니다.
   const add = (id, label, ok, detail = '', enKey = null) =>
     gates.push({ id, label, ok, detail, ...(enKey ? { enKey } : {}) });
@@ -733,7 +733,7 @@ const gateText = (g, lang) => {
 
   if (lang !== 'en') return { label: g.label, detail: g.detail };
   const en = GATE_LABELS_EN[g.enKey ?? g.id];
-  // 임계값은 여전히 문 자체에 의해 계산됩니다. 중국어 라벨에 나타나는 숫자를 {0} {1}에 순서대로 입력하세요.
+  // 임계값은 여전히 문 자체에 의해 계산됩니다. 한국어 라벨에 나타나는 숫자를 {0} {1}에 순서대로 입력하세요.
   const nums = String(g.label).match(/\d+(?:\.\d+)?/g) ?? [];
   const label = en ? en.replace(/\{(\d)\}/g, (m, i) => nums[Number(i)] ?? m) : g.label;
   return { label, detail: GATE_SKIPS_EN[g.detail] ?? g.detail };

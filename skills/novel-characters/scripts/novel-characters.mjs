@@ -653,7 +653,7 @@ export function validateCast(characters, sourceText, lang = DEFAULT_LANG) {
           at(name, `voice.${f}는 일본어여야 합니다. 실제 값:「${v}」`);
         }
         // ko: CJK 정규식에 한글이 이미 들어 있으므로 「CJK 가 하나도 없음」= 영어 등으로 잘못 씀.
-        // 원작이 중국어일 때 한자 고유명사가 섞이는 건 정상이라 한글 필수까지는 요구하지 않는다.
+        // 한국어 음색 설명에는 한글이 있어야 한다.
         if (lang === 'ko' && !/[가-힯]/.test(v)) at(name, `voice.${f}는 한국어여야 합니다. 실제 값:「${v}」`);
         if (lang === 'ko' && KANA.test(v)) at(name, `voice.${f}는 한국어여야 합니다. 일본어 가나가 들어 있습니다`);
       }

@@ -31,7 +31,7 @@ export const DEFAULT_PARAMS = {
   charsPerSecond: 6.5, // 한국어 기본 낭독 속도(음절/초)
   actionSeconds: 2.5,  // 액션 비트 하나의 추정 시간
   tolerance: 0.15,     // 러닝타임 허용 오차 ±15%
-  maxLineChars: 50,    // 대사 한 줄 상한 — 한 호흡에 못 하는 대사는 생성도 안 된다(중국어 35)
+  maxLineChars: 50,    // 대사 한 줄 상한
   hookWindow: 3,       // 오프닝 훅은 회차 전체 앞 몇 비트 안에 — 숏드라마는 첫 3초가 승부
 };
 
@@ -419,7 +419,6 @@ export function slug(name) {
  */
 
 /* 도어 라벨의 영어 매핑 및 "건너뛰기" 프롬프트: 품질 도어 패널은 보고서의 일부이며 영어 보고서가 발행될 때
- * 프리젠테이션 레이어 변환은 여기에서 수행됩니다. GateReport의 로직과 중국어 진단 사본은 변경되지 않은 상태로 유지됩니다(CLI는 여전히 중국어로 되어 있습니다).
  * 동적 임계값은 게이트 자체에 의해 계산되며 고정된 의미 체계만 매핑에 기록됩니다. 적중되지 않은 ID는 원래 레이블로 돌아갑니다.*/
 const GATE_LABELS_EN = {
   'duration': 'Episode duration within ±{0}% of target',

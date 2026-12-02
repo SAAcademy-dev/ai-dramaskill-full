@@ -71,7 +71,7 @@ eq(sceneSeconds(sc, { ...DEFAULT_PARAMS, charsPerSecond: 9 }).dialogue, 1, "말�
 /* ---------------- 대사 언어별 낭독 속도(한국어판) ---------------- */
 
 eq(DEFAULT_PARAMS.charsPerSecond, 6.5, '기본 낭독 속도는 한국어 6.5음절/초');
-eq(SPEECH_DEFAULTS.ko.charsPerSecond, 6.5, "안드로이드는 4.5 단어/초 그대로");
+eq(SPEECH_DEFAULTS.ko.charsPerSecond, 6.5, "안드로이드는 6.5음절/초 그대로");
 eq(lineChars('안녕, 세상아.'), 7, '한국어도 공백 제외 글자 수(문장부호 포함)');
 {
   // 13음절 ÷ 6.5 = 2초
@@ -87,7 +87,7 @@ eq(lineChars('안녕, 세상아.'), 7, '한국어도 공백 제외 글자 수(�
   eq(paramsOf({ ...koDoc, lang: 'ko' }).charsPerSecond, 6.5, 'JSON lang 명시가 자동 감지보다 우선');
 }
 eq(speechLangOf(FIXTURE), 'ko', 'lang 없는 나루터 중국어 샘플은 한자로 감지 → zh');
-eq(paramsOf(FIXTURE).charsPerSecond, 6.5, "나루터 샘플은 4.5 단어/초로 심리학자입니다");
+eq(paramsOf(FIXTURE).charsPerSecond, 6.5, "나루터 샘플은 6.5음절/초로 심리학자입니다");
 eq(paramsOf(FIXTURE).maxLineChars, 50, "나루터 샘플은 35 단어 상한");
 eq(speechLangOf({}), 'ko', '대사가 없으면 ko');
 eq(speechLangOf({ lang: 'en' }), 'ko', '속도 표에 없는 lang은 자동 감지로(대사 없으면 ko)');
@@ -338,7 +338,7 @@ eq(seedFromOutline({ params: {} }).episodes.length, 0, "누락된 분의 기본�
 
 /* ---------------- slug ---------------- */
 
-eq(slug('나루터'), '나루터', "중국어 그대로");
+eq(slug('나루터'), '나루터', "한국어 그대로");
 eq(slug('a b/c'), 'a-b-c', "공백 슬래시를 대시로 변환");
 eq(slug('  '), 'script', "빈 이름");
 
@@ -502,7 +502,7 @@ ok(html.includes('--serif:"AppleMyungjo"'), 'zh 화면은 중국어 명조가 �
 {
   const gateEn = renderHtml(FIXTURE, { ...CTX, lang: 'en' });
   ok(gateEn.includes('Episode duration within ±15%'), "EN에서 보고된 품질 모듈 태그가 변환되었으며 임계값은 변경되지 않았습니다. 유지");
-  ok(gateEn.includes('Every line ≤ 50 characters'), 'EN 한 줄 상한은 대사 언어(zh 35) 기준');
+  ok(gateEn.includes('Every line ≤ 50 characters'), '영어 화면에서도 대사 상한은 50자');
   ok(!gateEn.includes("각 에피소드의 지속 시간이 목표에 맞춰져 있습니다."), "EN은 중국 문 라벨이 더 이상 나타나지 않는다고 보고했습니다.");
   ok(!gateEn.includes('회차별 러닝타임'), 'EN 보고서에 한국어 게이트 라벨 없음');
 }

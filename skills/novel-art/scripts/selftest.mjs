@@ -71,7 +71,7 @@ const gate = (d, id, names = null) => gateReport(d, names).find((g) => g.id === 
 
 /* ---------------- slug ---------------- */
 
-eq(slug('페리 선실'), '페리-선실', "중국어 장면 이름 유지");
+eq(slug('페리 선실'), '페리-선실', "한국어 장면 이름이 유지됨");
 eq(slug("군 지역 종합병원·한의학 독립 진료소"), "군-지역-종합병원-한의학-독립-진료소", "스페이서 교체");
 eq(slug('a/b:c'), 'a-b-c', "위험한 캐릭터 교체");
 eq(slug('나루터 선실'), '나루터-선실', '한국어 장면 이름 유지(공백만 치환)');
@@ -469,7 +469,7 @@ eq(FIXTURE.props.length, 2, "샘플은 서사 소품 2개와 함께 제공됩니
   let jp = '';
   try { jp = renderHtml(FIXTURE, 'jp'); } catch { threw = true; }
   ok(!threw && jp.includes('lang="ko"') && jp.includes('>장면 목록<'), "내장되지 않은 언어는 ko로 대체됩니다.");
-  eq(LANGS.join(','), 'ko,en', '내장 언어 ko / zh / en');
+  eq(LANGS.join(','), 'ko,en', '내장 언어 ko / en');
 }
 
 

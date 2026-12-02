@@ -613,7 +613,7 @@ export const GATE_MSG = {
     fieldsBad: (sid) => `${sid} 핵심 필드 3개가 빠졌거나 순서가 틀림`,
     noShot1: (sid, tok) => `${sid} 묘사 본문에 ${tok} 이(가) 없음`,
     cutMarkMissing: (sid, mark) => `${sid} 에 「${mark}」 이(가) 없음 — 컷 시점은 앞 컷 초 수의 누적과 같아야 함`,
-    enMixed: (sid) => `${sid} 의 h3Prompt 는 영어로 설정했는데 <d> 대사 밖에 CJK(한국어·중국어 등)가 섞임`,
+    enMixed: (sid) => `${sid} 의 h3Prompt 는 영어로 설정했는데 <d> 대사 밖에 동아시아 문자가 섞임`,
     notLang: (sid, pl) => `${sid} 는 ${LANG_NAME.ko[pl] ?? pl} 프롬프트(promptLang=${pl})로 설정했는데 본문이 영어로 쓰임`,
     nameInH3: (sid, name) => `${sid} 의 h3Prompt 대사 밖에 캐릭터 이름 「${name}」 이(가) 나옴`,
     noBlocking: (sid) => `${sid} 에 blocking(인물 관계와 구도 논리)이 없음`,
@@ -1191,11 +1191,10 @@ export function slug(name) {
 /*
  * 인터페이스 복사 테이블: ko/en 3세트 내장(ko는 한국어판 추가, 있어요). 언어 우선순위 --lang > JSON 최상위 lang 필드 > 'ko',
  * ctx.lang을 통해 렌더러에 전달됩니다. 프롬프트Lang(H3 프롬프트 단어 언어)을 사용하여 인터페이스 라벨만 보고하면 됩니다.
- * 서로 독립적: 인터페이스가 영어로 전환될 때 프롬프트 단어가 변경되지 않으며 프롬프트 단어가 중국어로 전환될 때 인터페이스가 변경되지 않습니다.
+ * 서로 독립적: 인터페이스가 영어로 전환될 때 프롬프트 단어가 변경되지 않으며 프롬프트를 한국어로 전환할 때 인터페이스가 변경되지 않습니다.
  * 데이터(H3 프롬프트 단어, 화면 요약, 라인, 품질 게이트 세부 정보)는 이 테이블에 없으며 그대로 전송됩니다.
  */
 /* 도어 라벨의 영어 매핑 및 "건너뛰기" 프롬프트: 품질 도어 패널은 보고서의 일부이며 영어 보고서가 발행될 때
- * 프리젠테이션 레이어 변환은 여기에서 수행됩니다. GateReport의 로직과 중국어 진단 사본은 변경되지 않은 상태로 유지됩니다(CLI는 여전히 중국어로 되어 있습니다).
  * 동적 임계값은 게이트 자체에 의해 계산되며 고정된 의미 체계만 매핑에 기록됩니다. 적중되지 않은 ID는 원래 레이블로 돌아갑니다.*/
 const GATE_LABELS_EN = {
   'coverage': 'Every script beat claimed exactly once, in order, contiguous (cut level)',
@@ -1234,7 +1233,7 @@ const GATE_SKIPS_EN = {
 const gateText = (g, lang) => {
   if (lang !== 'en') return { label: g.label, detail: g.detail };
   const en = GATE_LABELS_EN[g.id];
-  // 문지방은 여전히 문 자체에서 계산됩니다. 중국어/한국어 태그에 나타나는 숫자를 순서대로 입력하세요. {0} {1}
+  // 문지방은 여전히 문 자체에서 계산됩니다. 한국어 태그에 나타나는 숫자를 순서대로 입력하세요. {0} {1}
   const nums = String(g.label).match(/\d+(?:\.\d+)?/g) ?? [];
   const label = en ? en.replace(/\{(\d)\}/g, (m, i) => nums[Number(i)] ?? m) : g.label;
   return { label, detail: GATE_SKIPS_EN[g.detail] ?? g.detail };
