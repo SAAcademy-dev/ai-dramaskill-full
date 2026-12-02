@@ -40,6 +40,7 @@ test('대본 접수부터 요청 재개와 합본 전달까지', t => {
   const afterScript = advance();
   assert.equal(afterScript.actor, 'agent');
   assert.equal(afterScript.file, 'staging.json');
+  assert.equal(afterScript.announcement, '완료한 작업 · 대본 정리 / 다음 작업 · 장면별 인물 배치와 동선 정리');
   for (const name of ['staging', 'storyboard']) {
     copyFileSync(join(root, `skills/novel-${name}/examples/나루터-${name}.json`), path(name + '.json'));
   }

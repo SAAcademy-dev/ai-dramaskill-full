@@ -7,13 +7,13 @@ import { advanceReference, compareToReference, findReferenceVideo } from './refe
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const stages = [
-  ['source.txt', '받은 대본 원문을 그대로 저장하세요.'],
-  ['outline.json', '원문에서 회차와 장면 순서를 정리하세요.'],
-  ['cast.json', '배역과 인물별 기준 이미지 프롬프트를 작성하세요.'],
-  ['art.json', '장소와 소품별 기준 이미지 프롬프트를 작성하세요.'],
-  ['script.json', '원래 대사와 순서를 유지해 대본을 구조화하세요.'],
-  ['staging.json', '장면마다 인물 위치와 동선을 정리하세요.'],
-  ['storyboard.json', '첫 장면부터 컷별 구도, 행동, 대사와 길이를 정하세요.'],
+  ['source.txt', '대본 원문 저장', '받은 대본 원문을 그대로 저장하세요.'],
+  ['outline.json', '작품 개요 정리', '원문에서 회차와 장면 순서를 정리하세요.'],
+  ['cast.json', '인물 설정', '배역과 인물별 기준 이미지 프롬프트를 작성하세요.'],
+  ['art.json', '장소와 소품 설정', '장소와 소품별 기준 이미지 프롬프트를 작성하세요.'],
+  ['script.json', '대본 정리', '원래 대사와 순서를 유지해 대본을 구조화하세요.'],
+  ['staging.json', '장면별 인물 배치와 동선 정리', '장면마다 인물 위치와 동선을 정리하세요.'],
+  ['storyboard.json', '컷별 콘티 작성', '첫 장면부터 컷별 구도, 행동, 대사와 길이를 정하세요.'],
 ];
 
 /** 제작요청.md의 「경로: …」 줄 → 'flow' | 'higgsfield' | 'other' | null */
@@ -69,9 +69,11 @@ function advance(project, done) {
     }
     done.push('reference.json');
   }
-  for (const [file, instruction] of stages) {
+  let completed;
+  for (const [file, label, instruction] of stages) {
     if (!existsSync(path(file))) return {
       stage: '자료 준비', actor: 'agent', route, file,
+      announcement: completed ? `완료한 작업 · ${completed} / 다음 작업 · ${label}` : `먼저 ${label}부터 진행합니다.`,
       next: `${instruction} ${file}을 저장한 뒤 같은 작품 폴더에 produce.mjs를 다시 실행해 다음 단계를 진행하세요.`,
     };
     if (!read(file).trim()) throw new Error(`${file} 파일이 비어 있습니다.`);
@@ -80,6 +82,7 @@ function advance(project, done) {
       catch (error) { throw new Error(`${file}의 JSON 형식을 확인하세요. ${error.message}`); }
     }
     done.push(file);
+    completed = label;
   }
   const board = 'skills/novel-storyboard/scripts/novel-storyboard.mjs';
   const context = ['storyboard.json', '--script', 'script.json', '--cast', 'cast.json', '--art', 'art.json', '--outline', 'outline.json'];
