@@ -2,6 +2,10 @@
 
 소설을 AI 숏드라마 제작에 필요한 자료로 바꾸는 에이전트 스킬 모음입니다. 각색 개요부터 인물·미술 설정, 대본, 씬 배치, 콘티까지 만들 수 있습니다. 캐릭터 참조 이미지 스킬은 창작 인물에도 독립적으로 사용할 수 있습니다.
 
+## 바로 시작하기
+
+저장소 폴더에서 Codex 또는 Claude Code를 열고, [공용 프롬프트](WORKFLOW.md#복사해서-쓰는-프롬프트)를 채팅에 붙여넣으세요. 저장소 안의 스킬 파일을 직접 읽는 방식이므로 별도 스킬 등록이 필요 없습니다. [단계별 산출물과 현재 구현 범위](WORKFLOW.md)도 확인할 수 있습니다.
+
 ## 제작 흐름
 
 ```mermaid
@@ -33,7 +37,7 @@ flowchart TD
 
 인물 소개, 줄거리, 대사, 장면 설명과 보고서는 기본적으로 한국어입니다. 영어 화면은 `--lang en`으로 선택할 수 있습니다. 이미지·TTS 프롬프트와 H3 기본 프롬프트는 영어로 작성합니다. 원문을 인용할 때는 원래 언어와 문장을 유지합니다.
 
-## 설치
+## 선택 설치
 
 Node.js 18 이상과 스킬을 실행할 수 있는 에이전트 환경이 필요합니다. 별도 npm 패키지 설치는 필요하지 않습니다.
 
@@ -49,13 +53,6 @@ cd ai-dramaskill
 ./scripts/install.sh novel-characters   # 스킬 하나만 설치
 ./scripts/install.sh --claude           # Claude Code에만 설치
 ./scripts/install.sh --uninstall        # 심볼릭 링크 제거
-```
-
-설치 후 다음과 같이 소설 파일을 지정할 수 있습니다.
-
-```text
-/novel-outline ./내소설.txt
-/novel-characters ./내소설.txt
 ```
 
 `character-refs`에서 이미지를 생성하려면 ComfyUI, Codex의 이미지 생성 기능, OpenAI 이미지 API, 사용자 지정 명령 중 하나를 설정합니다.
