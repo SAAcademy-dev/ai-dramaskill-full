@@ -1,8 +1,9 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, linkSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { dirname, extname, join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
-function probe(path) {
+export function probe(path) {
   const info = JSON.parse(execFileSync('ffprobe', [
     '-v', 'error', '-show_streams', '-show_format', '-of', 'json', path,
   ], { encoding: 'utf8', windowsHide: true }));
@@ -15,7 +16,7 @@ function probe(path) {
   return { path, video, audio, duration };
 }
 
-function joinClips(output, inputs) {
+export function joinClips(output, inputs) {
   if (!output || extname(output).toLowerCase() !== '.mp4' || !inputs.length) {
     throw new Error('사용법: node scripts/join-clips.mjs <결과.mp4> <01.mp4> [02.mp4 ...]');
   }
@@ -60,7 +61,7 @@ function joinClips(output, inputs) {
   }
 }
 
-try {
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) try {
   const [output, ...inputs] = process.argv.slice(2);
   joinClips(output && resolve(output), inputs.map((path) => resolve(path)));
   console.log(`합본 저장: ${resolve(output)}`);
