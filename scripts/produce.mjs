@@ -5,6 +5,8 @@ import { fileURLToPath } from 'node:url';
 import { joinClips, probe } from './join-clips.mjs';
 import { advanceReference, compareToReference, findReferenceVideo } from './reference.mjs';
 
+import { INPUT_GUIDE } from '../skills/novel-storyboard/scripts/handoff.mjs';
+
 const root = fileURLToPath(new URL('../', import.meta.url));
 const stages = [
   ['source.txt', '대본 원문 저장', '받은 대본 원문을 그대로 저장하세요.'],
@@ -72,7 +74,7 @@ function advance(project, done) {
   let completed;
   for (const [file, label, instruction] of stages) {
     if (!existsSync(path(file))) return {
-      stage: '자료 준비', actor: 'agent', route, file,
+      stage: '자료 준비', actor: 'agent', route, file, destination: INPUT_GUIDE[route],
       announcement: completed ? `완료한 작업 · ${completed} / 다음 작업 · ${label}` : `먼저 ${label}부터 진행합니다.`,
       next: `${instruction} ${file}을 저장한 뒤 같은 작품 폴더에 produce.mjs를 다시 실행해 다음 단계를 진행하세요.`,
     };
@@ -115,7 +117,7 @@ function advance(project, done) {
   const required = route === 'flow' ? actors : route === 'other' ? missing : [];
   if (required.length) return {
     stage: '참조 이미지', route, handoff: ROUTE_HANDOFF[route] ?? [], actors, images: required,
-    next: route === 'flow' ? 'Google Flow에 사용할 배우 사진을 준비하세요.'
+    next: route === 'flow' ? INPUT_GUIDE.flowPhoto
       : '선택한 이미지 도구로 남은 기준 이미지를 생성하세요.',
   };
   // 교안 경로는 사용자가 서비스 화면에서 생성하고 완성본을 내려받는다(Flow: Scenebuilder 다운로드, Higgsfield: Export ZIP).
@@ -125,8 +127,8 @@ function advance(project, done) {
       route,
       handoff: ROUTE_HANDOFF[route],
       next: route === 'flow'
-        ? 'production/flow/flow.md를 전달하세요. 사용자가 Flow에서 카드 순서대로 만들고 Scenebuilder에서 장면 전체를 내려받으면 작품 폴더에 final.mp4로 저장하게 하세요.'
-        : 'production/higgsfield/README.md 순서대로 script.txt를 올리게 하세요. Export → Download ZIP으로 받은 회차 영상을 작품 폴더에 final.mp4로 저장하게 하세요.',
+        ? INPUT_GUIDE.flow
+        : INPUT_GUIDE.higgsfield,
     };
   }
 
