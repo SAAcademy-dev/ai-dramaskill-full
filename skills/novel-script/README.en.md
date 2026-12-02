@@ -7,7 +7,7 @@ Screenwriting for AI short drama: turns novel-outline's per-episode synopses int
 One line is held firmly though: **dialogue is structured data, not prose.**
 
 - **Beat flow** — every scene is an alternating sequence of action beats and dialogue lines: one event per action beat (narrative prose), every line carrying its speaker and delivery note. Lines feed straight into per-line TTS; action beats are what the picture has to do
-- **Per-episode time budget** — dialogue converts at reading speed (4.5 chars/sec by default), action at a fixed per-beat estimate (2.5s). Every episode must land within ±15% of target. **A three-minute episode is three minutes** — overruns are caught here, not in the generation pipeline
+- **Per-episode time budget** — dialogue converts at reading speed (6.5 characters per second by default), action at a fixed per-beat estimate (2.5s). Every episode must land within ±15% of target. **A three-minute episode is three minutes** — overruns are caught here, not in the generation pipeline
 - **Hook + cliffhanger** — on paper for every episode, and **the hook is the first beat, not a label**: `hookBeat` claims its concrete image, gated to the episode's first 3 beats (cold open); beats promised by the outline must be claimed by actual scenes
 - **Voice-over convention** — `VO` marks inner voice and narration, whose voice goes in the delivery note; the line book groups VO separately
 
@@ -21,7 +21,7 @@ Same stance as the other three skills in this repo: **a checklist the model grad
 | Gate | Rule |
 | --- | --- |
 | **Episode duration** | estimate within ±15% of `targetSeconds` (speed, per-beat seconds and tolerance all tunable via `params`) |
-| Line length | ≤ 35 chars — a line you can't say in one breath can't be generated either |
+| Line length | ≤ 50 characters excluding spaces — a line you can't say in one breath can't be generated either |
 | Speaker legality | speaker must be in the scene's cast, or explicitly `VO` |
 | Hook & cliff on paper | `hook` / `cliff` required per episode |
 | **Hook lands in the first 3 beats** | `hookBeat` claims where the hook's concrete image appears — the cold open is a gate, not a habit, so the hook and the actual opening can never drift apart |
@@ -70,7 +70,7 @@ node scripts/novel-script.mjs render script.json --html --outline outline.json -
 node scripts/novel-script.mjs render script.json --html --lang en --outline outline.json --art art.json > script-report.html
 ```
 
-The report UI defaults to Chinese; `--lang en` renders it fully in English.
+The report UI defaults to Korean; `--lang en` renders it fully in English.
 
 ## Limits
 
@@ -85,7 +85,7 @@ The report UI defaults to Chinese; `--lang en` renders it fully in English.
 node scripts/selftest.mjs
 ```
 
-154 assertions — timing engine, stats, gate-defeating cases, seed, rendering (both UI languages), export. No model calls, runs in about a second.
+209 assertions — timing engine, stats, gate-defeating cases, seed, rendering (both UI languages), export. No model calls, runs in about a second.
 
 The bundled example (`examples/나루터-script.json`) is a **complete 6-episode script** — 9 scenes, 123 lines, every episode inside the ±15% band, all gates passing against the outline and art fixtures.
 

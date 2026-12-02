@@ -1,6 +1,6 @@
 ---
 id: insert-beat
-name: 악센트 삽입
+name: 인서트로 강조하기
 name_en: Insert beat
 cuts: [1, 1]
 sizes: [close, extreme-close]

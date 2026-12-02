@@ -17,3 +17,7 @@ limitations under the License.
 
 The bundled sample story `skills/novel-characters/examples/나루터.txt` is a Korean translation of an original
 work written for the upstream project and is covered by the same license.
+
+The Korean edition revises the documentation and localizes the bundled examples.
+Contribution credit retained from the change history:
+- Aibrother258 contributed the shared character-art style change (PR #7).

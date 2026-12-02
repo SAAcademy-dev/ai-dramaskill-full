@@ -1,6 +1,6 @@
 ---
 id: hands-tell
-name: 손 보증
+name: 손동작으로 감정 드러내기
 name_en: Hands tell it
 cuts: [1, 2]
 sizes: [close, extreme-close]

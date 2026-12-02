@@ -1,52 +1,36 @@
-# H3 영상 프롬프트 · 작성 규범(내장판)
+# H3 영상 프롬프트 작성
 
-방법론은 MiniMax-H3 공식 프롬프트 가이드(I2VA / 다중 이미지 정렬 모드)에서 배웠고, **이 skill 자체 문서로 내장했다 — 어떤 외부 skill 에도 의존하지 않는다.** 세그먼트마다 `h3Prompt` 를 이 문서대로 쓴다. 구조 부분은 품질 게이트가 글자 단위로 대조한다.
+세그먼트마다 `h3Prompt` 하나를 작성합니다. 컷 본문의 작성 기준은 [숏 본문](shot-writing.md)에 있습니다.
 
-**본문 내용을 어떻게 쓰는지(카메라 무빙 하나, 동작은 끝까지 해낼 수 있게, 대사는 글자 그대로, 소리는 층을 나눔, 화풍은 쓰지 않음)는 `shot-writing.md` 를 본다. 이 문서는 H3 고유의 문법과 필드만 다룬다.**
+## 언어와 구조
 
-## 언어 분담
+기본값 `promptLang: 'en'`은 정렬 문장, 필드 이름, 숏 본문을 영어로 작성합니다. `ko`를 지정하면 같은 구조를 한국어로 작성합니다. 대사와 가사, 화면에 실제로 나오는 글자는 원래 언어를 유지합니다.
 
-- **기본은 전체 영어**(`promptLang: 'en'`) — 공식 규범의 기준이다: 본문, 정렬 지시문, 필드 이름, 숏 표시 모두 영어. 캐릭터 이름은 금지(an old ferryman 같은 일반 신원을 쓴다)
-- 세 가지는 원래 언어를 유지한다(공식 규정): **대사**(`<d>[Korean] …</d>` 에 원문 그대로, 문장부호 하나도 바꾸지 않음, 게이트가 지켜봄), 노래 가사, 화면에 보이는 글자(영어 큰따옴표로 원문 그대로 인용)
-- **`<d>` 의 언어 태그는 대사 언어를 따른다**: 한국어 대사는 `<d>[Korean] …</d>`. 한글이 든 대사를 `[Korean]` 이 아닌 태그로 감싸면 `h3-dialogue` 게이트가 막는다
-- 영어 모드의 「`<d>` 밖에 CJK 금지」 검사는 한글도 CJK 로 본다. 한국어 대사는 `<d>[Korean]` 안에 있으므로 걸리지 않는다
-H3 프롬프트 언어는 `promptLang`으로 정합니다. 영어가 기본이며 `ko`로 한국어를 선택할 수 있습니다. 대사는 `<d>[Korean] …</d>`에 원문 그대로 넣습니다.
-
-## 구조(validate 가 글자 단위로 대조하는 부분)
+첫 줄에는 키프레임 정렬 문장을 씁니다. 첫 키프레임은 0.00초에, 나머지는 각 컷의 시작 시점에 맞춥니다. 이후 각 숏을 한 줄에 하나씩 적습니다. 두 번째 숏부터 시작 시점은 앞선 컷의 길이를 더해 계산합니다. 컷 길이를 수정하면 정렬 문장과 컷 시점을 함께 수정합니다.
 
 ```text
-How the reference pictures align with the target video — Picture 1 (from Shot 1) aligns with the 0.00-second mark of the target video; Picture 2 (from Shot 2) aligns with the 3.00-second mark of the target video; ….
-(컷이 하나뿐인 세그먼트는 공식 I2VA 고정 문장을 쓴다: For the target video, at 0.00 seconds into the target video, <Picture 1> (from [Shot 1]) is fully referenced.)
+How the reference pictures align with the target video — Picture 1 (from Shot 1) aligns with the 0.00-second mark of the target video; Picture 2 (from Shot 2) aligns with the 3.00-second mark of the target video.
 
 integrated_multimodal_description:
-[Shot 1] <Picture 1> 의 구도대로 인물과 상태를 고정한 다음, 이 몇 초 동안 일어나는 일, 카메라가 어떻게 움직이는지, 누가 무슨 말을 하는지 쓴다(전부 영어, **화풍 문장은 쓰지 않는다** — 화풍은 호출하는 쪽이 일괄로 덧붙인다).
-[Shot 2] At 00:03.000, the camera cuts to <Picture 2>: ……(**숏마다 독립된 한 줄**, 컷 시점으로 시작하고, 앞 컷 초 수의 누적과 같아야 한다)
+[Shot 1] In <Picture 1>, a young woman runs toward the pier. A tracking shot follows her from behind.
+[Shot 2] At 00:03.000, the camera cuts to <Picture 2>. In a static shot, an old ferryman (S1, a gravelly, unhurried voice) calls out <d>[Korean] 배 탑니다!</d>
 
-overall_soundscape: 영어 1–4문장: 환경음, 동작 소리, 말 아닌 사람 소리. 대사는 되풀이하지 않는다.
+overall_soundscape: Footsteps on wet planks and water lapping against the hull.
 
-non_diegetic_music: 영어 1–3문장으로 편성과 템포(인물은 못 듣고 관객만 듣는 소리). 없으면 N/A.
+non_diegetic_music: N/A
 ```
 
-한국어 모드(promptLang=ko)의 대응 token: 정렬 머리 `참조 그림과 타깃 영상의 정렬 — `, 항목 `그림 k(숏 k)는 타깃 영상의 X.XX초 지점에 정렬`(항목 사이 `; `), 단일 컷 문장 `타깃 영상의 0.00초 지점에서 그림 1(숏 1)을 완전히 참조한다.`, 필드 `통합 시청각 묘사:` / `전체 사운드스케이프:` / `비디제틱 음악:`, 숏 표시 `[숏 k] 00:0X.XXX에,`. 음악이 없으면 「없음」.
+컷이 하나인 영어 프롬프트의 첫 줄은 다음과 같습니다.
 
+```text
+For the target video, at 0.00 seconds into the target video, <Picture 1> (from [Shot 1]) is fully referenced.
+```
 
-첫 줄 정렬 지시문과 컷 시점은 **컷 초 수에서 유도한다.** 초 수를 고치고 프롬프트를 안 고치면 validate 가 그 자리에서 막는다.
+한국어 정렬 문장은 `참조 그림과 타깃 영상의 정렬 — `로 시작합니다. 항목은 `그림 k(숏 k)는 타깃 영상의 X.XX초 지점에 정렬` 형식이며 `; `로 구분합니다. 단일 컷은 `타깃 영상의 0.00초 지점에서 그림 1(숏 1)을 완전히 참조한다.`로 시작합니다. 필드 이름은 `통합 시청각 묘사:`, `전체 사운드스케이프:`, `비디제틱 음악:`입니다. 두 번째 숏부터 `[숏 k] 00:0X.XXX에,`로 시작합니다.
 
-## 언어별 카메라 무빙 단어
+## 화자와 사운드
 
-H3 고유의 것은 **단어의 언어**다: 영어 모드는 공식 단어(정적 샷 / 푸시인 / 추적 샷…), 한국어 모드는 표의 한국어 - 매니저가 `promptLang`에 따라 검사하며, **반드시 자체 라인 안에** 있어야 합니다.
-
-## 화자와 대사
-
-- 대사는 글자 그대로, 신원은 대사 밖에 쓴다(`shot-writing.md` 참고). H3 고유의 것은 **표기 방식**이다: 대사는 `<d>[Korean] …</d>` 에 넣고, `<d>` 안에는 언어 태그와 대사 원문만 둔다
-- 화자 번호 `(S1)` `(S2)` 는 세그먼트 전체에서 고정. 처음 나올 때 알아볼 정보를 충분히 준다(신원, 나이대, 음색, 말 빠르기). 같은 말을 여러 사람이 하면 `(S1,S2)`
-- **보이스오버**는 입술을 완전히 다문 상태로 표시합니다.
-- 화면에 실제로 보이는 글자(간판, 쪽지)는 영어 큰따옴표로 원문 그대로 인용하고 번역하지 않는다
-
-## 소리 필드 이름
-
-H3 필드로 군대면: 대사, 노래, 극 중 음악 → `integrated_multimodal_description`의 숏줄. 환경음과 동작 소리 → `overall_soundscape`. 음악이 없으면 기본 영어 모드는 `N/A`, 한국어 모드는 `없음`으로 씁니다.
-
-## H3 에서 키프레임을 참조하는 법
-
-메인 콘티 이미지(f1)는 0.00초에 고정되며 이 세그먼트 세계관의 완전한 기준이다. 각 `[Shot k]` 는 먼저 `<Picture k>` 로 이 컷의 구도와 인물 상태를 고정하고, 그다음 동작을 펼친다. 동작을 끝까지 해낼 수 있는지, 인물이 지금 어디 있는지가 그림과 맞아야 한다 — `shot-writing.md` 참고.
+- 카메라 무빙은 해당 숏의 줄에 씁니다. 영어와 한국어 표현은 [스키마의 어휘표](schema.md)를 따릅니다.
+- 한국어 대사는 문장부호까지 유지해 `<d>[Korean] …</d>`에 넣습니다. 인물의 역할, 나이대, 목소리, 말 빠르기는 대사 밖에 씁니다. 같은 세그먼트에서 화자 번호 `(S1)`, `(S2)`를 재사용하고, 함께 말하면 `(S1,S2)`로 표시합니다.
+- 보이스오버는 인물이 입을 다문 상태임을 함께 설명합니다. 간판이나 쪽지의 문구는 영어 큰따옴표 안에 원문을 넣습니다.
+- 대사, 노래, 극 중 음악은 해당 숏 줄에 둡니다. 발소리와 환경음은 `overall_soundscape`에, 관객만 듣는 음악은 `non_diegetic_music`에 둡니다. 배경음악이 없으면 영어는 `N/A`, 한국어는 `없음`을 씁니다.

@@ -46,8 +46,8 @@ node scripts/character-refs.mjs looks                                           
 
 | Preset | Names | Tested |
 | --- | --- | --- |
-| 애니메이션(기본값) | `anime` / `cartoon` / | Qwen, 4개 계층 모두 통과 |
-| 현실적인 사진 | `realistic` / | Qwen과 GPT, 여러 캐릭터 |
+| Anime (default) | `anime` / `cartoon` | Tested at all four tiers with Qwen |
+| Realistic photo | `realistic` / `photo` | Tested on multiple characters with Qwen and GPT |
 
 For your own style: `look-template anime > my-look.json`, edit it, then `--look my-look.json`. To change the style of an existing character, use `restyle`; every image becomes stale and you regenerate from the anchor. Style and character are separate layers, and style words are rejected in character descriptions — the same character under another preset is simply drawn another way.
 
@@ -89,7 +89,7 @@ node scripts/character-refs.mjs render out/아린/asset.json --out out/character
 node scripts/selftest.mjs
 ```
 
-233 assertions, no model calls, no quota. The Qwen and GPT Image adapters are checked against local mock servers; the full pipeline runs end to end with a custom command that produces blank white images.
+267 assertions, no model calls, no quota. The Qwen and GPT Image adapters are checked against local mock servers; the full pipeline runs end to end with a custom command that produces blank white images.
 
 ## Known limitations
 

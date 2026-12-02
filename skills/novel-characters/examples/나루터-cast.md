@@ -4,44 +4,44 @@
 
 ## 줄거리 요약
 
-민국의 이른 아침, 강물 위에는 짙은 안개가 여전히 남아 있었습니다. 40년 동안 나룻배를 탔던 늙은 뱃사공은 평소처럼 배를 타고 항해했습니다. 그 배에는 낡은 여행가방을 들고 혼자 허베이 건너 현 마을로 향하는 여학생 심지유, 빛 바랜 군복을 입고 오른손을 항상 주머니에 넣고 있는 남자 육행원, 짐을 잔뜩 짊어진 세일즈맨 호 영감이 차례로 탑승했다. 네 사람이 같은 배를 타고 강을 건넜는데, 각자는 각자의 암묵적인 출발지와 목적지를 가지고 있었습니다. 안개는 점점 더 짙어졌고, 배가 해안을 떠났을 때 강에는 아무것도 보이지 않았습니다.
+1930년대 초, 짙은 안개가 내려앉은 강나루에서 주 노인이 여느 날처럼 배를 띄운다. 낡은 여행 가방을 안은 여학생 심지유, 외투 주머니에서 오른손을 빼지 않는 육행원, 방울 달린 짐짝을 멘 행상 호 영감이 차례로 배에 오른다. 저마다 말하지 못한 사정을 안고 탄 나룻배는 곧 안개 속으로 사라진다.
 
 ---
 
 ## 심지유 (심 학생)
 
-> 주인공 · 나는 열아홉 살에 낡은 여행가방을 품에 안고 하얀 손가락 관절에 모든 두려움을 안고 홀로 허베이를 횡단했습니다.
+> 주인공 · 낡은 여행 가방을 품에 안고 홀로 강을 건너는 열아홉 살 여학생.
 
 ### 인물상
 
 - **성별**: 여성
 - **나이**: 열아홉 살
-- **신분**: 혼자 카운티로 북쪽으로 가는 학생, 여행자
-- 예약됨 / 경고 / 완고한 / 도움을 요청하는 것을 잘 하지 못한다
+- **신분**: 강 건너 북쪽 읍내로 향하는 여학생
+- 과묵함 / 경계심 / 고집 / 독립심
 
-**외모** 몸이 가늘고 습관적으로 안으로 움츠러드는 편이다. 두 개의 긴 머리띠를 착용하고 끝 부분에 색이 바랜 빨간색 밧줄을 묶습니다. 남색 학생복을 입고 있었는데, 세탁 후 칼라가 하얗게 변했다. 그는 늘 낡은 여행가방을 품에 안고 있었고, 그의 관절은 분투로 인해 하얗게 질려 있었습니다. (추론) 섬세한 얼굴과 큰 눈을 가지고 있으며, 사람을 주의 깊게 본다.
+**외모** 마른 체형에 어깨를 조금 움츠린다. 두 갈래로 땋은 머리 끝에 빛바랜 붉은 끈을 묶고 남색 학생복을 입었다. 가방을 움켜쥔 손마디가 하얗게 질려 있다. (추정) 가는 얼굴선에 눈이 크다.
 
-**성품** 그는 매우 부드럽게 말하며 마지막에는 마치 예의바르던, 불확실하던 모든 사람에게 무언가를 확인하는 것처럼 항상 위쪽으로 말을 합니다. 그는 내내 물을 내려다보았고 거의 누구도 쳐다보지 않았습니다. 행방을 묻자 그는 고개를 저으며 고개를 저었다. 그는 자신의 상황에 대해 아무 말도 하기보다는 막연한 태도를 취하는 사람이었습니다.
+**성품** 목소리가 작고 문장 끝이 살짝 올라간다. 배에 오른 뒤에는 물만 내려다본다. 행선지를 묻는 말에는 고개만 움직인다.
 
-**동기** 강을 건너 북쪽으로 군청 소재지로 향합니다. 왜 혼자 가야 했는지, 무엇을 했는지에 대해서는 그녀는 한 번도 말하지 않았습니다.
+**동기** 강을 건너 북쪽 읍내로 가려 한다. 혼자 가는 이유와 가방에 든 것은 밝히지 않는다.
 
-**캐릭터 아크** 이 구역에는 고요함이 있었습니다. 안개 속의 배에 가득 찬 사람들 사이에서 그녀는 아무것도 설명하지 않은 유일한 사람이었습니다. (추론)
+**캐릭터 아크** 낯선 이들이 말을 걸어도 끝까지 사정을 털어놓지 않는다.
 
 **관계**
 
-- 주 노인 — 길을 물어본 뱃사공
-- 호 영감 — 그가 이야기하고 아끼던 동료 선원들
-- 육행원 — 같은 배를 탄 낯선 사람들, 서로를 바라보며
+- 주 노인 — 건너편 읍내까지 걸리는 시간을 알려 달라고 한 뱃사공
+- 호 영감 — 혼자 가느냐며 먼저 말을 건 동승객
+- 육행원 — 말없이 두 차례 눈길을 보낸 동승객
 
 **원문 근거**
 
-> 그녀는 열아홉 살이었는데, 두 가닥의 땋은 머리 끝에 빛 바랜 붉은색 밧줄이 묶여 있었습니다.
+> 열아홉 살인 그는 두 갈래로 머리를 땋아 끝에 빛바랜 붉은 끈을 묶었다.
 
-> 그녀는 팔에 낡은 여행가방을 안고 있었는데, 힘을 다하다 보니 관절이 하얗게 변했습니다.
+> 낡은 여행 가방을 얼마나 세게 끌어안았는지 손마디가 하얗게 질려 있었다.
 
-> 그녀는 매우 부드럽게 말했고, 마치 모든 사람에게 무언가를 확인하는 것처럼 끝 부분에서 항상 조금 더 높은 목소리로 들렸습니다.
+> 말투는 부드러웠고, 뭔가를 확인받고 싶은 사람처럼 말끝이 조금씩 올라갔다.
 
-> 심지유는 고개를 끄덕인 후 고개를 저었습니다.
+> 심지유는 고개를 끄덕였다가 이내 가로저었다.
 
 ### 비주얼
 
@@ -53,7 +53,7 @@
 A slender nineteen-year-old Chinese girl of the 1930s with shoulders drawn slightly inward, wearing a dark navy-blue student tunic with a plain white collar and a mid-calf skirt, holding a battered brown leather suitcase in one hand. oval face with soft rounded cheeks and a delicate jaw, large dark wary eyes with slightly heavy lower lids, straight fine eyebrows, small straight nose, thin lips held lightly closed, a quiet apprehensive expression; centre-parted black hair drawn back into two long braids tied at the tips with faded red string. Young skin with visible pores across the nose and cheeks, uneven tone, faint capillaries at the nostrils and ear rims, subtle subsurface scattering where light passes the ear edge; eyes with a wet specular highlight, moist lower lid, visible iris fibres and a soft limbal ring; eyelids and eyebrows slightly asymmetric — no two sides identical; individual flyaway hair strands breaking the silhouette at the hairline and along the braids. Cotton twill with a visible weave, softened and slightly shiny at the elbows and cuffs from wear, the skirt falling with real weight and self-shadowing inside the pleats; the leather suitcase scuffed to a paler tone at the corners with the grain still readable. Three-quarter view, waist-up, plain neutral background. Soft directional key light from the upper left with a cool fill, gentle falloff, ambient occlusion under the chin and in the folds; shallow depth of field with the face in sharpest focus. muted ink-blue and cold grey palette, 1930s Republican-era China, soft misty morning light, readable silhouette from every angle.
 ```
 
-1930년대 중국 소녀, 19세, 마른 체형에 어깨가 약간 들어가 있습니다. 그녀는 심플한 화이트 칼라와 종아리까지 내려오는 스커트가 달린 남색 학생복을 입었습니다. 그녀의 손에는 낡은 갈색 가죽 가방을 들고 있었습니다. 타원형의 뺨 라인은 부드러우며, 기민한 한 쌍의 큰 눈, 눈꺼풀은 약간 두껍고, 눈썹은 가늘고 곧으며, 콧등은 작고 곧으며, 입술은 살짝 오므리고 있으며, 표정은 조용하고 불안합니다. 가운데 가르마로 갈라진 검은 머리는 두 개의 긴 땋은 머리로 빗어지고, 끝에는 빛 바랜 붉은색 끈이 달려 있다. 코와 볼에 젊은 피부와 모공, 고르지 못한 피부톤이 보이고 코와 귀 가장자리에 미세한 모세혈관이 있으며 귓바퀴 가장자리가 투명합니다. 눈에는 촉촉한 하이라이트, 촉촉한 아래 눈꺼풀, 홍채 섬유 및 부드러운 홍채 고리가 있습니다. 눈꺼풀과 눈썹은 약간 비대칭입니다. 헤어라인과 땋은 머리 가장자리에 미세한 부러진 털이 있습니다. 목화 트윌의 질감이 눈에 띄고, 팔꿈치와 소맷단은 착용으로 인해 윤기가 나고, 처진 스커트 주름은 실제 무게감과 자체 그림자를 가지고 있습니다. 여행 가방의 모서리는 흰색으로 광택이 나고 가죽 결이 여전히 보입니다. 3/4 뷰, 절반 길이, 순수 중립 배경입니다. 왼쪽 상단의 부드러운 주 조명은 차가운 톤의 보조 조명과 짝을 이룹니다. 빛 감쇠는 자연스럽습니다. 턱과 옷의 주름 아래에 주변 폐색이 있습니다. 피사계 심도가 얕아 얼굴이 가장 사실적입니다.
+1930년대 중국의 열아홉 살 여학생. 남색 학생복과 흰 깃, 종아리까지 오는 치마를 입고 닳은 갈색 가죽 가방을 쥐고 있다. 부드러운 타원형 얼굴, 경계하는 눈빛, 붉은 끈으로 묶은 두 갈래 땋은 머리. 무채색 배경의 3/4 각도 흉상으로, 왼쪽 위의 부드러운 주 조명과 차가운 보조광을 사용한다. 얕은 심도로 얼굴과 가방 가죽의 마모를 살린다.
 
 **네거티브 프롬프트**
 
@@ -69,12 +69,12 @@ Single character model sheet on ONE 16:9 landscape canvas (widescreen, width to 
 
 ### 목소리
 
-- **음색**: 얇은 가슴 지지대를 갖춘 부드럽고 숨쉬는 젊은 여성 목소리
-- **음높이**: 중간에서 높음
-- **말 속도**: 천천히, 중요한 단어 앞에 잠깐 멈춤
-- **억양**: 표준 만다린, 뚜렷한 지역적 풍미 없음
-- **감정**: 테스트하고, 경계하고, 뭔가를 가져보세요 유지
-- **비유하자면**: 낯선 곳에서 길을 묻지만 더 이상 물어보는 것을 두려워하는 사람처럼.
+- **음색**: 숨이 가볍게 섞인 부드러운 여성 목소리
+- **음높이**: 중고음
+- **말 속도**: 조금 느리며 중요한 단어 앞에서 잠시 멈춤
+- **억양**: 지역색이 옅은 표준 중국어 억양
+- **감정**: 조심스럽고 경계하는 기색
+- **비유하자면**: 처음 보는 사람에게 조심스럽게 길을 묻는 목소리
 
 **음색 프롬프트 · TTS 엔진에는 이것을**
 
@@ -86,36 +86,36 @@ Single character model sheet on ONE 16:9 landscape canvas (widescreen, width to 
 
 ## 육행원 (육)
 
-> 주요 인물 · 20대 중반의 남자는 코트 주머니에 오른손을 찔러넣고 있었고, 천 사이로 뭔가 딱딱하게 쥐고 있는 것이 보였다.
+> 주요 인물 · 빛바랜 군용 외투를 입고 오른손을 주머니에 넣은 채 뱃머리를 지키는 여행자.
 
 ### 인물상
 
 - **성별**: 남성
-- **나이**: 스물일곱 살인가 여덟 살인가
-- **신분**: 군인처럼 행동하는 신원불명의 여행자
-- 경계하라 / 결정적인 / 침묵 / 위협적이다
+- **나이**: 스물일곱이나 스물여덟 살
+- **신분**: 군인처럼 행동하는 신원 미상의 여행자
+- 경계심 / 결단력 / 과묵함 / 절제
 
-**외모** 몸은 마르고 키가 크다. 얼굴은 매우 얇고, 광대뼈는 매우 높으며, 오른쪽 눈썹뼈에는 2인치 길이의 오래된 흉터가 있습니다. 회색빛 군복을 입은 그의 어깨에는 한 겹의 젖은 안개가 내리고, 칼라는 얼굴의 절반을 덮을 정도로 끌어올려졌다. (추론) 짧은 머리, 낡은 부츠.
+**외모** 키가 크고 마른 체형이다. 광대뼈가 도드라지고 오른쪽 눈썹뼈에 오래된 흉터가 있다. 회색 군용 외투의 깃을 세워 얼굴 절반을 가린다. (추정) 머리는 짧고 부츠는 오래 신어 닳았다.
 
-**성품** 그는 누구 하나 지지하지 않은 채 배에 올라 1피트 너비의 물을 단 한 걸음에 건넜다. 그의 부츠 밑창이 배의 판자를 두드리는 소리가 났다. 그는 마치 명령을 내리는 것처럼 빠르고 또렷하게 말했다. 그는 항해 내내 배의 뱃머리에 꼼짝도 하지 않고 서 있었고, 오른손은 항상 주머니에 넣었습니다. 심지유를 바라보는 사람은 눈이 짧고 아무 말도 하지 않았습니다. 그는 관찰하고 있었지만 참여하지는 않았습니다.
+**성품** 부축받지 않고 배에 올라 짧고 또렷하게 출항을 요구한다. 배가 떠난 뒤에는 오른손을 외투에 넣은 채 뱃머리에서 주위를 살핀다.
 
-**동기** 강을 건너야 하고, 빨리 건너야 합니다. 그의 주머니에 있는 딱딱한 물건의 목적은 본문에 설명되어 있지 않습니다. (추론)
+**동기** 서둘러 강을 건너려 한다. 주머니 속 물건을 어떤 목적에 쓸지는 드러나지 않는다.
 
-**캐릭터 아크** 아직도. 유일한 느슨함은 심지유를 마지막으로 되돌아본 것이었습니다. 이는 첫 번째 모습보다 더 많은 것입니다. (추론)
+**캐릭터 아크** 처음부터 관찰만 하다가 마지막 순간 심지유에게 한 번 더 눈길을 준다.
 
 **관계**
 
-- 주 노인 — 승객들은 그에게 항해를 촉구합니다.
-- 심지유 — 같은 배에 탄 낯선 사람이 그녀를 두 번이나 알아차렸어요
-- 호 영감 — 같은 배를 탄 사람들, 소통은 안 돼
+- 주 노인 — 배를 떠나자고 재촉한 뱃사공
+- 심지유 — 두 차례 눈길이 간 낯선 동승객
+- 호 영감 — 같은 배에 탔지만 말을 섞지 않은 동승객
 
 **원문 근거**
 
 > 회색 군용 외투 어깨에 안개가 엷게 내려앉았다.
 
-> 그의 얼굴은 매우 말랐고, 높은 광대뼈와 오른쪽 눈썹 뼈에 2인치 길이의 오래된 흉터가 있습니다.
+> 여윈 얼굴에 광대뼈가 도드라졌고, 오른쪽 눈썹뼈 위로 손가락 두 마디쯤 되는 오래된 흉터가 나 있었다.
 
-> 그는 마치 명령을 내리는 것처럼 빠르고 또렷하게 말했습니다. "배를 세우십시오."
+> 그는 명령하듯 짧고 또렷하게 말했다. "배를 띄우시오."
 
 > 외투 주머니에 넣은 오른손이 무언가 단단한 것을 쥐고 있었다.
 
@@ -129,7 +129,7 @@ Single character model sheet on ONE 16:9 landscape canvas (widescreen, width to 
 A lean, rigidly upright Chinese man in his late twenties, wearing a washed-out grey military wool greatcoat with the collar turned up, worn leather boots, right hand in the coat pocket. gaunt angular face, high sharp cheekbones, hollow cheeks, square set jaw, flat unblinking dark eyes under a heavy brow, a two-inch pale old scar cutting across the right brow ridge, straight thin mouth, hard guarded expression; short cropped black hair with high shaved sides. Weather-toughened skin with visible pores, uneven tone and a coarse shaved-stubble shadow along the jaw, faint capillaries at the nostrils; the brow scar sits slightly raised with paler, shinier tissue than the skin around it; eyes with a wet specular highlight, visible iris fibres, reddened inner corners; eyelids and brows noticeably asymmetric; short hair with individual flyaway hair strands breaking the crown silhouette. Heavy wool melton with a visible weave and nap and pilling at the cuffs, shine worn into the elbows and the seat of the coat, the skirt of the greatcoat hanging with real weight and deep self-shadowed folds; leather boots creased across the instep and polished dull at the toe. Three-quarter view, waist-up, plain neutral background. Soft directional key light from the upper left with a cool fill, gentle falloff, ambient occlusion under the chin and in the folds; shallow depth of field with the face in sharpest focus. muted ink-blue and cold grey palette, 1930s Republican-era China, soft misty morning light, readable silhouette from every angle.
 ```
 
-키가 크고 뻣뻣한 20대 중반의 마른 중국 남자는 칼라가 접힌 회색 군용 코트를 입고 낡은 가죽 부츠를 신었습니다. 그의 오른손은 코트 주머니에 있었다. 그의 뺨은 가늘고, 광대뼈는 높고 날카로우며, 눈구멍은 깊고, 눈은 똑바르고 단단하며, 눈썹은 두껍고, 오른쪽 눈썹 뼈에 2인치 길이의 오래된 흉터가 있고, 입술은 가늘고 곧으며, 짧은 검은 머리가 양쪽으로 매우 높게 밀려있습니다. 바람과 햇빛에 노출된 거친 피부, 눈에 띄는 모공, 고르지 못한 피부톤, 턱에 푸른 수염 그림자, 코에 작은 모세혈관; 흉터가 주변보다 약간 올라가고 가볍고 밝아집니다. 눈에는 촉촉한 하이라이트와 홍채 섬유가 있고 눈의 모서리는 빨간색입니다. 눈꺼풀과 눈썹은 분명히 비대칭입니다. 짧은 머리에는 머리 꼭대기의 윤곽을 깨뜨리는 한 가닥의 머리카락이 있습니다. 두꺼운 모직물은 스웨이드와 소맷단에 필링이 보이고, 팔꿈치와 밑단은 폴리싱 처리되어 있다. 코트의 밑단은 무게로 인해 늘어지고 접힌 부분 깊숙이 그림자가 드리워집니다. 가죽 부츠의 발등 부분에 주름이 있고, 광택이 나는 발가락이 칙칙합니다. 3/4 뷰, 절반 길이, 순수 중립 배경입니다. 왼쪽 상단은 차가운 톤의 필 라이트가 포함된 소프트 키 라이트이며, 턱과 옷 접힌 부분에 앰비언트 셰이딩이 있습니다. 피사계 심도가 얕고 얼굴이 가장 사실적입니다.
+1930년대 중국의 마른 체형의 젊은 남성. 도드라진 광대뼈와 오른쪽 눈썹뼈의 오래된 흉터. 회색 군용 외투의 깃을 세우고 오른손을 주머니에 넣은 모습. 회색과 남색이 주를 이루는 3/4 각도 흉상으로, 배경을 단순하게 두고 얼굴과 외투의 결을 또렷하게 보여 준다.
 
 **네거티브 프롬프트**
 
@@ -145,12 +145,12 @@ Single character model sheet on ONE 16:9 landscape canvas (widescreen, width to 
 
 ### 목소리
 
-- **음색**: 공명이 좁고 따뜻함이 거의 없는 건조하고 집중된 바리톤
-- **음높이**: 중간 낮음
-- **말 속도**: 빠르고 짧게, 문장이 끝나자마자 멈춰라
-- **억양**: 북부 액센트와 선명한 발음을 지닌 만다린어
-- **감정**: 표면에는 파도가 없지만 아래에는 파도가 촘촘합니다.
-- **비유하자면**: 명령을 내리는 데 익숙하고 상대방의 대답이 필요하지 않은 사람처럼.
+- **음색**: 공명이 좁고 건조한 바리톤
+- **음높이**: 중저음
+- **말 속도**: 짧고 빠르게 말하며 문장 끝을 또렷이 끊음
+- **억양**: 북부 중국어 억양, 자음이 분명함
+- **감정**: 차분하지만 긴장감이 느껴짐
+- **비유하자면**: 명령을 짧게 내리고 상대의 답을 기다리지 않는 목소리
 
 **음색 프롬프트 · TTS 엔진에는 이것을**
 
@@ -162,38 +162,38 @@ Late-20s male, dry tight baritone, mid-low pitch, narrow resonant core, hard for
 
 ## 주 노인 (주 어르신)
 
-> 주요 인물 · 40년 동안 이 강에서 나룻배를 탔던 늙은 뱃사공의 한쪽 눈은 흰 눈이고, 다른 쪽 눈으로는 배를 타고 사람들이 오가는 모습을 본다.
+> 주요 인물 · 굽은 등으로 삿대를 밀며 사십 년째 같은 강을 건너는 뱃사공.
 
 ### 인물상
 
 - **성별**: 남성
-- **나이**: 70대쯤(추론)
-- **신분**: 나루터 뱃사공은 40년 동안 이 강에서 나룻배를 탔습니다
-- 침묵 / 인내 / 정교함 / 침착하게
+- **나이**: 일흔 살 안팎(추정)
+- **신분**: 사십 년째 이 나루터에서 배를 모는 뱃사공
+- 과묵함 / 인내심 / 노련함 / 침착함
 
-**외모** 그의 등은 완전히 당겨진 활처럼 굽어 있었다. 왼쪽 눈은 초기에 바람과 모래에 닳아서 하얀 그림자만 남았습니다. 웃을 때 남는 치아는 몇 개 남지 않습니다. (추론) 반죽은 풍수로 인해 짙은 갈색으로 물들어 계곡과 계곡이 있고, 손바닥은 수년 동안 장대를 쥐고 ​​있어서 두꺼워지고 변형되었습니다.
+**외모** 등이 활처럼 굽고 바람과 모래에 상한 왼쪽 눈에 하얀 막이 있다. 웃으면 성긴 이가 드러난다. (추정) 햇볕에 그을린 얼굴과 삿대를 쥐어 굳은 손바닥.
 
-**성품** 입을 열면 항상 목이 반쯤 삼킨 강물처럼 느껴지고, 텁텁하고 무거워집니다. 길을 물었을 때 그는 대답하지 않고 장대를 들고 반대편을 가리켰을 뿐입니다. 그는 지난 40년 동안 같은 질문을 너무도 많이 들었습니다. 그 과정에서 딱 한 번 웃었어요. 호 영감의 헛소리가 재미있었기 때문이다.
+**성품** 목소리가 잠기고 낮다. 손님이 길을 묻자 대답 대신 삿대로 건너편을 가리킨다. 호 영감의 농담을 듣고 한 번 웃는다.
 
-**동기** 보트를 운전해 보세요. 안개가 아무리 짙어도 그는 여전히 배를 항해할 수 있습니다. 이것이 40년 동안 그의 일상이었다.
+**동기** 안개가 짙어도 여느 날처럼 손님을 건너편에 데려다주려 한다.
 
-**캐릭터 아크** 아직도. 그는 강의 일부이지 여행으로 인해 변화된 사람이 아닙니다.
+**캐릭터 아크** 낯선 손님들의 사정과 상관없이 익숙한 항로를 따라 배를 몬다.
 
 **관계**
 
-- 심지유 — 젊은 뱃사공이 그에게 길을 묻고 있다
-- 호 영감 — 친숙하고 단골 손님이 그에게 놀림을 받았습니다.
-- 육행원 — 승객들은 그에게 항해를 촉구합니다.
+- 심지유 — 강 건너 길을 물어본 젊은 손님
+- 호 영감 — 농담을 건네는 낯익은 단골
+- 육행원 — 출항을 재촉한 손님
 
 **원문 근거**
 
-> 그는 40년 동안 이 강을 건너왔습니다. 등은 완전히 당겨진 활처럼 굽었고, 왼쪽 눈은 어린 시절 바람과 모래에 닳아 하얀 그림자만 남았다.
+> 그는 사십 년 동안 이 강에서 나룻배를 몰았다. 등은 활처럼 굽었고, 바람과 모래에 상한 왼쪽 눈에는 하얀 막이 끼었다.
 
-> 입을 열면 언제나 삼키지 못한 강물이 목에 걸린 듯한 느낌이 들어 목이 텁텁하고 무거워집니다.
+> 그가 입을 열 때마다 삼키다 만 강물이 목에 걸린 듯 텁텁한 소리가 났다.
 
 > 안개가 짙으면 제 손도 안 보여요.
 
-> 주 노인은 마침내 치아가 몇 개 남지 않은 채 미소를 지었습니다.
+> 주 노인은 그제야 성긴 이를 드러내며 웃었다.
 
 ### 비주얼
 
@@ -205,7 +205,7 @@ Late-20s male, dry tight baritone, mid-low pitch, narrow resonant core, hard for
 An elderly Chinese ferryman around seventy with a heavily hunched back, wearing a faded indigo padded jacket with frayed cuffs, rolled trousers and worn straw sandals, holding a long bamboo punting pole. deeply weathered face, sunken cheeks, prominent cheekbones, the left eye clouded a pale milky white while the right stays sharp, sparse grey stubble, a nearly toothless mouth caught in a faint weary smile; thin grey hair cropped close to a balding scalp. Old sun-damaged skin: age spots across the cheekbones and the backs of the hands, slack sagging under the jaw and eyes, visible pores and uneven pigmentation. Eyelids and brows are noticeably asymmetric. Wrinkles follow the expression muscles — nasolabial folds, crow’s feet fanning from the outer eye corners, horizontal forehead lines — never randomly scored. The clouded left eye is dulled and slightly sunken with a bluish-white film, while the right keeps a wet specular highlight and visible iris fibres. Sparse grey stubble with individual hairs; thin flyaway hair strands breaking the silhouette at the balding crown. Coarse hand-woven cotton with a visible weave, quilted and pilled, the indigo faded unevenly and rubbed pale at the shoulders and cuffs, patches sewn on in mismatched thread; the fabric hangs heavy and slack with deep self-shadowing in the folds; straw sandals frayed at the weave. Three-quarter view, waist-up, plain neutral background. Soft directional key light from the upper left with a cool fill, gentle falloff, ambient occlusion under the chin and in the folds; shallow depth of field with the face in sharpest focus. muted ink-blue and cold grey palette, 1930s Republican-era China, soft misty morning light, muted ink-blue and cold grey palette, 1930s Republican-era China, soft misty morning light, readable silhouette from every angle.
 ```
 
-몸이 심하게 굽은 70세쯤 된 중국의 늙은 뱃사공. 그는 소맷단이 해어진 빛바랜 남색 면 패딩 재킷을 입고, 말아올린 바지를 입고, 짚신을 신고, 손에는 긴 대나무 장대를 들고 있었습니다. 얼굴은 풍화되어 볼이 움푹 들어가고 광대뼈가 튀어나와 있습니다. 왼쪽 눈은 회색과 흰색 층으로 덮여 있지만 오른쪽 눈은 여전히 ​​깨끗합니다. 회색 수염은 드물고 이빨이 거의 없는 입에는 피곤한 미소가 있습니다. 백발이 가늘어 대머리 두피에 달라붙는다. 노년기의 햇빛에 손상된 피부: 광대뼈와 손등의 검버섯, 처진 턱살과 눈 밑, 눈에 띄는 모공 및 색소침착. 주름은 안면 근육(팔자 주름, 눈 바깥쪽 모서리에서 방사되는 까마귀 발, 이마의 수평선)을 따릅니다. 결코 무작위 라인이 아닙니다. 왼쪽 눈은 탁하고 어두우며 약간 함몰되어 청백색 막으로 덮여 있었고, 오른쪽 눈은 촉촉한 하이라이트와 홍채 섬유가 있었습니다. 그루터기는 뿌리에서 명확하게 정의됩니다. 탈모 부위에 미세한 떠다니는 털이 있습니다. 거친 손으로 짠 면, 퀼팅과 필링, 고르지 않게 바랜 인디고, 흰색으로 낡은 어깨와 소매, 다양한 색상의 실로 꿰매어진 패치; 천은 무겁고 느슨하게 늘어져 있으며 접힌 부분 깊숙이 그림자가 드리워져 있습니다. 짚신의 짜임새가 해어졌습니다. 3/4 뷰, 절반 길이, 순수 중립 배경입니다. 왼쪽 상단은 차가운 톤의 필 라이트가 포함된 소프트 키 라이트이며, 턱과 옷 접힌 부분에 앰비언트 셰이딩이 있습니다. 피사계 심도가 얕고 얼굴이 가장 사실적입니다.
+중국 강변 나루에서 오래 일한 뱃사공. 굽은 등, 왼쪽 눈의 옅은 백태, 햇볕에 그을린 피부, 성긴 이와 낡은 작업복이 특징이다. 무채색 배경에 3/4 각도로 배치하고, 부드러운 측광으로 얼굴의 주름과 옷감의 결을 살린다.
 
 **네거티브 프롬프트**
 
@@ -221,12 +221,12 @@ Single character model sheet on ONE 16:9 landscape canvas (widescreen, width to 
 
 ### 목소리
 
-- **음색**: 거친 목소리와 수증기 느낌이 나는 쉰 목소리의 낮은 바리톤입니다.
-- **음높이**: 낮음
-- **말 속도**: 천천히 단어 사이에 숨을 끌어
-- **억양**: 모호한 결말을 지닌 남부 수상 마을 악센트
-- **감정**: 기복이 거의 없고 피곤하고 차분함
-- **비유하자면**: 같은 파티에서 40년 동안 "Sail the boat"를 외쳐온 사람처럼, 그의 목소리는 오랫동안 닳아 없어졌습니다.
+- **음색**: 거칠고 쉰 저음의 바리톤
+- **음높이**: 저음
+- **말 속도**: 천천히 말하며 말 사이에 숨을 길게 쉼
+- **억양**: 말끝이 흐려지는 남부 강변 마을 억양
+- **감정**: 피곤하지만 침착하며 강약 변화가 적음
+- **비유하자면**: 오랫동안 같은 나루터에서 출항을 알리던 늙은 뱃사공의 목소리
 
 **음색 프롬프트 · TTS 엔진에는 이것을**
 
@@ -238,32 +238,32 @@ Single character model sheet on ONE 16:9 landscape canvas (widescreen, width to 
 
 ## 호 영감 (호 씨)
 
-> 조연 · 뚱뚱한 남자는 물건이 담긴 상자 두 개를 들고 걸을 때마다 세 번씩 소리를 냈습니다. 그 분만이 수많은 사람들의 침묵을 채웠습니다.
+> 조연 · 황동 방울이 달린 짐짝을 메고, 안개 낀 배 안의 적막을 수다로 채우는 행상.
 
 ### 인물상
 
 - **성별**: 남성
-- **나이**: 마흔 살
-- **신분**: 노점상
-- 직접 요리한 / 기밀 단어 / 열정적 / 잘 연결된
+- **나이**: 마흔 살 안팎
+- **신분**: 물건을 지고 다니며 파는 행상
+- 붙임성 / 수다스러움 / 눈치 / 다정함
 
-**외모** 통통한, 40대. 그의 머리는 땀으로 덮여 있었고, 웃을 때 그의 눈은 두 개의 슬릿으로 가늘어졌습니다. 그는 화물 상자 두 개를 들고 있었는데, 상자 모서리에 작은 황동 종 한 줄이 걸려 있었습니다. 한 걸음씩 걸을 때마다 벨이 세 번씩 울렸다. (추론) 짧은 갈색 천 코트, 소매는 팔꿈치까지 말려 올라가고 허리에는 벨트가 있습니다.
+**외모** 덩치가 통통하고 웃으면 눈이 가늘어진다. 이마에는 땀이 맺혀 있다. 황동 방울이 달린 상자 두 개를 멘다. (추정) 짧은 갈색 면 저고리의 소매를 팔꿈치까지 걷고 허리띠를 맨다.
 
-**성품** 그 목소리는 안개를 꿰뚫을 만큼 밝았고, 그 사람이 도착하기도 전에 그 목소리가 도착했다. 배에 오른 후에도 그들은 카운티 타운에 새로 문을 연 실크와 새틴 가게, 북쪽 전쟁에 대한 소식, 그리고 그의 쓸모없는 아들에 대해 계속 이야기했습니다. 그냥 시끄럽게 떠드는 것 같았는데, 배에서 심지유에게 "혼자 시골 마을에 가시나요?"라고 솔선해서 물어본 사람은 그 사람뿐이었습니다. "이 세상은 혼자 가기 힘들다"는 말은 농담보다 더 진지했다.
+**성품** 멀리서도 들릴 만큼 목청이 밝다. 배에 오른 뒤 읍내의 새 비단 가게, 북쪽 전쟁 소식, 아들 이야기를 쉬지 않고 늘어놓는다. 심지유에게 말을 걸 때는 농담 사이로 염려가 묻어난다.
 
-**동기** 이 배를 타고 반대편에 팔 물건을 줍으세요.
+**동기** 강 건너 읍내에서 짐에 든 물건을 팔려 한다.
 
-**캐릭터 아크** 순수한 개그부터 마지막 한숨까지, 배에서 상황을 털어놓은 유일한 사람은 바로 그였다. (추론)
+**캐릭터 아크** 농담으로 분위기를 띄우지만, 마지막에는 홀로 길을 나선 심지유의 사정을 걱정한다.
 
 **관계**
 
-- 주 노인 — 친숙하고 단골손님, 감히 그를 놀리세요
-- 심지유 — 솔선하여 대화하고 우려를 표현하는 동료 선원
-- 육행원 — 같은 배를 탄 사람들, 소통은 안 돼
+- 주 노인 — 농담을 주고받을 만큼 익숙한 뱃사공
+- 심지유 — 혼자 읍내로 가는지 묻고 걱정하는 동승객
+- 육행원 — 같은 배에 탔지만 말을 섞지 않은 동승객
 
 **원문 근거**
 
-> 그는 화물 상자 두 개를 들고 있었는데, 상자 모서리에 작은 황동 종 한 줄이 걸려 있었습니다. 한 걸음씩 걸을 때마다 벨이 세 번씩 울렸다.
+> 그는 상자 두 개를 멨다. 상자 모서리에 매달린 작은 황동 방울은 한 걸음마다 세 번씩 울렸다.
 
 > 머리는 땀에 흠뻑 젖었고, 웃을 때마다 눈이 가늘어졌다. 목소리는 안개를 뚫을 만큼 쩌렁쩌렁했다.
 
@@ -283,7 +283,7 @@ Single character model sheet on ONE 16:9 landscape canvas (widescreen, width to 
 A plump Chinese travelling peddler in his mid-forties, round soft body on stout short legs, wearing a short russet cotton jacket with sleeves rolled to the elbow and a cloth waist sash, carrying a shoulder pole with two wooden crates hung with small brass bells. round full face with fat cheeks pushed up so the eyes crease into thin happy slits, broad flat nose, wide grinning mouth, double chin, sweat beading on a high balding forehead with thinning hair at the sides. Ruddy sun-exposed skin with visible pores, broken capillaries across the cheeks and nose, a sheen of sweat on the forehead catching the light; eyelids and brows slightly asymmetric; laugh lines fanning deep from the eye corners and around the mouth, following the expression muscles; eyes nearly closed by the raised cheeks, with a wet specular highlight in the visible sliver; thinning hair with individual flyaway hair strands breaking the silhouette at the temples. Coarse cotton with a visible weave, sweat-darkened at the collar and under the arms, shine worn into the shoulder where the carrying pole rests, rolled cuffs holding a permanent crease, the cloth hanging with real weight and self-shadowing in the folds; the wooden crates worn smooth and pale at the handled edges. Three-quarter view, waist-up, plain neutral background. Soft directional key light from the upper left with a cool fill, gentle falloff, ambient occlusion under the chin and in the folds; shallow depth of field with the face in sharpest focus. warm palette of russet, mustard and brass, muted ink-blue and cold grey palette, 1930s Republican-era China, soft misty morning light, readable silhouette from every angle.
 ```
 
-중국의 40대 시골 세일즈맨은 통통한 몸매와 짧고 탄탄한 다리를 갖고 있다. 그는 소매가 팔꿈치까지 감겨져 있는 짧은 황토색 천 재킷을 입고, 허리에는 천 벨트를 두르고 어깨대를 착용합니다. 두 개의 나무 화물 상자 모서리에 작은 황동 종이 걸려 있습니다. 둥근 얼굴은 통통하고, 볼은 높게 튀어나오고, 눈은 움푹 패여 있고, 코는 넓고 납작하며, 입은 넓고 웃고 있으며, 이중턱, 땀방울이 맺힌 높은 대머리, 양쪽에 털이 희박하다. 태양으로 인한 장밋빛 피부에는 모공이 눈에 띄고, 뺨과 코의 모세혈관이 부러지고, 이마의 땀층이 빛을 반사합니다. 웃는 선은 눈가와 입 주위에서 얼굴 근육을 따라 깊숙이 퍼져 있습니다. 눈은 볼록하게 튀어나와서 거의 감겨져 있고, 노출된 라인에는 촉촉한 하이라이트가 있습니다. 희박한 털은 관자놀이 부분에 미세한 떠다니는 털을 가지고 있습니다. 무명천의 질감이 보이고 옷깃과 겨드랑이는 땀으로 흠뻑 젖어 있고 어깨봉을 눌렀던 곳은 닳아서 윤기가 나고 말아올린 소맷단에는 고정된 주름이 있고, 나무 상자는 손으로 잡았을 때 매끄럽고 흰색입니다. 3/4 뷰, 절반 길이, 순수 중립 배경입니다. 왼쪽 상단은 차가운 톤의 필 라이트가 포함된 소프트 키 라이트이며, 턱과 옷 접힌 부분에 앰비언트 셰이딩이 있습니다. 피사계 심도가 얕고 얼굴이 가장 사실적입니다.
+1930년대 중국의 마흔 살 안팎 행상. 동그란 얼굴, 웃을 때 가늘어진 눈과 이마에 맺힌 땀이 특징이다. 갈색 면 저고리의 소매를 걷고, 황동 방울이 달린 나무 상자 두 개를 멘다. 따뜻한 적갈색과 황동 색을 중심으로, 무채색 배경에서 얼굴과 거친 옷감의 결을 보여 준다.
 
 **네거티브 프롬프트**
 
@@ -299,12 +299,12 @@ Single character model sheet on ONE 16:9 landscape canvas (widescreen, width to 
 
 ### 목소리
 
-- **음색**: 강한 침투력을 지닌 밝고 금속성 테너
-- **음높이**: 중간에서 높음
-- **말 속도**: 빠르고, 문장이 하나로 연결되어 거의 숨이 안 쉬어지네요.
-- **억양**: 북부 악센트, 넓은 모음
-- **감정**: 외향적이고 쾌활하며 무방비 상태입니다.
-- **비유하자면**: 두 거리 떨어진 곳에서 당신을 부르는 소리가 들리는 사람처럼
+- **음색**: 밝고 금속성 울림이 도드라지는 테너
+- **음높이**: 중고음
+- **말 속도**: 빠르고 문장을 연달아 이어 말함
+- **억양**: 모음을 넓게 내는 북부 억양
+- **감정**: 쾌활하고 거리낌 없음
+- **비유하자면**: 멀리 떨어진 손님을 거리 건너에서 불러 세울 듯한 목소리
 
 **음색 프롬프트 · TTS 엔진에는 이것을**
 
