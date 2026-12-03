@@ -2115,7 +2115,9 @@ validate 와 checkup 은 실행할 때마다 게이트 결과를 현재 디렉�
 기록하지 않으려면 --no-log. 쓸 수 없으면 조용히 건너뛰며 검증 자체에는 영향이 없습니다.`;
 
 function readJson(path) {
-  return JSON.parse(readFileSync(resolve(path), 'utf8'));
+  const bytes = readFileSync(resolve(path));
+  const encoding = bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf-16le' : bytes[0] === 0xfe && bytes[1] === 0xff ? 'utf-16be' : 'utf-8';
+  return JSON.parse(new TextDecoder(encoding, { fatal: true }).decode(bytes));
 }
 
 function flag(rest, name, fallback = null) {
@@ -2275,27 +2277,24 @@ async function main(argv) {
       // 넘김 패키지: 사용자가 Google Flow / Higgsfield Studio 화면에 붙여넣을 자료. handoff = 둘 다.
       const { handoffFiles } = await import('./handoff.mjs');
       const imagesFlag = flag(rest, '--images', 'images');
+      const episode = flag(rest, '--episode');
       const sheets = resolve(imagesFlag);
       const pack = handoffFiles(board, ctx.script, {
-        names: namer(ctx), ctx, dir, imagesDir: imagesFlag,
+        names: namer(ctx), ctx, dir, imagesDir: imagesFlag, episode: episode ? Number(episode) : undefined,
+        style: flag(rest, '--style'),
         sheetExists: (file) => existsSync(join(sheets, file)),
       });
       const wanted = pack.files.filter((f) => protocol === 'handoff' || f.path.includes(`${protocol}/`) || f.path.endsWith('대본과-콘티.txt'));
+      if (protocol !== 'flow') {
+        const { publishHiggsfield } = await import('./higgsfield-files.mjs');
+        const state = publishHiggsfield(resolve(dir, 'higgsfield'), pack.higgsfield, {
+          choice: flag(rest, '--upload'), confirmation: flag(rest, '--confirm-upload'),
+        });
+        if (!state.upload) console.log(`기존 대본을 보존했습니다. 현재 콘티의 대본: ${state.current}`);
+      }
       for (const f of wanted) {
+        if (f.path.startsWith(dir === '.' ? 'higgsfield/' : `${dir}/higgsfield/`)) continue;
         mkdirSync(resolve(f.path, '..'), { recursive: true });
-        if (f.path.endsWith('higgsfield/script.txt')) {
-          try {
-            writeFileSync(f.path, f.content, { flag: 'wx' });
-          } catch (error) {
-            if (error.code !== 'EEXIST') throw error;
-            if (readFileSync(f.path, 'utf8') !== f.content) {
-              const candidate = resolve(f.path, '..', 'script.generated.txt');
-              writeFileSync(candidate, f.content);
-              console.log(`기존 업로드 대본을 보존했습니다. 새 자동 생성본: ${candidate}`);
-            }
-          }
-          continue;
-        }
         writeFileSync(resolve(f.path), f.content, 'utf8');
       }
       console.log(`✓ 대본과 콘티(교안 2쪽 형식) → ${resolve(dir, '대본과-콘티.txt')}`);

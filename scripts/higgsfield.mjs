@@ -1,0 +1,274 @@
+import { existsSync, mkdirSync, statSync } from 'node:fs';
+import { basename } from 'node:path';
+import { higgsfieldDestination } from '../skills/novel-storyboard/scripts/handoff.mjs';
+import { expandScript } from '../skills/novel-storyboard/scripts/novel-storyboard.mjs';
+import { uploadName } from '../skills/novel-storyboard/scripts/higgsfield-files.mjs';
+import { confirmationFile, digest, fileHash, hasReceivedMedia, inbox, projectFile, rangesFile, readRecord, receiveHiggsfield } from './higgsfield-media.mjs';
+import { readText, requestField, saveState } from './project-files.mjs';
+import { readReceipt, serviceProjectUrl } from './service-receipt.mjs';
+
+const dir = 'production/higgsfield/';
+const job = inbox + '/episode.job.txt';
+const lastJob = inbox + '/접수확인.json';
+const delivery = inbox + '/수신.json';
+const registration = 'image-registration-higgsfield.json';
+const projects = '[Higgsfield Short Drama 열기](https://higgsfield.ai/short-drama) → My projects';
+const route = 'higgsfield';
+const skill = 'drama-browser-input';
+const read = (project, file) => readText(projectFile(project, file));
+const hash = (project, file) => fileHash(projectFile(project, file));
+const readPlan = project => readRecord(project, dir + 'handoff.json');
+
+export function announceHiggsfield(step) {
+  const result = {
+    '영상 생성': '회차 대본과 배역 자료를 준비했습니다.',
+    '영상 수신': step.missingCuts?.length ? '받은 파일을 콘티와 대조했습니다.' : '기존 회차의 접수 기록을 찾았습니다.',
+    '접수 확인': '기존 작품을 식별할 접수 정보가 더 필요합니다.',
+    '제출 판본 대조': '등록 기록과 현재 제작 자료에 차이가 있습니다.',
+    '대본 선택': '기존 대본과 현재 콘티에서 만든 대본을 보존했습니다.',
+    '대본 대조': '원문·제작 대본·첨부 자료를 대조했습니다.',
+    '회차 준비': '기존 프로젝트의 마지막 단계를 찾았습니다.',
+    '회차 대조': '받은 자료에서 회차 영상을 찾았습니다.',
+    '클립 대조': '받은 클립을 콘티 컷과 연결할 준비가 됐습니다.',
+    '클립 편집': '원본 클립과 콘티의 길이를 대조했습니다.',
+    '합본 판본 대조': '기존 합본과 이번 제작 자료를 보존했습니다.',
+    '준비 상태 확인': '받은 파일의 회차와 순서를 확인했습니다.',
+    '수신 파일 선택': '작품에서 내보낸 자료 후보를 찾았습니다.',
+    '기존 합본 보관': '새로 받은 회차와 이전 합본을 확인했습니다.',
+  }[step.stage];
+  return result ? { ...step, announcement: `완료한 작업 · ${result} / 다음 작업 · ${step.next}` } : step;
+}
+
+function save(project, file, value) {
+  mkdirSync(projectFile(project, inbox), { recursive: true });
+  const path = projectFile(project, file);
+  const text = JSON.stringify(value, null, 2) + '\n';
+  if (!existsSync(path) || readText(path) !== text) saveState(path, value);
+}
+
+export function higgsfieldEpisode(project, request) {
+  const specified = requestField(request, '회차');
+  const episodes = readRecord(project, 'storyboard.json')?.episodes ?? [];
+  if (specified) {
+    const match = specified.match(/^(\d+)\s*화?$/u);
+    if (!match || !episodes.some(e => e.ep === Number(match[1]))) throw new Error('작품에서 맡긴 회차와 그 회차의 콘티를 확인하세요.');
+    return Number(match[1]);
+  }
+  if (episodes.length > 1) return null;
+  return episodes[0]?.ep ?? 1;
+}
+
+function uploadText(project, upload) {
+  const file = projectFile(project, upload);
+  if (/\.txt$/i.test(upload) && existsSync(file) && statSync(file).isFile()) {
+    try {
+      const body = readText(file);
+      if (body.trim() && !body.includes('\0')) return body;
+    } catch (error) { if (error.code !== 'ERR_ENCODING_INVALID_ENCODED_DATA') throw error; }
+  }
+  return null;
+}
+
+export function higgsfieldInputOnly(project, request) {
+  const choice = requestField(request, '업로드 대본')?.replaceAll('\\', '/');
+  // 이미 두 판본을 비교 중인 작품은 제작판 선택을 유지한다.
+  if (!choice && existsSync(projectFile(project, dir + 'script.txt'))) return null;
+  if (/^script\.generated(?:[.-]|$)/i.test(choice || '') && existsSync(projectFile(project, dir + 'handoff.json'))) return null;
+  let upload = choice || 'source.txt';
+  if (choice && !choice.includes('/') && (!existsSync(projectFile(project, choice)) || /^script(?:[.-]|$)/i.test(choice))
+      && existsSync(projectFile(project, dir + uploadName(choice)))) upload = dir + choice;
+  if (uploadText(project, upload) === null) {
+    return { stage: '대본 받기', actor: 'user', route, next: '첨부할 대본 TXT 파일 하나를 이 채팅에 넣으세요.' };
+  }
+  return { stage: '화면 입력', actor: 'agent', route, skill, upload, handoff: [upload],
+    destination: higgsfieldDestination(basename(upload)), announcement: '완료한 작업 · 첨부할 대본을 준비했습니다. / 다음 작업 · 화면에 표시된 파일명을 확인합니다.',
+    next: 'Upload your script에 지정한 파일을 첨부하고 파일명이 보이면 마칩니다.' };
+}
+
+export function higgsfieldHandoffState(project) {
+  const plan = readPlan(project);
+  const handoff = [dir + 'README.md', ...(plan.upload ? [dir + plan.upload] : []),
+    dir + plan.castWorld.file, dir + plan.checklist.file];
+  return { plan, handoff, destination: higgsfieldDestination(plan.upload) };
+}
+
+function identity(project, request, plan, episode) {
+  const choice = requestField(request, '업로드 대본') || plan?.upload || 'script.txt';
+  const upload = dir + uploadName(choice);
+  const unit = 'E' + String(episode).padStart(2, '0');
+  const files = ['source.txt', 'script.json', 'storyboard.json', 'cast.json', 'art.json', 'reference.json',
+    registration, ...new Set(plan?.images ?? [])];
+  const inputs = Object.fromEntries(files.map(file => [file, hash(project, file)]));
+  const uploadSha256 = hash(project, upload);
+  const settings = request.split(/\r?\n/).filter(line => !/^\s*[-*> ]*(?:업로드 대본(?: 확인)?|받은 영상|합본 출처 확인|원문 대조|제작 범위|프로젝트 주소)\**\s*[:：]/u.test(line)).join('\n').trim();
+  const version = digest(JSON.stringify([route, unit, inputs, upload, uploadSha256, settings]));
+  const title = readRecord(project, 'storyboard.json')?.source || basename(project);
+  const registered = readRecord(project, registration);
+  return { service: route, unit, version, title, upload, uploadSha256, serviceProject: registered?.project,
+    registeredSourceSha256: registered?.sourceSha256 };
+}
+
+const projectUrl = value => serviceProjectUrl(value, route);
+
+// 공용 접수 계약의 네 상태. Higgsfield는 화면에서 확인한 회차 대본과 마지막 단계도 대조한다.
+export function readHiggsfieldReceipt(project, expected, expectedProject) {
+  const registered = projectUrl(expected.serviceProject);
+  const { state, record: data } = readReceipt(projectFile(project, job), { ...expected, projectUrl: expectedProject || registered,
+    projectId: registered ? undefined : expected.serviceProject });
+  const url = projectUrl(data?.projectUrl);
+  if (state !== 'valid') return { status: state, projectUrl: url };
+  if (!['attached', 'analyzed', 'cast', 'planned', 'submitted', 'ready', 'exported'].includes(data.lastStage)
+      || !['title', 'upload', 'uploadSha256'].every(k => typeof data[k] === 'string' && data[k].trim())) {
+    return { status: 'unverified', projectUrl: url };
+  }
+  const stale = registered && url !== registered || ['title', 'upload', 'uploadSha256'].some(k => data[k] !== expected[k]);
+  return { status: stale ? 'stale' : 'valid', projectUrl: url, data };
+}
+
+function sourceIssue(project, plan, episode, request) {
+  const source = read(project, 'source.txt');
+  const ref = readRecord(project, 'reference.json');
+  const shots = plan.shots;
+  const commonCheck = readRecord(project, 'source-lineage.json')?.sourceSha256 === hash(project, 'source.txt');
+  const revise = (message, cut) => ({ stage: '대본 대조', file: 'script.json', cut,
+    next: `${message} 승인한 원문을 해당 대사와 콘티에 반영하세요.` });
+  if (ref) {
+    for (const c of ref.cuts ?? []) {
+      const lines = (c.lines ?? []).map(l => l.text.trim());
+      const actual = shots.filter(s => (s.referenceCut ?? ref.cuts.find(r => r.title === s.title)?.number) === c.number).flatMap(s => s.lines.map(l => l.text));
+      if (lines.every(l => source.includes(l)) && JSON.stringify(lines) !== JSON.stringify(actual)) {
+        return revise(`참고 영상 ${c.number}번 컷과 제작 대본의 대사가 다릅니다.`, c.number);
+      }
+    }
+  } else if (!commonCheck && !['소재', '소설', '줄거리'].includes(requestField(request, '원문 유형'))) {
+    const beats = expandScript(readRecord(project, 'script.json')).get(episode)?.scenes.flatMap(s => s.beats.map(b => b.text.trim())) ?? [];
+    const rows = source.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+    if (rows.length === beats.length && rows.some((s, i) => s === beats[i])) {
+      const i = rows.findIndex((s, i) => s !== beats[i]);
+      if (i >= 0) return revise(`원문 ${i + 1}번째 줄 “${rows[i]}”을 대조하세요.`);
+    }
+  }
+  if (plan.upload) {
+    const body = uploadText(project, dir + plan.upload);
+    if (body === null) return { stage: '대본 대조', file: dir + plan.upload, next: `${plan.upload}에서 본문을 읽을 수 없습니다. 원본을 보존하고 읽을 수 있는 대본을 선택하세요.` };
+    const title = readRecord(project, 'storyboard.json').source;
+    const headers = body.split(/\r?\n/).filter(line => line.startsWith(title + ' '))
+      .map(line => line.slice(title.length).trim().match(/^(\d+)화$/u)).filter(Boolean);
+    if (headers.some(m => Number(m[1]) !== episode)) return { stage: '대본 대조', file: dir + plan.upload,
+      next: `올리려는 파일에 다른 회차가 있습니다. ${episode}화만 담은 대본을 선택하세요.` };
+  }
+  const required = shots.flatMap(s => s.lines.map(l => ({ cut: s.cut, line: l.text })));
+  for (const file of [plan.upload && dir + plan.upload, dir + plan.checklist.file].filter(Boolean)) {
+    const text = read(project, file);
+    let offset = 0;
+    for (const { cut, line } of required) {
+      const index = text.indexOf(line, offset);
+      if (index < 0) return { stage: '대본 대조', file, cut, next: `${cut}번 컷의 대사 “${line}”을 선택 대본과 확인표에서 대조하세요.` };
+      offset = index + line.length;
+    }
+  }
+  if (commonCheck) return null;
+  const file = inbox + '/원문대조.json';
+  const previous = readRecord(project, file);
+  const current = { source: digest(source), script: hash(project, 'script.json'), board: hash(project, 'storyboard.json') };
+  const key = digest(JSON.stringify(current));
+  if (previous && previous.source !== current.source && previous.script === current.script && previous.board === current.board
+      && requestField(request, '원문 대조') !== key) {
+    return { stage: '대본 대조', file: 'source.txt', comparisonId: key, next: '변경된 원문의 대사와 행동을 이번 회차 제작 대본·콘티와 대조하세요.' };
+  }
+  save(project, file, current);
+  return null;
+}
+
+function recoverReceipt(expected, receipt, previous) {
+  const url = projectUrl(expected.serviceProject) || receipt.projectUrl || projectUrl(previous?.projectUrl);
+  return { stage: receipt.status === 'stale' ? '제출 판본 대조' : '접수 확인', receiptStatus: receipt.status,
+    destination: url ? `[기존 Higgsfield 작품 열기](${url})` : projects,
+    next: receipt.status === 'stale' ? '기존 작품에서 마지막으로 올린 회차 대본을 현재 선택한 대본과 대조하세요.'
+      : '같은 계정의 My projects에서 기존 작품을 찾아 마지막으로 확인한 단계를 확인하세요.' };
+}
+
+function previousReceipt(project) {
+  const last = readRecord(project, lastJob);
+  if (last) return last;
+  const previous = readRecord(project, 'progress.json');
+  return previous?.job === job && ['영상 수신', '접수 확인'].includes(previous.stage) ? {} : null;
+}
+
+export function higgsfieldReviewFiles(project, request) {
+  const plan = readPlan(project);
+  const upload = dir + uploadName(requestField(request, '업로드 대본') || plan?.upload || 'script.txt');
+  const files = readRecord(project, delivery)?.files ?? [];
+  if (!Array.isArray(files)) throw new Error(`${delivery}의 수신 파일 목록을 확인하세요.`);
+  const all = [...new Set([upload, registration, job, delivery, confirmationFile, rangesFile, ...files, ...(plan?.images ?? [])])];
+  for (const name of all) projectFile(project, name);
+  return all;
+}
+
+function provenance(project, expected, files, source) {
+  return { episode: expected.unit, version: expected.version, upload: expected.upload, uploadSha256: expected.uploadSha256,
+    receipt: hash(project, job), source, files, inputs: Object.fromEntries([...files, rangesFile, confirmationFile].map(f => [f, hash(project, f)])) };
+}
+
+export function higgsfieldFinalStep(project, request, episode) {
+  const plan = readPlan(project);
+  const expected = identity(project, request, plan, episode);
+  const prior = readRecord(project, delivery);
+  const source = requestField(request, '받은 영상')?.replaceAll('\\', '/');
+  if (source && prior?.source !== source) return { restart: true };
+  const newRun = /(?:별개로[^\r\n]*|^\s*(?:제작 방식|제작 지시)\s*[:：]\s*)새로\s*(?:제작|생성)/mu.test(request);
+  if (newRun && prior?.version !== expected.version) return { restart: true };
+  const submitted = readHiggsfieldReceipt(project, expected, requestField(request, '프로젝트 주소'));
+  const previous = previousReceipt(project);
+  if (submitted.status !== 'valid' && (submitted.status !== 'new' || previous)) return { route, skill, job, ...recoverReceipt(expected, submitted, previous) };
+  const current = provenance(project, expected, prior?.files ?? [], prior?.source);
+  const changed = prior && JSON.stringify(current) !== JSON.stringify(prior);
+  if (changed || !prior && (submitted.status === 'valid' || requestField(request, '업로드 대본') || existsSync(projectFile(project, '최종검수.json')))) {
+    const comparisonId = digest(JSON.stringify([current, hash(project, 'final.mp4')]));
+    if (requestField(request, '합본 출처 확인') !== comparisonId) return { stage: '합본 판본 대조', route, file: 'final.mp4',
+      upload: expected.upload, comparisonId, next: '이전 합본을 보존했습니다. 바뀐 자료로 만든 회차인지 원래 프로젝트의 내보내기 기록과 대조하세요.' };
+  }
+  save(project, delivery, current);
+  return null;
+}
+
+export function advanceHiggsfield(project, request, browser, plan, episode, inputOnly) {
+  const common = { ...browser, episode };
+  const issue = sourceIssue(project, plan, episode, request);
+  if (issue) return { ...common, ...issue };
+  if (!plan.upload) return { ...common, stage: '대본 선택', actor: 'user',
+    choices: [...new Set(['script.txt', plan.current, requestField(request, '업로드 대본')].filter(Boolean))].map(name => dir + name),
+    comparisonId: plan.choiceKey,
+    next: `기존 ${requestField(request, '업로드 대본') || 'script.txt'}와 현재 콘티에서 만든 ${plan.current}를 비교해 이번에 첨부할 대본 하나를 알려 주세요.` };
+  const upload = dir + plan.upload;
+  if (inputOnly) return { ...common, stage: '화면 입력', upload, next: '선택한 대본을 첨부하고 화면에서 파일명을 확인하면 마칩니다.' };
+  const expected = identity(project, request, plan, episode);
+  const receipt = readHiggsfieldReceipt(project, expected, requestField(request, '프로젝트 주소'));
+  const previous = previousReceipt(project);
+  mkdirSync(projectFile(project, inbox), { recursive: true });
+  const state = { ...common, upload, job, file: 'final.mp4', receiptExpected: expected, serviceProject: expected.serviceProject };
+  if (receipt.status === 'new' && (requestField(request, '받은 영상') || hasReceivedMedia(project, episode))) {
+    return { ...state, ...recoverReceipt(expected, receipt, previous) };
+  }
+  if (receipt.status === 'new' && !previous && expected.serviceProject && expected.registeredSourceSha256 !== expected.uploadSha256) {
+    return { ...state, stage: '제출 판본 대조', receiptStatus: 'new', destination: projectUrl(expected.serviceProject) || projects,
+      next: '처음 배우를 등록한 프로젝트에서 당시 원문과 지금의 회차 대본·콘티를 대조하세요.' };
+  }
+  if (receipt.status === 'new' && !previous) return { ...state, stage: '영상 생성', receiptStatus: 'new',
+    next: expected.serviceProject ? '배우를 등록한 기존 프로젝트에서 현재 업로드 대본과 회차 계획을 대조하세요.'
+      : '같은 계정의 My projects에서 이 작품의 기존 프로젝트를 먼저 확인하세요.' };
+  if (receipt.status !== 'valid') return { ...state, ...recoverReceipt(expected, receipt, previous) };
+  save(project, lastJob, { projectUrl: receipt.projectUrl, unit: expected.unit, version: expected.version });
+  const destination = `[기존 Higgsfield 작품 열기](${receipt.projectUrl})`;
+  const resume = { ...state, destination, receiptStatus: 'valid', lastStage: receipt.data.lastStage };
+  if (['attached', 'analyzed', 'cast', 'planned'].includes(receipt.data.lastStage)) return { ...resume, stage: '회차 준비',
+    next: `기존 작품에서 ${{ attached: '첨부한 대본과 분석 비용', analyzed: '분석된 배역과 배우 사진', cast: '회차 계획 비용', planned: '계획의 대사·동작과 초안 생성 비용' }[receipt.data.lastStage]}을 확인하세요.` };
+  const intake = receiveHiggsfield(project, { source: requestField(request, '받은 영상')?.replaceAll('\\', '/'), episode, shots: plan.shots,
+    version: expected.version, receipt: [receipt.projectUrl, receipt.data.requestId || receipt.data.resultUrl], destination,
+    ready: ['ready', 'exported'].includes(receipt.data.lastStage) });
+  if (intake?.received) {
+    save(project, delivery, provenance(project, expected, intake.files, intake.source));
+    return intake;
+  }
+  return { ...resume, stage: '영상 수신', next: '기존 프로젝트에서 아직 Ready가 아닌 컷을 확인하세요.', ...intake };
+}
