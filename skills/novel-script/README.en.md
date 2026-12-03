@@ -7,7 +7,7 @@ Screenwriting for AI short drama: turns novel-outline's per-episode synopses int
 One line is held firmly though: **dialogue is structured data, not prose.**
 
 - **Beat flow** — every scene is an alternating sequence of action beats and dialogue lines: one event per action beat (narrative prose), every line carrying its speaker and delivery note. Lines feed straight into per-line TTS; action beats are what the picture has to do
-- **Per-episode time budget** — dialogue converts at reading speed (6.5 characters per second by default), action at a fixed per-beat estimate (2.5s). Every episode must land within ±15% of target. **A three-minute episode is three minutes** — overruns are caught here, not in the generation pipeline
+- **Per-episode time budget** — dialogue converts at reading speed (7.15 non-space characters per second by default, equivalent to 1.1× standard speech), action at a fixed per-beat estimate (2.5s). Every episode must land within ±15% of target. **A three-minute episode is three minutes** — overruns are caught here, not in the generation pipeline
 - **Hook + cliffhanger** — on paper for every episode, and **the hook is the first beat, not a label**: `hookBeat` claims its concrete image, gated to the episode's first 3 beats (cold open); beats promised by the outline must be claimed by actual scenes
 - **Voice-over convention** — `VO` marks inner voice and narration, whose voice goes in the delivery note; the line book groups VO separately
 

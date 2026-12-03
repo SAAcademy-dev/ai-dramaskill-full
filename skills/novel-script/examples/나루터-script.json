@@ -1096,6 +1096,7 @@
     }
   ],
   "params": {
-    "actionSeconds": 3.4
+    "actionSeconds": 3.4,
+    "charsPerSecond": 6.5
   }
 }

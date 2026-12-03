@@ -947,7 +947,7 @@ ok(html.includes('주 노인'), "ID를 html의 이름으로 바꾸기");
 /* ---------------- 한국어 보드(ko 기본) ---------------- */
 /*
  * 작은 한국어 보드 하나로 한국어판 규칙을 검증한다: 한국어 숏 사이즈 단어, <d>[Korean],
- * 한국어 콘티 이미지 프롬프트 통과, ko 모드에서 중국어 단어만 있으면 실패, 6.5음절/초, ko 렌더.
+ * 한국어 콘티 이미지 프롬프트 통과, ko 모드에서 중국어 단어만 있으면 실패, 7.15자/초, ko 렌더.
  */
 {
   const KS = {
@@ -993,8 +993,8 @@ non_diegetic_music: N/A`;
 
   eq(speechLangOf(KS), 'ko', '대사 언어 자동 감지: 한국어 대본');
   eq(speechLangOf(SCRIPT), 'ko', '나루터의 대본은 한국어');
-  eq(expandScript(KS).get(1).scenes[0].beats[1].seconds, 1.8, '한국어 대사는 6.5음절/초(공백 제외 12자 → 1.8초)');
-  eq(expandScript({ ...KS, lang: 'ko' }).get(1).scenes[0].beats[1].seconds, 1.8, "lang=ko 뒷면 6.5음절/초");
+  eq(expandScript(KS).get(1).scenes[0].beats[1].seconds, 1.7, '한국어 대사는 7.15자/초(공백 제외 12자 → 1.7초)');
+  eq(expandScript({ ...KS, lang: 'ko' }).get(1).scenes[0].beats[1].seconds, 1.7, "명시한 lang=ko에도 초당 7.15자 적용");
   eq(expandScript({ ...KS, params: { charsPerSecond: 4 } }).get(1).scenes[0].beats[1].seconds, 3, 'params.charsPerSecond 덮어쓰기 유지');
   eq(contentLangOf(KB), 'ko', '내용 언어 감지: 한국어 보드');
   eq(contentLangOf(FIXTURE), 'ko', '나루터의 콘티 본문은 한국어');
@@ -1131,6 +1131,32 @@ non_diegetic_music: N/A`;
   board.episodes[0].segments[0].music = '승인한 피아노 한 음';
   const musical = handoffFiles(board, script, { names });
   ok([musical.flow.cards[0].prompt, musical.higgsfield.script].every(s => s.includes('승인한 피아노 한 음')), '지정된 음악 전달');
+
+  const seg = board.episodes[0].segments[0];
+  seg.h3Prompt = '[Shot 1] Holding her breath before the final word, she says <d>[Korean] 마감입니다.</d>';
+  script.episodes[0].scenes[0].flow[0].delivery = '마지막 단어 앞에 숨을 고른다.';
+  function generationPrompts() {
+    const pack = handoffFiles(board, script, { names });
+    return [
+      pack.flow.cards[0].prompt, pack.higgsfield.script,
+      exportPack(board, script, { protocol: 'seedance', names }).files[0].content,
+      exportPack(board, script, { protocol: 'h3', names }).files[0].content,
+    ];
+  }
+  const normal = generationPrompts();
+  ok(normal.every(s => (s.match(/1\.1[배×]/g) || []).length === 1), '네 경로의 실제 프롬프트에 기본 대사 속도가 한 번만 쓰인다');
+  ok(normal.slice(0, 3).every(s => s.includes('마지막 단어 앞에 숨을 고른다.')) &&
+    normal[3].includes('Holding her breath before the final word'), '기본 속도와 함께 대사별 호흡을 보존한다');
+  script.params = { charsPerSecond: 5 };
+  const custom = generationPrompts();
+  ok(custom.every(s => !s.includes('1.1')) && custom.slice(0, 3).every(s => s.includes('초당 5음절')) &&
+    custom[3].includes('5 Korean syllables per second'), '작품에서 정한 속도를 중복 배속 없이 전달한다');
+  delete script.params;
+  board.promptLang = 'ko';
+  ok(generationPrompts()[3].includes('평소 말속도의 1.1배'), '한국어 H3에는 한국어 연기 지시를 넣는다');
+  script.episodes[0].scenes[0].flow[0] = { action: '고개를 든다.' };
+  seg.h3Prompt = '[숏 1] 고개를 든다.';
+  ok(generationPrompts().every(s => !s.includes('1.1')), '대사가 없는 구간과 무언 작품에는 발화 배속을 넣지 않는다');
 }
 
 console.log(`✓ ${passed}개 자체 테스트 모두 통과`);

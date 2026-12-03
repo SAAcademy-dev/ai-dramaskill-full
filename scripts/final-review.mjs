@@ -20,14 +20,11 @@ function fingerprint(project) {
   return hash.digest('hex');
 }
 
-function transitionRecord(project, id, videoIndex, duration, review) {
+function transitionRecord(project, id, videoIndex, duration, review, cutCount) {
   const marks = review.transitions;
   if (!Array.isArray(marks)) {
     return { next: 'final.mp4에서 전환 시각을 확인해 최종검수.json의 transitions에 컷 이름(label)과 경계 초(at)를 기록하세요.' };
   }
-  const board = join(project, 'storyboard.json');
-  const episodes = existsSync(board) ? JSON.parse(readFileSync(board, 'utf8').replace(/^\uFEFF/, '')).episodes : [];
-  const cutCount = (episodes || []).flatMap(ep => ep.segments || []).flatMap(seg => seg.cuts || []).length;
   const difference = typeof review.transitionDifferenceReason === 'string' ? review.transitionDifferenceReason.trim() : '';
   const missing = cutCount - 1 > marks.length && !difference
     ? `여러 컷 콘티입니다. 콘티 ${cutCount}컷에 전환 ${marks.length}개를 기록했습니다. 실제 합본의 누락된 경계를 채우거나 승인된 편집으로 합친 컷과 이유를 transitionDifferenceReason에 기록하세요.`
@@ -89,17 +86,24 @@ export function reviewFinal(project, request, route) {
   const needsSpeech = dialogue || /실제\s*(?:대사|발화)[^\n]*자막/.test(request);
   if (needsSpeech && !audio) return { ...result, stage: '수정 필요', next: '대사 확인이 필요하지만 영상에 오디오 트랙이 없습니다. 대사 음성을 복원하세요.' };
   const id = fingerprint(project);
+  const board = path('storyboard.json');
+  const episodes = existsSync(board) ? JSON.parse(readFileSync(board, 'utf8').replace(/^\uFEFF/, '')).episodes : [];
+  const cuts = (episodes ?? []).flatMap((ep, index) => (ep.segments ?? []).flatMap(seg => seg.cuts ?? [])
+    .map((cut, i) => ({ episode: ep.ep ?? index + 1, cut: i + 1, editCue: cut?.editCue })));
+  const pacingCues = cuts.filter(cut => typeof cut.editCue === 'string' && cut.editCue.trim());
+  if (pacingCues.length) result.pacingCues = pacingCues;
   const checks = {
     scenes: '콘티 순서대로 모든 장면과 지정한 교체 샷이 있는지',
     picture: '기준 인물·얼굴, 화자의 입 모양, 지정 전환과 장면 연결이 맞는지',
-    sound: '실제 대사·배경음·자막이 이번 작품의 요청과 맞는지',
-    pacing: '도입에서 갈등이 읽히는 시점, 같은 정보를 반복하는 화면, 마지막 대사 뒤 여백을 가편집과 비교해 무엇을 줄이거나 의도적으로 남겼는지',
+    sound: '실제 대사·배경음·자막 타이밍이 작품 지시와 맞는지, 대화 자막은 화면 중앙에서 한두 줄로 읽히는지(지정 위치·서체·무자막 지시 우선)',
+    pacing: '도입 행동에서 첫 갈등으로 넘어간 시각, 중복 표정이나 설명용 이동을 덜거나 남긴 구간, 결말의 말끝·행동과 반응이 끝난 시각을 가편집과 비교했는지'
+      + (pacingCues.length ? '. pacingCues의 콘티 지시와 같은 컷을 재생해 실제 시각과 편집 판단을 기록했는지' : ''),
   };
   const decisions = [...request.matchAll(/^[ \t]*(?:[-*][ \t]+)?편집 기준[ \t]*[:：][ \t]*(\S[^\r\n]*)$/gmu)].map(m => m[1].trim());
   if (decisions.length) checks.benchmark = `작품의 편집 기준을 적용한 컷과 최종 재생 시각이 어디인지 — ${decisions.join(' / ')}`;
   const report = path('최종검수.json');
   const review = existsSync(report) && JSON.parse(readFileSync(report, 'utf8').replace(/^\uFEFF/, ''));
-  const transitions = transitionRecord(project, id, video.index, duration, review?.id === id ? review : {});
+  const transitions = transitionRecord(project, id, video.index, duration, review?.id === id ? review : {}, cuts.length);
   if (transitions.evidence) result.transitionEvidence = transitions.evidence;
   if (transitions.noTransitionReason) result.noTransitionReason = transitions.noTransitionReason;
   if (transitions.difference) result.transitionDifferenceReason = transitions.difference;

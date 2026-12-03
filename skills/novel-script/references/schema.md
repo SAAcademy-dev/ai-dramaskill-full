@@ -6,7 +6,7 @@
 {
   "source": "나루터",
   "lang": "ko",
-  "params": { "charsPerSecond": 6.5, "actionSeconds": 2.5, "tolerance": 0.15, "maxLineChars": 50 },
+  "params": { "charsPerSecond": 7.15, "actionSeconds": 2.5, "tolerance": 0.15, "maxLineChars": 50 },
   "episodes": []
 }
 ```
@@ -17,9 +17,9 @@
 
 | 대사 언어 | `charsPerSecond` | `maxLineChars` |
 | --- | --- | --- |
-| `ko`(기본) | 6.5음절/초 | 50 |
+| `ko`(기본) | 7.15자/초 | 50 |
 
-낭독 속도 기본값은 초당 6.5음절입니다. `params.charsPerSecond`로 조정할 수 있습니다. 화면 언어는 낭독 속도에 영향을 주지 않습니다.
+낭독 속도 기본값은 기준 속도의 1.1배인 초당 7.15자입니다. 작품에 `params.charsPerSecond`를 지정하면 그 값을 그대로 사용합니다. 화면 언어는 낭독 속도에 영향을 주지 않습니다.
 
 ## episode
 

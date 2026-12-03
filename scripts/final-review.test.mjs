@@ -20,7 +20,7 @@ test('최종 길이·실제 자막 렌더·암전·오디오·재검수', t => {
   rmSync(path('final.mp4'));
   writeFileSync(path('실제 발화.srt'), '1\n00:00:00,200 --> 00:00:00,700\n실제 발화 테스트\n');
   run('edit-final.mjs', path('original.mp4'), path('final.mp4'), '--fade','1','0.25','--subtitles',path('실제 발화.srt'));
-  const frame = sec => ff('-ss',sec,'-i',path('final.mp4'),'-frames:v','1','-pix_fmt','gray','-f','rawvideo','pipe:1');
+  const frame = (sec, format = 'gray') => ff('-ss',sec,'-i',path('final.mp4'),'-frames:v','1','-pix_fmt',format,'-f','rawvideo','pipe:1');
   const caption = frame('0.5');
   assert.ok(caption.some(v => v < 80), '흰 화면에 자막 글자 윤곽이 렌더됨');
   assert.ok(frame('1').every(v => v < 5), '경계는 암전');
@@ -65,8 +65,8 @@ test('최종 길이·실제 자막 렌더·암전·오디오·재검수', t => {
   for (const evidence of [before, after]) {
     assert.ok(reportText.includes(evidence.timecode));
     assert.ok(links.includes(path(evidence.image)));
-    const png = ff('-i', path(evidence.image), '-frames:v', '1', '-pix_fmt', 'gray', '-f', 'rawvideo', 'pipe:1');
-    assert.deepEqual(png, frame(String(evidence.seconds)));
+    const png = ff('-i', path(evidence.image), '-frames:v', '1', '-pix_fmt', 'rgb24', '-f', 'rawvideo', 'pipe:1');
+    assert.deepEqual(png, frame(String(evidence.seconds), 'rgb24'));
   }
   notes.확인한전환ID = captured.transitionSetId;
   save();

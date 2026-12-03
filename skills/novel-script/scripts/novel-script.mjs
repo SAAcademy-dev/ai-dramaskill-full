@@ -20,18 +20,17 @@ import { fileURLToPath } from 'node:url';
  */
 
 /*
- * 대사 언어별 기본값(한국어판 추가). 한 호흡 ≈ 7.8초라는 같은 기준에서 나온 값:
- *   ko  6.5음절/초(공백 제외 글자 수), 한 줄 ≤ 50자
+ * 한국어 대사 시간은 기준 낭독 속도의 1.1배로 추정한다.
+ *   ko  7.15자/초(공백 제외 글자 수), 한 줄 ≤ 50자
  */
 export const SPEECH_DEFAULTS = {
-  ko: { charsPerSecond: 6.5, maxLineChars: 50 },
+  ko: { charsPerSecond: 7.15, maxLineChars: 50 },
 };
 
 export const DEFAULT_PARAMS = {
-  charsPerSecond: 6.5, // 한국어 기본 낭독 속도(음절/초)
+  ...SPEECH_DEFAULTS.ko,
   actionSeconds: 2.5,  // 액션 비트 하나의 추정 시간
   tolerance: 0.15,     // 러닝타임 허용 오차 ±15%
-  maxLineChars: 50,    // 대사 한 줄 상한
   hookWindow: 3,       // 오프닝 훅은 회차 전체 앞 몇 비트 안에 — 숏드라마는 첫 3초가 승부
 };
 
@@ -1056,7 +1055,7 @@ const USAGE = `novel-script.mjs — novel-script 스킬의 결정적 도구(대�
          [--cast cast.json]                 대사집에 인물별 보이스 프롬프트 포함(TTS 연결)
   slug <name>                               작품명을 안전한 파일 이름으로
 
-  대사 낭독 속도 기본값은 6.5음절/초입니다.
+  한국어 대사 낭독 속도 기본값은 초당 7.15자(기준 속도의 1.1배)입니다.
   (script.json의 lang > 대사 문자 자동 감지 > ko; params.charsPerSecond로 덮어쓰기 가능).`;
 
 function readJson(path) {
