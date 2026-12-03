@@ -33,6 +33,8 @@ metadata:
 
 `{baseDir}`은 이 파일이 있는 폴더입니다. 대본에서 세그먼트와 컷을 나누고, 컷별 키프레임 프롬프트와 참조 목록, H3와 Seedance용 영상 프롬프트를 만듭니다.
 
+Windows PowerShell 5.1에서 아래 출력 예시를 사용할 때는 먼저 같은 창에서 `[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)`를 실행해 한글을 보존하세요.
+
 ## 1. 입력과 작업 범위
 
 `script.json`은 필수입니다. 각색 개요나 인물 설정집이 있으면 이름 검증에 쓰고, 미술 설정집은 장소와 소품 식별에 씁니다. 씬 배치 문장이 있으면 해당 씬의 첫 세그먼트에 그대로 옮깁니다.

@@ -33,6 +33,8 @@ metadata:
 
 `{baseDir}`은 이 파일이 있는 폴더입니다. 원문에서 등장인물을 조사하고 별칭을 병합한 뒤, 프로필과 원문 근거, 이미지·음성 프롬프트를 작성합니다.
 
+Windows PowerShell 5.1에서 아래 출력 예시를 사용할 때는 먼저 같은 창에서 `[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)`를 실행해 한글을 보존하세요.
+
 ## 1. 입력과 화면 언어
 
 원문 파일을 사용합니다. 본문을 붙여 넣었다면 인용을 검증할 수 있도록 텍스트 파일에 저장합니다. `ko`가 기본이며 `en`, `ja` 화면을 지원합니다. 다른 언어는 `ui-template <lang>`으로 만든 화면 문구를 번역해 `ui.json`으로 준비합니다.

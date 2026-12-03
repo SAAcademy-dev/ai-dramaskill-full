@@ -14,6 +14,10 @@ description: 숏드라마 회차 제작 요청에서 Google Flow나 Higgsfield�
 - **Google Flow** — 완성할 회차의 `cards`에서 컷 번호, 프롬프트, 길이와 `ingredients`의 배우 사진을 읽습니다. Video 화면에 첨부 미리보기를 확인한 뒤 카드의 프롬프트를 입력합니다. 사용자가 Flow에서 사진을 만들도록 지정했으면 Image에서 준비합니다. 한 컷만 요청했으면 그 컷을 사용합니다. [Google Flow 열기](https://flow.google.com/)
 - **Higgsfield** — 사용자가 지정한 대본이나 제작 명령의 `upload` 파일을 Upload your script에 첨부합니다. 입력만 맡았으면 첨부할 파일명을 확인하고, 작품 폴더의 기본 파일은 `production/higgsfield/script.txt`를 사용합니다. 회차 제작은 Analyze script를 실행하고 Cast & World에서 배우·장소·소품을 준비한 설정표와 대조합니다. Plan episode에서 원문과 컷 순서를 확인하고 생성을 진행합니다. [Higgsfield Short Drama 열기](https://higgsfield.ai/short-drama)
 
+제작 명령의 `stage`가 **기준 사진 등록**이면 촬영 대본·콘티 작성 전에 사진부터 연결합니다. Flow는 같은 프로젝트의 Image에서 파일을 올립니다. Higgsfield가 대본을 먼저 요구하면 `upload`의 확정 원문을 올리고, 분석 비용과 맡긴 범위를 확인한 뒤 Cast & World에서 사진을 연결합니다. 소재만 받은 경우에는 채팅에 들어온 소재를 그대로 대본으로 제출하지 말고 원문 단계에서 작성한 회차 원고를 확정하세요. 화면에 표시된 프로젝트 주소 또는 ID와 각 사진의 미리보기를 직접 확인합니다.
+
+에이전트가 `registrationFile`의 `project`에 실제 작품 주소 또는 ID를 넣고, 확인된 사진만 `images`에 작품 기준 `file`, `name`, `sha256`, 화면에서 읽은 `remote`(소재 ID 또는 표시명)로 기록합니다. Higgsfield 원문을 실제로 올렸다면 `sourceSha256`을 보존합니다. 대본 없이 기존 Cast & World를 연 경우에만 `scriptFirst: false`를 기록합니다. 로그인이나 파일 첨부가 막히면 첫 파일과 입력 위치를 알려 주고 그 작품 주소와 등록 화면을 받습니다. 선택·클릭만으로 등록을 기록하지 마세요. 같은 작품이 열리면 다음 단계에서 `serviceProject`를 재사용합니다. 이 등록 단계가 끝나면 제작 명령으로 돌아갑니다.
+
 프롬프트와 첨부 상태를 화면에서 대조합니다. 사용자가 화면 입력만 요청하면 입력을 확인한 시점에 마칩니다.
 
 회차 제작에서는 첫 접수 직후 `job`에 화면에 표시된 프로젝트 주소나 요청 ID, 해당 컷을 기록합니다. 중단 후에는 같은 프로젝트와 생성 기록을 먼저 확인합니다. Flow에서는 `submitted`가 참인 카드의 결과를 조회하고, 남은 독립 컷은 번호순으로 동시 작업 한도까지 제출합니다. 앞 컷에 의존하는 카드는 해당 클립을 받은 후 생성합니다. 생성 중이면 같은 요청에서 상태를 확인하며 기다립니다.

@@ -109,7 +109,7 @@ test('대본 접수부터 요청 재개와 합본 전달까지', t => {
   const opening = '여행가방을 품에 안는 행동이 읽히면 강가에서 길을 막는 사람에게 연결한다.';
   board.episodes[0].segments[0].cuts[0].editCue = opening;
   writeFileSync(path('storyboard.json'), JSON.stringify(board));
-  const pending = advance();
+  const pending = advance(0, '--session-images');
   assert.equal(pending.stage, '참조 이미지');
   for (const file of ['production/flow/flow.md', 'production/higgsfield/script.txt']) {
     assert.ok(readFileSync(path(file), 'utf8').includes(opening), file + '에 콘티의 전환 지시를 보존한다.');
@@ -117,7 +117,7 @@ test('대본 접수부터 요청 재개와 합본 전달까지', t => {
   assert.ok(pending.done.some(file => file.endsWith('seedance.md')));
   assert.equal(pending.route, 'other');
   assert.equal(pending.actor, 'agent');
-  assert.match(pending.next, /Codex 이미지 생성 도구/);
+  assert.match(pending.next, /세션에 연결된 이미지 생성 도구/);
   assert.ok(pending.images.some(image => image.kind === '장소'));
   for (const file of [...ROUTE_FILES.flow, ...ROUTE_FILES.higgsfield]) assert.ok(existsSync(path(file)), file);
   for (const route of ['Google Flow', 'Higgsfield']) {
@@ -127,7 +127,7 @@ test('대본 접수부터 요청 재개와 합본 전달까지', t => {
     assert.deepEqual(step.images, pending.images, route + '도 별도 요청 없이 필요한 이미지를 전부 준비한다');
   }
   writeFileSync(path('제작요청.md'), '경로: Higgsfield\n참조 이미지: 서비스에서 준비');
-  assert.equal(advance().stage, '영상 생성');
+  assert.equal(advance().stage, '참조 이미지', '서비스에서 준비할 사진도 실제 파일이 필요하다');
   for (const [scope, expected] of [['자료만', '넘김 자료'], ['프롬프트만', '넘김 자료'], ['입력만', '화면 입력']]) {
     writeFileSync(path('제작요청.md'), '경로: Google Flow\r\n- **제작 범위**: ' + scope);
     assert.equal(advance(0, '--image-model', 'custom:unused').stage, expected, '제한된 요청에서 모델을 호출하지 않는다');
@@ -308,5 +308,5 @@ test('대본 접수부터 요청 재개와 합본 전달까지', t => {
   assert.deepEqual(readFileSync(uploadPath), edited);
   assert.equal(readFileSync(path('production/higgsfield/script.generated.txt'), 'utf8'), upload);
   rmSync(path('outline.json'));
-  assert.equal(advance().destination, hf.destination, '경로 선택 직후에도 입력 위치를 미리 안내한다');
+  assert.match(advance().destination, /higgsfield\.ai\/short-drama.*Upload your script/, '경로 선택 직후에도 입력 위치를 미리 안내한다');
 });
