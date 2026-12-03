@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
+import { solidPng } from '../skills/character-refs/scripts/png.mjs';
 import { fileHash, receiveHiggsfield } from './higgsfield-media.mjs';
 import { higgsfieldReviewFiles } from './higgsfield.mjs';
 
@@ -26,15 +27,16 @@ function project(t, { full = false, ref = false, bare = false } = {}) {
   const write = (name, data) => writeFileSync(path(name), data);
   const json = (name, data) => saveJson(path(name), data);
   const request = (...fields) => write('제작요청.md', ['경로: Higgsfield', '참조 이미지: 서비스에서 준비', ...fields].join('\n'));
-  const advance = (code = 0) => {
-    const run = spawnSync(process.execPath, [join(root, 'scripts/produce.mjs'), folder], { encoding: 'utf8' });
+  const runProducer = (code = 0, ...args) => {
+    const run = spawnSync(process.execPath, [join(root, 'scripts/produce.mjs'), folder, ...args], { encoding: 'utf8' });
     assert.equal(run.status, code, run.stdout + run.stderr);
     const step = JSON.parse(run.stdout);
     assert.deepEqual(step, readJson(path('progress.json')));
     return step;
   };
+  const advance = (code = 0) => runProducer(code, '--browser-input');
   request();
-  const helpers = { folder, path, text, write, json, request, advance };
+  const helpers = { folder, path, text, write, json, request, advance, withoutBrowser: runProducer };
   if (bare) return helpers;
   for (const name of ['outline', 'cast', 'art']) copyFileSync(join(upstream, `나루터-${name}.json`), path(name + '.json'));
   const script = readJson(join(upstream, '나루터-script.json'));
@@ -49,15 +51,22 @@ function project(t, { full = false, ref = false, bare = false } = {}) {
     if (ref) {
       const cuts = board.episodes[0].segments[0].cuts.map((cut, i) => {
         cut.referenceCut = i + 1;
+        const lines = scene.flow.slice(cut.beats[0] - 1, cut.beats[1]).filter(b => b.line).map(b => ({ role: b.speaker, text: b.line }));
         return { number: i + 1, seconds: cut.seconds, title: cut.title || `장면 ${i + 1}`, where: '나루터', action: cut.shot,
-          people: ['R1'], lines: scene.flow.slice(cut.beats[0] - 1, cut.beats[1]).filter(b => b.line).map(b => ({ role: 'R1', text: b.line })) };
+          people: cut.characters, lines, speechStatus: lines.length ? '발화 확인' : '무언 확인' };
       });
-      json('reference.json', { source: '나루터', mode: '참고해서 제작', roles: [{ id: 'R1', name: '선원', inReference: '배역', look: '시험 의상' }], cuts });
+      const roles = readJson(path('outline.json')).characters.filter(c => cuts.some(cut => cut.people.includes(c.id)))
+        .map(({ id, name }) => ({ id, name, inReference: name, look: '시험 의상' }));
+      json('reference.json', { source: '나루터', mode: '참고해서 제작', roles, cuts });
     } else write('source.txt', scene.flow.map(b => b.line || b.action).join('\n'));
   } else write('source.txt', '나루터 두 자리');
   json('script.json', script);
-  json('staging.json', {});
+  copyFileSync(join(root, 'skills/novel-staging/examples/나루터-staging.json'), path('staging.json'));
   json('storyboard.json', board);
+  const images = JSON.parse(execFileSync(process.execPath, [join(root, 'scripts/generate-images.mjs'), folder, '--plan'], { encoding: 'utf8' }));
+  mkdirSync(path('images'), { recursive: true });
+  const photo = solidPng(12, 16);
+  for (const image of images) writeFileSync(image.file, photo);
   return { ...helpers, script, board };
 }
 
@@ -118,10 +127,17 @@ test('H01 · 원문과 참고 대사를 각각 수정하면 선택 TXT와 현재
     const source = ref ? 'reference.json' : 'source.txt';
     p.write(source, p.text(source).replace(from, to));
     const stale = p.advance();
-    assert.equal(stale.stage, '대본 대조');
+    assert.equal(stale.stage, '원문 대조');
+    assert.equal(stale.file, 'script.json');
+    assert.ok(stale.difference.expected.includes(to) && stale.difference.actual.includes(from));
     assert.ok(p.text('source.txt').includes(to));
-    p.write('script.json', p.text('script.json').replaceAll(from, to));
-    p.write('storyboard.json', p.text('storyboard.json').replaceAll(from, to));
+    const digest = fileHash(p.path('source.txt'));
+    for (const name of ['script.json', 'storyboard.json']) {
+      const revised = JSON.parse(p.text(name).replaceAll(from, to));
+      revised.sourceSha256 = digest;
+      p.json(name, revised);
+      if (name === 'script.json') assert.equal(p.advance().file, 'storyboard.json');
+    }
     assert.equal(p.advance().stage, '대본 선택');
     p.request('업로드 대본: script.generated.txt');
     const fresh = p.advance();
@@ -211,6 +227,7 @@ test('두 회차 콘티에서 선택한 Higgsfield 회차만 검증하고 내보
   p.board.episodes[0].segments[0].cuts[0].beats = [900, 901];
   p.json('storyboard.json', p.board);
   p.script.episodes.push({ ...p.script.episodes[0], ep: 2 });
+  p.write('source.txt', p.script.episodes.flatMap(ep => ep.scenes.flatMap(sc => sc.flow.map(b => b.line ?? b.action))).join('\n'));
   p.json('script.json', p.script);
   assert.equal(p.advance().stage, '회차 선택');
   p.request('제작 회차: 2화');
@@ -234,10 +251,20 @@ test('H10 · 처음 받은 원문과 지정 TXT를 첨부만 한다', t => {
   p.request('제작 범위: 입력만', '업로드 대본: 자료/수정 대본.txt');
   const result = p.advance();
   assert.equal(result.stage, '화면 입력');
+  assert.equal(result.actor, 'agent');
   assert.equal(result.upload, '자료/수정 대본.txt');
   assert.equal(result.job, undefined);
   assert.match(result.destination, /Upload your script.*수정 대본/);
   assert.ok(!existsSync(p.path('outline.json')));
+  const manual = p.withoutBrowser();
+  assert.equal(manual.actor, 'user');
+  assert.match(manual.next, /Upload your script.*수정 대본\.txt/);
+  p.request('제작 범위: 입력만', '업로드 대본: 자료/수정 대본.txt', '브라우저 상태: 로그인 필요');
+  const login = p.advance();
+  assert.equal(login.stage, '로그인');
+  assert.equal(login.actor, 'user');
+  assert.ok(!existsSync(p.path(job)));
+  p.request('제작 범위: 입력만', '업로드 대본: 자료/수정 대본.txt');
   const utf16 = Buffer.from('\uFEFF첫 대사입니다.\r\n', 'utf16le');
   p.write('자료/수정 대본.txt', utf16);
   assert.equal(p.advance().stage, '화면 입력');
@@ -250,7 +277,24 @@ test('H10 · 처음 받은 원문과 지정 TXT를 첨부만 한다', t => {
 
 test('H03 · 빈/끊긴/구접수·등록한 프로젝트·유실 기록과 준비/접수 단계를 구분한다', t => {
   const p = project(t);
-  p.json('image-registration-higgsfield.json', { route: 'higgsfield', project: projectUrl, sourceSha256: fileHash(p.path('source.txt')), images: [] });
+  rmSync(p.path('script.json'));
+  rmSync(p.path('storyboard.json'));
+  const registered = { route: 'higgsfield', project: projectUrl, sourceSha256: fileHash(p.path('source.txt')), images: [] };
+  const registrationFile = 'image-registration-higgsfield.json';
+  p.json(registrationFile, registered);
+  const pending = p.advance();
+  assert.equal(pending.stage, '기준 사진 등록');
+  assert.ok(pending.images.length > 0);
+  registered.images = pending.images.map(image => {
+    assert.equal(image.sha256, fileHash(p.path(image.file)));
+    return { ...image, remote: '등록 사진 ' + image.name };
+  });
+  p.json(registrationFile, registered);
+  const registeredSource = p.advance();
+  assert.equal(registeredSource.file, 'script.json');
+  assert.equal(registeredSource.serviceProject, projectUrl);
+  p.json('script.json', p.script);
+  p.json('storyboard.json', p.board);
   const initial = p.advance();
   assert.equal(initial.stage, '제출 판본 대조');
   assert.equal(initial.upload, dir + 'script.txt');
@@ -385,7 +429,7 @@ test('H04 · 외부 합본과 실제 선택 대본을 함께 식별하고 다른
   p.write(selected, '검정 화면');
   p.write('source.txt', '검정 화면');
   p.json('script.json', { episodes: [{ ep: 1, scenes: [{ flow: [{ action: '검정 화면' }] }] }] });
-  p.json('storyboard.json', { episodes: [{ ep: 1, segments: [{ cuts: [{ seconds: 1 }] }] }] });
+  p.json('storyboard.json', { episodes: [{ ep: 1, segments: [{ sceneIndex: 1, cuts: [{ action: '검정 화면', beats: [1, 1], seconds: 1 }] }] }] });
   video(p.path('final.mp4'), 'black', 1);
   p.request('업로드 대본: script.generated.txt');
   const old = p.advance();
@@ -395,6 +439,11 @@ test('H04 · 외부 합본과 실제 선택 대본을 함께 식별하고 다른
   assert.equal(review.stage, '검수 대기');
   assert.equal(p.advance().id, review.id);
   assert.ok(higgsfieldReviewFiles(p.folder, p.text('제작요청.md')).includes(selected));
+  const note = '0~1초의 검은 화면과 시험음을 확인했다.';
+  p.json('최종검수.json', { id: review.id, transitions: [], noTransitionReason: '1초간 같은 검은 화면이 이어진다.',
+    cutReviews: [{ cut: 1, start: 0, end: 1, reviewer: '합성 영상 대조', status: '확인', note, heard: [] }],
+    ...Object.fromEntries(Object.keys(review.checks).map(key => [key, { status: '확인', note }])) });
+  assert.equal(p.advance().stage, '완성');
   const original = fileHash(p.path('final.mp4'));
   p.write(selected, '파랑 화면');
   assert.equal(p.advance().stage, '합본 판본 대조');

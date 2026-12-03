@@ -192,13 +192,27 @@ test('O03 원문 한 줄·화자·순서 변경을 옛 카드와 외부 합본�
   assert.equal(s.stage, '원문 대조');
   assert.ok(s.difference.expected.includes(changed) && s.difference.actual.includes(old));
   assert.ok(!existsSync(p.file('production')));
-  for (const file of ['script.json', 'storyboard.json']) writeFileSync(p.file(file), readText(p.file(file)).replaceAll(old, changed));
+  for (const file of ['script.json', 'storyboard.json']) {
+    const revised = JSON.parse(readText(p.file(file)).replaceAll(old, changed));
+    revised.sourceSha256 = fileSha256(p.file('source.txt'));
+    json(p.file(file), revised);
+  }
   s = p.run();
   assert.equal(s.stage, '넘김 자료', s.next);
-  for (const output of ['production/대본과-콘티.txt', 'production/flow/flow.md', 'production/higgsfield/script.txt']) {
-    const text = readText(p.file(output));
-    assert.ok(text.includes(changed) && !text.includes(old), output);
-  }
+  const checkLine = file => {
+    const text = readText(p.file(file));
+    assert.ok(text.includes(changed) && !text.includes(old), file);
+  };
+  const flow = 'production/flow/flow.md';
+  checkLine('production/대본과-콘티.txt');
+  checkLine(flow);
+  const flowBytes = readFileSync(p.file(flow));
+  assert.ok(!existsSync(p.file('production/higgsfield')));
+  assert.ok(!existsSync(p.file('production/seedance-manifest.json')));
+  writeFileSync(p.file('제작요청.md'), '경로: Higgsfield\n제작 범위: 콘티만');
+  assert.equal(p.run().stage, '넘김 자료');
+  checkLine('production/higgsfield/script.txt');
+  assert.deepEqual(readFileSync(p.file(flow)), flowBytes);
   writeFileSync(p.file('제작요청.md'), '경로: Higgsfield');
   writeFileSync(p.file('final.mp4'), '이전 합본 보존');
   writeFileSync(p.file('source.txt'), source.replace('주 노인 “', '다른 화자 “').replace(old, changed));
@@ -207,6 +221,17 @@ test('O03 원문 한 줄·화자·순서 변경을 옛 카드와 외부 합본�
   assert.match(s.difference.expected, /다른 화자/);
   assert.equal(readText(p.file('final.mp4')), '이전 합본 보존');
   assert.ok(!s.upload && !s.cards);
+  const lines = source.replace(old, changed).split('\n');
+  const first = lines.findIndex(line => line.includes(changed));
+  const second = lines.findIndex((line, i) => i > first && line.includes(' “'));
+  assert.ok(first >= 0 && second > first);
+  [lines[first], lines[second]] = [lines[second], lines[first]];
+  writeFileSync(p.file('source.txt'), lines.join('\n'));
+  const reordered = p.run();
+  assert.equal(reordered.stage, '원문 대조');
+  assert.equal(reordered.difference.expected, lines[first]);
+  assert.equal(reordered.difference.actual, lines[second]);
+  assert.equal(readText(p.file('final.mp4')), '이전 합본 보존');
 });
 
 test('O03 장면 앞의 배역 설명과 장면 안의 실제 대사를 구분한다', t => {
@@ -217,7 +242,7 @@ test('O03 장면 앞의 배역 설명과 장면 안의 실제 대사를 구분�
   const script = readJson(p.file('script.json'));
   script.sourceSha256 = fileSha256(p.file('source.txt'));
   json(p.file('script.json'), script);
-  assert.notEqual(p.run().stage, '원문 대조');
+  assert.equal(p.run().stage, '넘김 자료');
   writeFileSync(p.file('source.txt'), source.replace('강 건널 분은 서둘러요.', '강 건널 분은 기다려요.'));
   const changed = p.run();
   assert.equal(changed.stage, '원문 대조');
