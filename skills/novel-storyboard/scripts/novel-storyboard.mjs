@@ -26,7 +26,7 @@ import { fileURLToPath } from 'node:url';
 export const DEFAULT_PARAMS = {
   maxSegmentSeconds: 15, // 비디오 모델 단일 세그먼트 생성 상한(초)
   minCutSeconds: 2,      // 단일 스토리보드의 하한
-  maxCutSeconds: 5,      // 작품의 편집에 맞게 조정하는 컷 길이 상한(초)
+  maxCutSeconds: 4,      // 최종 편집에서 한 구도를 유지하는 시간의 상한(초)
   maxOnScreen: 3,        // 단일 스토리보드에는 동일한 프레임에 참여할 수 있는 최대 인원이 있습니다. 한계를 초과하는 경우 분해 지침을 제공해야 합니다.
   tolerance: 0.15,       // 스크립트 목표에 대한 총 에피소드 길이의 허용 범위
 };
@@ -100,6 +100,9 @@ export const COMPOSITION_FIELDS = ['lens', 'cameraPosition', 'composition', 'eye
 const CJK = /[㐀-鿿぀-ヿ가-힯]/;
 const HANGUL = /[가-힯]/;
 const r1 = (n) => Math.round(n * 10) / 10;
+const roundToMillisecond = (seconds) => Math.round(seconds * 1000) / 1000;
+// H3의 기존 0.00 표기를 유지하면서 필요한 경우 밀리초까지 표시한다.
+const formatCutSeconds = (seconds) => seconds.toFixed(3).replace(/0$/, '');
 
 /*
  * 보드의 내용 언어(한국어판 추가) — 콘티 이미지 프롬프트(frame)와 숏 본문(shot)을 어떤 언어로
@@ -158,7 +161,7 @@ export function cutStarts(cuts) {
   const starts = [];
   let t = 0;
   for (const c of cuts ?? []) {
-    starts.push(r1(t));
+    starts.push(roundToMillisecond(t));
     t += c?.seconds ?? 0;
   }
   return starts;
@@ -166,9 +169,10 @@ export function cutStarts(cuts) {
 
 /** [Shot k] 컷 포인트 시간 형식: 00:03.000(분: 초. 밀리초).*/
 export function h3CutTime(t) {
-  const m = Math.floor(t / 60);
-  const s = Math.floor(t % 60);
-  const ms = Math.round((t - Math.floor(t)) * 1000);
+  const totalMs = Math.round(t * 1000);
+  const m = Math.floor(totalMs / 60000);
+  const s = Math.floor(totalMs / 1000) % 60;
+  const ms = totalMs % 1000;
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${String(ms).padStart(3, '0')}`;
 }
 
@@ -180,7 +184,7 @@ export function h3AlignmentLine(cuts, lang = 'en') {
   const tk = H3_TOKENS[lang] ?? H3_TOKENS.en;
   if (!cuts || cuts.length <= 1) return tk.i2va;
   const starts = cutStarts(cuts);
-  const parts = cuts.map((c, i) => tk.alignItem(i + 1, starts[i].toFixed(2)));
+  const parts = cuts.map((c, i) => tk.alignItem(i + 1, formatCutSeconds(starts[i])));
   return `${tk.alignHead}${parts.join(tk.alignSep)}${tk.alignTail}`;
 }
 
@@ -412,7 +416,7 @@ export function expandScript(script) {
   return eps;
 }
 
-export const segSeconds = (segment) => r1((segment?.cuts ?? []).reduce((n, c) => n + (c?.seconds ?? 0), 0));
+export const segSeconds = (segment) => roundToMillisecond((segment?.cuts ?? []).reduce((n, c) => n + (c?.seconds ?? 0), 0));
 
 /* ------------------------------------------------------------------ */
 /* 카메라 레시피 카드 라이브러리(옵션 장착)*/
@@ -583,7 +587,7 @@ export function computeStats(board, script) {
       target: sEp?.targetSeconds ?? 0,
       segments: (ep?.segments ?? []).length,
       cuts: cutCount,
-      totalSeconds: r1(total),
+      totalSeconds: roundToMillisecond(total),
       avgCutSeconds: cutCount ? r1(total / cutCount) : 0,
       withLines,
     });
@@ -592,7 +596,7 @@ export function computeStats(board, script) {
   const totals = {
     segments: episodes.reduce((n, e) => n + e.segments, 0),
     cuts: episodes.reduce((n, e) => n + e.cuts, 0),
-    seconds: r1(episodes.reduce((n, e) => n + e.totalSeconds, 0)),
+    seconds: roundToMillisecond(episodes.reduce((n, e) => n + e.totalSeconds, 0)),
     targetSeconds: episodes.reduce((n, e) => n + e.target, 0),
     withLines: episodes.reduce((n, e) => n + e.withLines, 0),
     avgCutSeconds: 0,
@@ -965,7 +969,7 @@ export function gateReport(board, ctx = {}) {
 
       // 각 에피소드의 총 길이는 스크립트 목표에 맞춰 조정됩니다.
       if (sEp.targetSeconds > 0) {
-        const total = (ep?.segments ?? []).reduce((n, s) => n + segSeconds(s), 0);
+        const total = roundToMillisecond((ep?.segments ?? []).reduce((n, s) => n + segSeconds(s), 0));
         const lo = sEp.targetSeconds * (1 - params.tolerance);
         const hi = sEp.targetSeconds * (1 + params.tolerance);
         if (total < lo) bad.duration.push(M.under(label, r1(lo - total), r1(total), sEp.targetSeconds));
@@ -1096,7 +1100,8 @@ export function seedFromScript(script, epRange = null, aspectRatio = '16:9') {
       })),
     });
   }
-  return { source: script?.source ?? '', aspectRatio, episodes };
+  const { minCutSeconds, maxCutSeconds } = paramsOf(script);
+  return { source: script?.source ?? '', aspectRatio, params: { minCutSeconds, maxCutSeconds }, episodes };
 }
 
 /* ------------------------------------------------------------------ */
@@ -1171,7 +1176,7 @@ export function exportPack(
       // 구분선 아래에는 h3Prompt가 그대로 있는데, 전체 구간을 복사해서 사용하시면 됩니다.
       const starts = cutStarts(seg.cuts);
       const mapping = (seg.cuts ?? [])
-        .map((_, i) => `- Picture ${i + 1} = f${i + 1}.png${i === 0 ? X.first : X.pin(starts[i].toFixed(2))}`)
+        .map((_, i) => `- Picture ${i + 1} = f${i + 1}.png${i === 0 ? X.first : X.pin(formatCutSeconds(starts[i]))}`)
         .join('\n');
       const promptMd = `${X.h3Title(seg.id)}\n\n${X.h3Intro}\n\n${mapping}\n\n---\n\n${h3ForGeneration(seg, board, script)}\n`;
       files.push({ path: `${prefix}${seg.id}/prompt.md`, content: promptMd });
@@ -1308,7 +1313,7 @@ const I18N = {
     dialogueCols: ['세그먼트 · 컷', '화자', '대사', '대사 초'],
     cutCols: ['컷', '시작', '초', '숏 사이즈', '카메라 무빙', '레시피', '화면', '인물'],
     batchCols: ['장소', '조명', '세그먼트', '필요한 캐릭터', '소품'],
-    atSec: (t) => `${t.toFixed(2)}s부터`,
+    atSec: (t) => `${formatCutSeconds(t)}s부터`,
     batchLabel: (num) => `배치 ${num}`,
     batchNeed: (chars, props) => `필요: ${chars.length ? chars.join(', ') + ' 의 캐릭터 설정화' : '캐릭터 없음(빈 화면)'}${props.length ? ' · ' + props.join(', ') : ''}`,
     voiceOver: '보이스오버',
@@ -1325,7 +1330,7 @@ const I18N = {
     fmtMin: (sec) => `${Math.floor(sec / 60)}분 ${Math.round(sec % 60)}초`,
     unitSeg: '세그먼트',
     unitCut: '컷',
-    colophon: '콘티는 모델이 대본을 근거로 나눴습니다: 세그먼트 = 생성 한 번(≤15초), 컷 = 세그먼트 안의 2–5초 컷, 컷마다 키프레임 이미지 한 장. 정렬 지시문, 컷 시점, 대사, 프롬프트 규율은 모두 스크립트가 결정적으로 대조합니다. 콘티 이미지는 codex 로 생성하며 장소·캐릭터 설정화를 참조 이미지로 씁니다.',
+    colophon: (p) => `한 번에 생성하는 영상은 최대 ${p.maxSegmentSeconds}초이며 편집 컷 하나의 길이는 ${p.minCutSeconds}–${p.maxCutSeconds}초입니다. 컷마다 키프레임 한 장을 준비합니다. 스크립트는 이미지 순서와 컷 시점, 대사, 프롬프트 형식을 확인합니다. Codex는 장소·캐릭터 설정화를 참고해 콘티 이미지를 생성합니다.`,
   },
   en: {
     langCode: 'en',
@@ -1373,7 +1378,7 @@ const I18N = {
     dialogueCols: ['Segment · cut', 'Speaker', 'Line', 'Seconds'],
     cutCols: ['Cut', 'Start', 'Sec', 'Size', 'Camera', 'Recipe', 'Picture', 'Characters'],
     batchCols: ['Scene', 'Lighting', 'Segments', 'Characters needed', 'Props'],
-    atSec: (t) => `from ${t.toFixed(2)}s`,
+    atSec: (t) => `from ${formatCutSeconds(t)}s`,
     batchLabel: (num) => `Batch ${num}`,
     batchNeed: (chars, props) => `Needs: ${chars.length ? `character sheets for ${chars.join(', ')}` : 'no characters (empty shot)'}${props.length ? ' · ' + props.join(', ') : ''}`,
     voiceOver: 'Voice-over',
@@ -1390,7 +1395,7 @@ const I18N = {
     fmtMin: (sec) => `${Math.floor(sec / 60)} min ${Math.round(sec % 60)} s`,
     unitSeg: 'seg',
     unitCut: 'cuts',
-    colophon: 'Cut by the model from the script: a segment = one generation call (≤15s), a cut = a 2–5s edit inside it, one keyframe per cut. Alignment lines, cut marks, dialogue and prompt discipline are all audited deterministically by the script. Frames are generated through codex with the scene and character sheets as references.',
+    colophon: (p) => `Each generation segment can last up to ${p.maxSegmentSeconds}s. Each edit inside it lasts ${p.minCutSeconds}–${p.maxCutSeconds}s and has one keyframe. The script checks image alignment, cut marks, dialogue and prompt format. Codex uses scene and character sheets as references for the frames.`,
   },
 };
 
@@ -1473,7 +1478,7 @@ export function renderMarkdown(board, ctx = {}) {
         // md에는 title 속성이 없으며, 권장 편차 값이 그리드에 직접 기록됩니다.
         const rc = cutRecipe(cut, ctx.recipes, t);
         out.push(mdRow([
-          `#${ci + 1}`, `${starts[ci].toFixed(2)}s`, cut.seconds,
+          `#${ci + 1}`, `${formatCutSeconds(starts[ci])}s`, cut.seconds,
           t.sizeName(cut.size), t.cameraLabel(cut.camera),
           rc ? `${rc.name}${rc.drift ? ` ≠（${rc.drift}）` : ''}` : t.recipeNone,
           summary, (cut.characters ?? []).map(n.char).join(t.listSep),
@@ -1990,7 +1995,7 @@ ${dlgRows}
   <p class="gsum">${failed.length ? `<b>${esc(t.gatesFail(failed.length))}</b>` : esc(t.gatesPass)}</p>
 </section>
 
-<p class="foot">${esc(t.colophon)}</p>
+<p class="foot">${esc(t.colophon(params))}</p>
 </div>
 
 <div class="lightbox" id="lightbox"><img alt=""></div>

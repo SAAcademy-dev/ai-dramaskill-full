@@ -5,6 +5,43 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
+import { reviewFinal } from './final-review.mjs';
+
+test('전환 프레임 기준 첫 컷과 마지막 컷의 4초 상한 및 롱테이크 예외', t => {
+  const project = mkdtempSync(join(tmpdir(), 'drama-cut-limit-'));
+  t.after(() => rmSync(project, { recursive: true, force: true }));
+  const save = (file, value) => writeFileSync(join(project, file), JSON.stringify(value));
+  execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=white:s=64x64:r=25:d=4',
+    '-f', 'lavfi', '-i', 'color=black:s=64x64:r=25:d=4', '-filter_complex', 'concat=n=2:v=1:a=0', join(project, 'final.mp4')]);
+  const board = { episodes: [{ segments: [{ cuts: [{}, {}] }] }] };
+  save('storyboard.json', board);
+  const status = () => reviewFinal(project, '', 'Google Flow');
+  const review = { id: status().id, transitions: [{ label: '흰 화면에서 검은 화면', at: 4 }] };
+  const checkBoundary = at => {
+    review.transitions[0].at = at;
+    save('최종검수.json', review);
+    return status();
+  };
+  const exact = checkBoundary(4);
+  assert.equal(exact.transitionEvidence[0].after.seconds, 4);
+  assert.equal(exact.stage, '검수 대기');
+  assert.match(checkBoundary(4.04).next, /1번 컷.*4\.04초.*상한 4초/);
+  assert.match(checkBoundary(3.96).next, /2번 컷.*4\.04초.*상한 4초/);
+  review.transitions = [];
+  save('최종검수.json', review);
+  assert.equal(status().stage, '검수 대기', '전환 기록이 빠지면 컷 길이 판정을 보류한다');
+  board.episodes[0].segments[0].cuts = [{}];
+  save('storyboard.json', board);
+  review.id = status().id;
+  review.noTransitionReason = '원테이크로 확인';
+  save('최종검수.json', review);
+  assert.match(status().next, /1번 컷.*8초.*상한 4초/);
+  board.params = { maxCutSeconds: 8 };
+  save('storyboard.json', board);
+  review.id = status().id;
+  save('최종검수.json', review);
+  assert.equal(status().stage, '검수 대기', '허용된 길이의 원테이크는 재생 검수로 이어진다');
+});
 
 test('최종 길이·실제 자막 렌더·암전·오디오·재검수', t => {
   const project = mkdtempSync(join(tmpdir(), 'drama-edit-'));
