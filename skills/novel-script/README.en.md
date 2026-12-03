@@ -7,7 +7,7 @@ Screenwriting for AI short drama: turns novel-outline's per-episode synopses int
 One line is held firmly though: **dialogue is structured data, not prose.**
 
 - **Beat flow** — record visible actions and dialogue in story order. Put gestures performed during a line in its delivery note.
-- **Running time** — estimate dialogue at 7.15 non-space characters per second by default (1.1× standard speech) and standalone actions at 2.5 seconds per beat. Check the estimate against a target only when the user specifies one.
+- **Running time** — estimate dialogue at 7.15 non-space characters per second by default (1.1× standard speech). Set `seconds` on each standalone action. Actions without a duration use the project's `params.actionSeconds`, which defaults to 1 second. Gestures during a line share its speaking time. Check the estimate against a target only when the user specifies one.
 - **Opening and ending** — `hookBeat` locates the opening within the first three beats by default. The last beat can resolve the story or leave a question for the next episode.
 - **Voice-over convention** — `VO` marks inner voice and narration, whose voice goes in the delivery note; the line book groups VO separately
 
@@ -25,7 +25,7 @@ Same stance as the other three skills in this repo: **a checklist the model grad
 | Speaker legality | speaker must be in the scene's cast, or explicitly `VO` |
 | Opening and ending | `hook` and `cliff` describe what opens and closes each episode |
 | **Hook lands in the first 3 beats** | `hookBeat` claims where the hook's concrete image appears — the cold open is a gate, not a habit, so the hook and the actual opening can never drift apart |
-| **At least one action beat per scene** | a dialogue-only scene is radio drama — nothing for the picture to do |
+| **Performance in each scene** | give the actor a standalone action or a direction to perform during a line |
 | Narrative action | no quoted dialogue inside action beats — lines only live in dialogue entries |
 | Beats claimed | every beat the outline pins to this episode must be claimed (checked with `--outline`; skipping is **announced**, never silent) |
 | Character refs | scene casts must exist in the outline (with `--outline`) |

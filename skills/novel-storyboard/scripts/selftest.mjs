@@ -73,10 +73,31 @@ eq(e1.scenes.length, 2, "1화 2회");
 eq(e1.scenes[0].beats.length, 13, "1씬 13발");
 eq(e1.scenes[1].beats.length, 22, "Scene 2 22비트");
 eq(e1.scenes[0].beats[0].kind, 'action', "비트 1은 액션입니다");
-eq(e1.scenes[0].beats[0].seconds, 3.4, "작업은 2.5초 안에 측정됩니다.");
+eq(e1.scenes[0].beats[0].seconds, 3.4, '기존 대본에서 지정한 행동 시간 3.4초를 보존한다');
 eq(e1.scenes[0].beats[2].speaker, 'C03', "스피커가 있는 라인");
 eq(e1.targetSeconds, 120, "목표 초가 나왔습니다.");
 eq(expandScript(null).size, 0, "빈 스크립트는 축소되지 않습니다.");
+{
+  const flow = [
+    { action: '봉투를 집는다.' },
+    { speaker: 'C01', line: '여기 있어요.', delivery: '봉투를 건네며 말한다.' },
+    { action: '상대가 눈을 피한다.', seconds: 0.75 },
+  ];
+  const script = { episodes: [{ ep: 1, scenes: [{ flow }] }] };
+  const board = seedFromScript(script);
+  const [opening, speech, reaction] = board.episodes[0].seedScenes[0].beats;
+  eq(opening.seconds, 1, '별도 시간을 적지 않은 행동을 콘티에 1초로 전달한다');
+  eq(reaction.seconds, 0.75, '대본의 반응 시간을 콘티 생성 초안에 그대로 전달한다');
+  eq(speech.text, flow[1].line, '확정 대사의 원문을 유지한다');
+  eq(speech.seconds, 0.8, '대사와 함께하는 동작을 발화 시간에 담는다');
+  eq(speech.delivery, flow[1].delivery, '동시에 할 동작도 콘티에 전달한다');
+  eq(expandScript(script).get(1).targetSeconds, undefined, '새 작품에 회차 길이를 지정하지 않는다');
+  script.params = { actionSeconds: 3.4, minCutSeconds: 2 };
+  const custom = seedFromScript(script);
+  eq(custom.params.minCutSeconds, 2, '작품에서 지정한 컷 하한을 콘티에 전달한다');
+  eq(custom.episodes[0].seedScenes[0].beats[0].seconds, 3.4, '작품에서 지정한 행동 추정치를 유지한다');
+  eq(custom.episodes[0].seedScenes[0].beats[2].seconds, 0.75, '작품의 공통 추정치보다 구체적인 행동 시간이 우선한다');
+}
 
 /* ---------------- H3 뼈대 도출 ----------------*/
 
@@ -196,9 +217,17 @@ eq(gateReport(FIXTURE, CTX).length, 18, "18개의 문");
   const g = gate(doc, 'cut-length');
   ok(!g.ok && g.detail.includes('E01-01#1'), '4초를 조금이라도 넘으면 해당 컷을 표시한다');
   seg.cuts[0].seconds = 1;
-  ok(!gate(doc, 'cut-length').ok, '기존 기본 하한은 2초');
-  doc.params = { minCutSeconds: 1 };
-  ok(gate(doc, 'cut-length').ok, '작품에서 지정한 1초 반응 컷을 허용한다');
+  seg.cuts[1].seconds = 0.75;
+  ok(gate(doc, 'cut-length').ok, '별도 설정 없이 1초 도입과 0.75초 반응을 허용한다');
+  for (const seconds of [0, -1, '0.75', null, undefined]) {
+    seg.cuts[0].seconds = seconds;
+    ok(!gate(doc, 'cut-length').ok, '편집 컷의 길이는 0보다 큰 숫자여야 한다');
+  }
+  seg.cuts[0].seconds = 2;
+  doc.params = { minCutSeconds: 2 };
+  ok(!gate(doc, 'cut-length').ok, '작품에서 지정한 2초 하한보다 짧은 반응 컷을 표시한다');
+  seg.cuts[1].seconds = 2;
+  ok(gate(doc, 'cut-length').ok, '작품에서 지정한 최소 길이를 충족하면 통과한다');
 }
 {
   const doc = clone(FIXTURE);
@@ -932,7 +961,7 @@ ok(html.includes('주 노인'), "ID를 html의 이름으로 바꾸기");
   ok(koDefault.includes('품질 게이트 18 / 18') && koDefault.includes('컷 리듬 띠') && koDefault.includes('회차별 콘티표'), 'ko 화면: 배지와 절 제목');
   ok(koDefault.includes('생성 배치표') && koDefault.includes('더빙 정렬표') && koDefault.includes('메인 콘티 이미지 · #1 미생성'), 'ko 화면: 작업표와 자리표시');
   ok(koDefault.includes('"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic"') && koDefault.includes('"AppleMyungjo","Noto Serif KR"'), 'ko 글꼴 스택');
-  ok(koDefault.includes('컷마다 2–5초') && !koDefault.includes("입구마다 2~5초"), 'ko 화면의 품질 게이트 라벨은 한국어');
+  ok(koDefault.includes('컷마다 최대 5초'), '한국어 보고서에 작품에서 지정한 상한만 표시한다');
 }
 {
   const doc = clone(FIXTURE);
@@ -949,7 +978,7 @@ ok(html.includes('주 노인'), "ID를 html의 이름으로 바꾸기");
 
 {
   const gateEn = renderHtml(FIXTURE, { ...CTX, lang: 'en' });
-  ok(gateEn.includes('Every cut 2–5s'), "EN에서 보고된 품질 모듈 태그가 변환되었으며 임계값은 변경되지 않았습니다. 유지");
+  ok(gateEn.includes('Every cut at most 5s'), '영어 보고서에 작품에서 지정한 상한만 표시한다');
   ok(!gateEn.includes("입구마다 2~5초"), "EN은 중국 문 라벨이 더 이상 나타나지 않는다고 보고했습니다.");
   ok(gateEn.includes('no recipe card library mounted'), "EN 보고된 건너뛰기 지침도 번역되었습니다.");
 }

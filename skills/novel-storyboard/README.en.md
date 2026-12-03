@@ -28,7 +28,7 @@ Same stance as the other four skills in this repo: **a checklist the model grade
 | --- | --- |
 | **Full beat coverage** | every script beat claimed exactly once, in order, contiguous, cut-level |
 | Segment duration | 0 < Σcuts ≤ 15s (the single-generation cap; tune `params.maxSegmentSeconds`) |
-| **Cut duration** | An edited shot lasts at most 4 seconds by default. Split longer dialogue at a natural breath and preserve the words and delivery. Lower `minCutSeconds` (default 2) for brief shots. Set a longer `maxCutSeconds` for an explicitly requested long take or when preserving reference timing. |
+| **Cut duration** | An edited shot lasts at most 4 seconds by default. A brief reaction can last less than one second. Split longer dialogue at a natural breath and preserve the words and delivery. Set `minCutSeconds` when the project calls for a minimum. Set a longer `maxCutSeconds` for a requested long take or when preserving reference timing. |
 | Dialogue fits | dialogue seconds of claimed beats ≤ cut seconds, per cut |
 | Episode total | Σ segments within ±15% of the script's `targetSeconds` |
 | On-screen cap | ≤ 3 characters per cut, more requires a breakdown note |

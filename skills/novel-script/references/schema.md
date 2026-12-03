@@ -6,7 +6,7 @@
 {
   "source": "나루터",
   "lang": "ko",
-  "params": { "charsPerSecond": 7.15, "actionSeconds": 2.5, "tolerance": 0.15, "maxLineChars": 50 },
+  "params": { "charsPerSecond": 7.15, "actionSeconds": 1, "tolerance": 0.15, "maxLineChars": 50 },
   "episodes": []
 }
 ```
@@ -50,7 +50,7 @@
 **액션 비트**:
 
 ```json
-{ "action": "심지유가 여행 가방 뚜껑을 재빨리 누른다." }
+{ "action": "심지유가 여행 가방 뚜껑을 재빨리 누른다.", "seconds": 0.75 }
 ```
 
 **대사 비트**:
@@ -62,6 +62,7 @@
 | 필드 | 설명 |
 | --- | --- |
 | `action` | 서술체 화면 묘사, 한 비트에 한 가지 일. **따옴표 대사 금지**(「」『』“” 모두 안 됨) — 대사가 액션에 섞이면 초를 셀 수도, TTS에 넣을 수도 없음 |
+| `seconds` | 독립 행동이 화면에서 읽힐 시간(초). 0보다 큰 숫자. 생략하면 작품의 `params.actionSeconds`로 추정하며 기본값은 1초 |
 | `speaker` | 이 씬 `characters`에 있는 인물 id, 또는 `"VO"`(화면 밖 목소리/속마음 — 누구 속마음인지는 delivery에) |
 | `line` | 대사 본문, 구어체, 한 줄 ≤ 50자(공백 제외 글자 수) |
 | `delivery` | 대사와 함께 일어나는 동작, 지정한 말투나 쉼. 연기에 필요한 경우에 작성 |
@@ -71,7 +72,7 @@
 ## 러닝타임 계산
 
 - 대사 초 = 공백 제외 글자 수 ÷ `charsPerSecond`(문장부호도 시간에 포함 — 쉼도 시간이다)
-- 액션 초 = 액션 비트 수 × `actionSeconds`
+- 행동 시간은 독립 행동의 `seconds`를 합산합니다. 대사와 함께 할 동작은 `delivery`에 적고 발화 시간에 담습니다.
 - 회차 추정 = 모든 씬의 합. 목표를 지정한 경우 `targetSeconds × (1 ± tolerance)` 범위와 대조
 
 목표 분량이 없는 회차는 이야기의 행동과 대사에서 예상 시간을 계산합니다.

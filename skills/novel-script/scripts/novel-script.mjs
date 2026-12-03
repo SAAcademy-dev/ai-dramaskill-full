@@ -11,12 +11,7 @@ import { fileURLToPath } from 'node:url';
 /* 기간 엔진*/
 /* ------------------------------------------------------------------ */
 /*
- * 스크립트 레이어는 카메라(스토리보드가 다음 기술)로 나누어져 있지 않지만 이 레이어에서는 지속 시간 예산을 유지해야 합니다.
- * AI 단편 드라마의 한 에피소드는 약 3분 정도인데, 대사를 덮어쓰면 나중에 전부 재작업을 하게 된다.
- *
- * 추정 모델: 라인 초 = 공백이 아닌 문자 수 ¼ 말하기 속도; 액션 비트는 고정된 시간(초)으로 계산됩니다.
- * 스톱워치가 아닌 추정치이므로 허용 오차는 ±15%(구성 가능)로 제공되지만 추정치는 계산하지 않는 것보다 훨씬 낫습니다.
- * 한 에피소드당 5분 동안 작성한 대본은 여기서 중단되며, 제작 단계에 도달할 때까지 발견되지 않습니다.
+ * 발화 시간과 따로 보여 줄 행동의 시간을 합산한다. 목표 분량은 작품에서 지정한다.
  */
 
 /*
@@ -29,7 +24,7 @@ export const SPEECH_DEFAULTS = {
 
 export const DEFAULT_PARAMS = {
   ...SPEECH_DEFAULTS.ko,
-  actionSeconds: 2.5,  // 액션 비트 하나의 추정 시간
+  actionSeconds: 1,    // 길이를 적지 않은 독립 행동의 임시 추정값
   tolerance: 0.15,     // 러닝타임 허용 오차 ±15%
   hookWindow: 3,       // 도입을 확인할 비트 수
 };
@@ -46,16 +41,17 @@ export function paramsOf(doc) {
 export const lineChars = (line) => String(line ?? '').replace(/\s+/g, '').length;
 
 const r1 = (n) => Math.round(n * 10) / 10;
+const r3 = (n) => Math.round(n * 1000) / 1000;
 
-/** 장면의 예상 시간(초)입니다. 플로우에서는 말하는 속도에 따라 대사가 변환되고, 고정된 초에 따라 액션 비트가 계산됩니다.*/
+/** 대사와 동시에 하는 동작(delivery)은 같은 발화 시간에 담는다. */
 export function sceneSeconds(scene, params = DEFAULT_PARAMS) {
   let dlg = 0;
   let act = 0;
   for (const b of scene?.flow ?? []) {
     if (typeof b?.line === 'string') dlg += lineChars(b.line) / params.charsPerSecond;
-    else if (typeof b?.action === 'string') act += params.actionSeconds;
+    else if (typeof b?.action === 'string') act += b.seconds ?? params.actionSeconds;
   }
-  return { dialogue: r1(dlg), action: r1(act), total: r1(dlg + act) };
+  return { dialogue: r1(dlg), action: r3(act), total: r1(dlg + act) };
 }
 
 /* ------------------------------------------------------------------ */
@@ -160,7 +156,7 @@ const DIAG = {
     gSpeaker: '화자가 이 씬 인물에 있거나 보이스오버 VO로 명시됨',
     gHookCliff: '회차마다 도입과 결말에서 전달할 내용이 적혀 있음',
     gHookOpen: (w) => `훅의 구체적 이미지가 회차 전체 앞 ${w}비트 안에 나옴(hookBeat 지정)`,
-    gHasAction: '씬마다 액션 비트 최소 1개 — 대사만 있는 씬은 라디오 드라마',
+    gHasAction: '씬마다 행동이나 대사와 함께할 연기 지시가 있음',
     gActionProse: '액션은 서술체, 대사는 대사 항목에만',
     gBeatsClaimed: '개요의 사이다 포인트를 회차별로 지정',
     gRefsCharacters: '인물 참조를 개요와 대조',
@@ -179,6 +175,7 @@ const DIAG = {
     emptyFlow: (s) => `${s}: 비트 흐름이 비어 있음`,
     neither: (s) => `${s}: 액션도 대사도 아닌 비트가 있음 (action과 line 중 하나만)`,
     emptyAction: (s) => `${s}: 빈 액션 비트가 있음`,
+    badActionSeconds: (s) => `${s}: 행동 비트의 seconds는 0보다 큰 숫자여야 함`,
     emptyLine: (s) => `${s}: 빈 대사가 있음`,
     noSpeaker: (s) => `${s}: speaker 없는 대사가 있음`,
     gateFail: (label, detail) => `품질 게이트 미통과: ${label}${detail ? ` (${detail})` : ''}`,
@@ -246,6 +243,7 @@ export function gateReport(doc, ctx = {}) {
           if (QUOTE_RE.test(b.action)) bad.prose.push(D.sceneRef(label, sc?.sceneId ?? '?'));
         }
         if (typeof b?.line === 'string') {
+          if (thText(b.delivery)) hasAction = true;
           if (lineChars(b.line) > params.maxLineChars) {
             bad.lineLen.push(D.longLine(label, b.line.slice(0, 12), lineChars(b.line)));
           }
@@ -254,7 +252,6 @@ export function gateReport(doc, ctx = {}) {
           }
         }
       }
-      // 순수한 대사만 있고 액션이 없는 장면 = 라디오 드라마, 생성 시 쓸 장면이 없음
       if ((sc?.flow ?? []).length > 0 && !hasAction) bad.noAction.push(D.sceneRef(label, sc?.sceneId ?? '?'));
     }
   }
@@ -353,6 +350,7 @@ export function validateScript(doc, ctx = {}) {
           continue;
         }
         if (isAction && !b.action.trim()) p(D.emptyAction(sLabel));
+        if (isAction && b.seconds !== undefined && !(Number.isFinite(b.seconds) && b.seconds > 0)) p(D.badActionSeconds(sLabel));
         if (isLine) {
           if (!b.line.trim()) p(D.emptyLine(sLabel));
           if (!thText(b.speaker)) p(D.noSpeaker(sLabel));
@@ -425,7 +423,7 @@ const GATE_LABELS_EN = {
   'speaker': 'Speaker is in the scene cast, or explicitly marked V.O.',
   'hook-cliff': 'Opening and ending described for every episode',
   'hook-open': 'The hook\'s concrete image lands within the first {0} beats (claimed by hookBeat)',
-  'has-action': 'At least one action beat per scene — a dialogue-only scene is radio drama',
+  'has-action': 'Each scene includes an action or a performance direction alongside dialogue',
   'action-prose': 'Action in narrative prose; dialogue only in dialogue entries',
   'beats-claimed': 'Outline beats claimed per episode',
   'refs-characters': 'Character references audited against the outline',
