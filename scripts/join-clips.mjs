@@ -17,7 +17,26 @@ export function probe(path) {
   return { path, video, audio, duration, videoStart, playbackDuration: Number(info.format?.duration) || duration };
 }
 
-export function joinClips(output, inputs) {
+export function frameSeconds(video) {
+  const [num, den] = String(video.avg_frame_rate).split('/').map(Number);
+  return num > 0 && den > 0 ? den / num : 1 / 24;
+}
+
+export function editRangeIssue(info, range, plannedSeconds) {
+  const margin = Math.max(1 / 24, frameSeconds(info.video)) + 0.001;
+  if (range === undefined) {
+    return Number.isFinite(plannedSeconds) && info.duration > plannedSeconds + margin ? '원본에서 사용할 구간을 확인하세요.' : null;
+  }
+  const { sourceIn, sourceOut } = range ?? {};
+  if (!Number.isFinite(sourceIn) || !Number.isFinite(sourceOut)
+      || sourceIn < 0 || sourceOut <= sourceIn || sourceOut > info.duration + 0.001) {
+    return 'sourceIn과 sourceOut에 원본 안의 시작 초와 끝 초를 순서대로 적으세요.';
+  }
+  if (Number.isFinite(plannedSeconds) && Math.abs(sourceOut - sourceIn - plannedSeconds) > margin) return '선택한 구간과 콘티 길이를 대조하세요.';
+  return null;
+}
+
+export function joinClips(output, inputs, ranges = []) {
   if (!output || extname(output).toLowerCase() !== '.mp4' || !inputs.length) {
     throw new Error('사용법: node scripts/join-clips.mjs <결과.mp4> <01.mp4> [02.mp4 ...]');
   }
@@ -32,15 +51,24 @@ export function joinClips(output, inputs) {
   const filters = [];
   const streams = [];
   for (const [index, { video, audio, duration }] of clips.entries()) {
+    const range = ranges[index];
+    const issue = editRangeIssue(clips[index], range);
+    if (issue) throw new Error(`${inputs[index]} · ${issue}`);
+    const start = range?.sourceIn ?? 0;
+    const end = Math.min(range?.sourceOut ?? duration, duration);
+    const length = end - start;
+    const trim = range ? `trim=start=${start}:end=${end},setpts=PTS-STARTPTS,` : '';
     filters.push(
-      `[${index}:${video.index}]setpts=PTS-STARTPTS,fps=24,`
+      `[${index}:${video.index}]setpts=PTS-STARTPTS,${trim}fps=24,`
       + `scale=${width}:${height}:force_original_aspect_ratio=decrease:force_divisible_by=2,`
       + `pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p[v${index}]`,
     );
+    const offset = (Number(audio?.start_time) || 0) - (Number(video.start_time) || 0);
     const inputAudio = audio
-      ? `[${index}:${audio.index}]asetpts=PTS-STARTPTS,aformat=sample_rates=48000:channel_layouts=stereo,apad`
+      ? `[${index}:${audio.index}]asetpts=PTS-STARTPTS+(${offset})/TB,aresample=48000:first_pts=0,`
+        + `aformat=channel_layouts=stereo,apad,atrim=start=${start}:end=${end},asetpts=PTS-STARTPTS`
       : 'anullsrc=r=48000:cl=stereo';
-    filters.push(`${inputAudio},atrim=duration=${duration}[a${index}]`);
+    filters.push(`${inputAudio},atrim=duration=${length}[a${index}]`);
     streams.push(`[v${index}][a${index}]`);
   }
   filters.push(`${streams.join('')}concat=n=${clips.length}:v=1:a=1[v][a]`);

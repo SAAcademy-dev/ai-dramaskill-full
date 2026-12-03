@@ -58,10 +58,25 @@ const sc = {
 };
 const KO_PARAMS = paramsOf({});
 const sec = sceneSeconds(sc, KO_PARAMS);
-eq(sec.action, 5, "2개의 액션 비트 × 2.5초");
+eq(sec.action, 2, '길이를 적지 않은 독립 행동 두 개는 각각 1초로 추정한다');
 eq(sec.dialogue, 1.3, "9자 ÷ 초당 7.15자 = 약 1.3초");
-eq(sec.total, 6.3, "총 기간 = 라인 + 액션");
+eq(sec.total, 3.3, '대사와 별도 행동의 시간만 더한다');
 eq(sceneSeconds({ flow: [] }).total, 0, "빈 비트 스트림은 0초입니다.");
+{
+  const flow = [
+    { action: '봉투를 뒤집는다.', seconds: 0.75 },
+    { speaker: 'C01', line: '받으세요.', delivery: '봉투를 건네며 말한다.' },
+    { action: '빈 우편함이 보인다.' },
+  ];
+  const scene = { flow };
+  eq(sceneSeconds(scene, { ...DEFAULT_PARAMS, actionSeconds: 2.5 }).action, 3.25, '비트에 적은 0.75초와 작품에서 지정한 2.5초를 합산한다');
+  eq(sceneSeconds(scene).action, 1.75, '말하면서 봉투를 건네는 시간은 따로 더하지 않는다');
+  for (const seconds of [0, -1, '0.75', null]) {
+    const doc = clone(FIXTURE);
+    doc.episodes[0].scenes[0].flow[0].seconds = seconds;
+    ok(validateScript(doc).some(message => message.includes('행동 비트의 seconds')), '독립 행동의 길이는 양수로 기록한다');
+  }
+}
 
 eq(paramsOf({}).charsPerSecond, DEFAULT_PARAMS.charsPerSecond, "기본 매개변수가 적용됩니다.");
 eq(paramsOf({ params: { charsPerSecond: 6 } }).charsPerSecond, 6, "params는 말하기 속도를 다룰 수 있습니다");
@@ -207,10 +222,12 @@ eq(gateReport(FIXTURE).length, 10, "열 개의 문");
 // has-action
 {
   const doc = clone(FIXTURE);
-  doc.episodes[0].scenes[0].flow = doc.episodes[0].scenes[0].flow.filter((b) => typeof b.line === 'string');
+  doc.episodes[0].scenes[0].flow = [{ speaker: 'C01', line: '여기 있어요.' }];
   const g = gate(doc, 'has-action');
   ok(!g.ok, "순수한 대사가 있는 장면(라디오 드라마)이 차단되었습니다.");
   ok(g.detail.includes('S02'), "점호에 참석하세요");
+  doc.episodes[0].scenes[0].flow[0].delivery = '표를 내밀며 말한다.';
+  ok(gate(doc, 'has-action').ok, '대사 중 동작이 있는 씬에 독립 행동을 추가하지 않아도 된다');
 }
 // action-prose
 {

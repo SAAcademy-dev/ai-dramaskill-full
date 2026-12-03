@@ -6,6 +6,40 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { reviewFinal } from './final-review.mjs';
+import { joinClips, probe } from './join-clips.mjs';
+
+test('화자 교차 15컷의 40초 콘티와 60초 생성 원본을 구분한다', t => {
+  const project = mkdtempSync(join(tmpdir(), 'drama-edit-length-'));
+  t.after(() => rmSync(project, { recursive: true, force: true }));
+  const path = file => join(project, file);
+  const ff = (...args) => execFileSync('ffmpeg', ['-v', 'error', ...args]);
+  const planned = [...Array(10).fill(3), ...Array(5).fill(2)];
+  writeFileSync(path('storyboard.json'), JSON.stringify({ episodes: [{ segments: [{ cuts: planned.map(seconds => ({ seconds })) }] }] }));
+  const raw = path('raw.mp4');
+  ff('-f', 'lavfi', '-i', 'color=black:s=32x32:r=24:d=1', '-f', 'lavfi', '-i', 'color=white:s=32x32:r=24:d=3',
+    '-f', 'lavfi', '-i', 'sine=frequency=440:duration=4', '-filter_complex',
+    '[0:v][1:v]concat=n=2:v=1:a=0[v];[2:a]volume=0:enable=lt(t\\,1)[a]', '-map', '[v]', '-map', '[a]', raw);
+  const inputs = planned.map(() => raw);
+  joinClips(path('final.mp4'), inputs);
+  for (const route of ['flow', 'higgsfield']) {
+    const review = reviewFinal(project, '', route);
+    assert.equal(review.stage, '수정 필요');
+    assert.equal(review.plannedDuration, 40);
+    assert.equal(review.duration, 60);
+    assert.match(review.next, /40초.*60초/);
+  }
+  rmSync(path('final.mp4'));
+  joinClips(path('final.mp4'), inputs, planned.map(seconds => ({ sourceIn: 4 - seconds, sourceOut: 4 })));
+  const final = reviewFinal(project, '', 'flow');
+  assert.equal(final.duration, 40);
+  assert.equal(final.stage, '검수 대기');
+  assert.equal(probe(raw).duration, 4);
+  const firstFrame = ff('-i', path('final.mp4'), '-frames:v', '1', '-pix_fmt', 'gray', '-f', 'rawvideo', 'pipe:1');
+  assert.ok(firstFrame.every(value => value > 250), '검은 도입부 다음의 지정 화면부터 시작한다');
+  const sound = ff('-i', path('final.mp4'), '-t', '0.25', '-map', '0:a', '-f', 's16le', 'pipe:1');
+  const samples = new Int16Array(sound.buffer, sound.byteOffset, sound.byteLength / 2);
+  assert.ok(samples.some(value => Math.abs(value) > 100), '원본 1초 뒤에 시작하는 소리도 같은 시점에서 잘린다');
+});
 
 test('전환 프레임 기준 첫 컷과 마지막 컷의 4초 상한 및 롱테이크 예외', t => {
   const project = mkdtempSync(join(tmpdir(), 'drama-cut-limit-'));

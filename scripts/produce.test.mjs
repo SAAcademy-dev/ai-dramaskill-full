@@ -157,6 +157,11 @@ test('대본 접수부터 요청 재개와 합본 전달까지', t => {
   writeFileSync(path('제작요청.md'), '경로: Google Flow\n제작 범위: 참조 이미지까지');
   assert.equal(advance().stage, '넘김 자료');
   ffmpeg(['-f', 'lavfi', '-i', 'color=s=32x32:d=0.25', path('final.mp4')]);
+  const savedBoard = readFileSync(path('storyboard.json'));
+  rmSync(path('storyboard.json'));
+  writeFileSync(path('제작요청.md'), '경로: Higgsfield');
+  assert.equal(advance().stage, '콘티 대조 준비', '외부 합본도 기존 제작 대본과 함께 받으면 콘티를 대조한다');
+  writeFileSync(path('storyboard.json'), savedBoard);
   for (const route of ['Google Flow', 'Higgsfield']) {
     writeFileSync(path('제작요청.md'), '경로: ' + route);
     assert.match(advance().next, /오디오 트랙이 없습니다/);
@@ -210,6 +215,29 @@ test('대본 접수부터 요청 재개와 합본 전달까지', t => {
   for (const [i, card] of cards.entries()) {
     if (i) copyFileSync(i % 2 ? path('red.mp4') : path(first.clip), path(card.clip));
   }
+  const firstCard = cards[0];
+  const id = 'E01-01';
+  const rangesFile = path('clips/flow/편집구간.json');
+  const longClip = path(firstCard.clip);
+  const rawSeconds = firstCard.seconds + 1;
+  ffmpeg(['-y', '-f', 'lavfi', '-i', `color=black:s=32x32:r=24:d=${rawSeconds}`, longClip]);
+  const originalBytes = readFileSync(longClip);
+  const editing = advance();
+  assert.equal(editing.stage, '클립 편집');
+  assert.equal(editing.actor, 'agent');
+  assert.equal(editing.edits.length, 1);
+  assert.deepEqual([editing.edits[0].card, editing.edits[0].plannedSeconds], [id, firstCard.seconds]);
+  assert.ok(!existsSync(path('final.mp4')), '긴 생성 원본을 임의로 자르거나 그대로 합치지 않는다');
+  writeFileSync(rangesFile, JSON.stringify({ [id]: { sourceIn: 1, sourceOut: rawSeconds + 2 } }));
+  assert.match(advance().edits[0].reason, /원본 안의 시작/);
+  writeFileSync(rangesFile, JSON.stringify({ [id]: { sourceIn: 1, sourceOut: rawSeconds } }));
+  const selected = advance();
+  assert.equal(selected.stage, '검수 대기');
+  assert.ok(Math.abs(selected.duration - firstCard.seconds - (cards.length - 1) * 0.25) < 0.05);
+  assert.deepEqual(readFileSync(longClip), originalBytes, '승인한 구간을 합칠 때 생성 원본을 보존한다');
+  rmSync(path('final.mp4'));
+  rmSync(rangesFile);
+  copyFileSync(path(first.clip), longClip);
   const joined = advance();
   assert.equal(joined.stage, '검수 대기');
   assert.equal(joined.actor, 'agent');

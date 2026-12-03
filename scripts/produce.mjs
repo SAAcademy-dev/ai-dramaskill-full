@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { joinClips, probe } from './join-clips.mjs';
+import { editRangeIssue, joinClips, probe } from './join-clips.mjs';
 import { reviewFinal } from './final-review.mjs';
 import { advanceReference, compareToReference, findReferenceVideo } from './reference.mjs';
 
@@ -45,7 +45,7 @@ const flowCardId = card => `E${String(card.ep).padStart(2, '0')}-${String(card.n
 function checkFinalClips(final, clips) {
   const finalTime = statSync(final).mtimeMs;
   if (clips.some(clip => existsSync(clip) && statSync(clip).mtimeMs > finalTime)) {
-    throw new Error('합본 이후 클립이 바뀌었습니다. 기존 final.mp4를 다른 이름으로 보관하고 다시 실행하세요.');
+    throw new Error('합본 이후 클립 또는 편집 구간이 바뀌었습니다. 기존 final.mp4를 다른 이름으로 보관하고 다시 실행하세요.');
   }
 }
 
@@ -75,9 +75,13 @@ function advance(project, done, imageModel) {
   const fullVideo = !scope || scope === '영상까지';
   const final = path('final.mp4');
   if (fullVideo && ROUTE_HANDOFF[route] && existsSync(final)) {
+    if (!existsSync(path('storyboard.json')) && ['source.txt', '대본.txt', 'script.json'].some(name => existsSync(path(name)))) {
+      return { stage: '콘티 대조 준비', actor: 'agent', route, file: 'storyboard.json',
+        next: '원문·생성 지시·승인된 편집 기준에서 의도한 컷과 길이를 찾아 storyboard.json에 옮기세요. 편집 계획이 남아 있지 않으면 원문을 바탕으로 비교용 콘티를 작성해 그 사실을 표시하세요. 받은 영상을 보존한 채 제작 명령을 다시 실행하세요.' };
+    }
     if (route === 'flow' && existsSync(path('clips/flow')) && existsSync(path(flowManifest))) {
       const cards = JSON.parse(read(flowManifest));
-      checkFinalClips(final, cards.map(card => path(`clips/flow/${flowCardId(card)}.mp4`)));
+      checkFinalClips(final, [...cards.map(card => path(`clips/flow/${flowCardId(card)}.mp4`)), path('clips/flow/편집구간.json')]);
     }
     done.push('final.mp4');
     return reviewFinal(project, request, route);
@@ -196,6 +200,13 @@ function advance(project, done, imageModel) {
   const clipDir = flow ? 'clips/flow' : 'clips';
   mkdirSync(path(clipDir), { recursive: true });
   const units = flow ? JSON.parse(read(flowManifest)) : manifest;
+  const rangesFile = `${clipDir}/편집구간.json`;
+  const selections = existsSync(path(rangesFile)) ? JSON.parse(read(rangesFile)) : {};
+  if (!selections || typeof selections !== 'object' || Array.isArray(selections)) {
+    throw new Error(`${rangesFile}에 카드별 sourceIn과 sourceOut을 JSON 객체로 저장하세요.`);
+  }
+  const ranges = [];
+  const edits = [];
   const clips = [];
   const cards = [];
   for (const [index, scene] of units.entries()) {
@@ -213,7 +224,11 @@ function advance(project, done, imageModel) {
       if (scene.missing.length) return { ...common, stage: '첨부 준비', next: '이 구간에 필요한 첨부 이미지를 준비하고 다시 실행하세요.', missing: scene.missing };
       return { ...common, stage: '영상 생성', next: `${index + 1}번 구간의 프롬프트와 첨부 이미지로 영상을 만들어 ${clip}에 저장하세요.` };
     }
-    probe(path(clip));
+    const info = probe(path(clip));
+    const range = selections[name];
+    const reason = editRangeIssue(info, range, scene.seconds);
+    if (reason) edits.push({ card: name, clip, plannedSeconds: scene.seconds, sourceSeconds: info.duration, reason });
+    ranges.push(range);
     clips.push(path(clip));
     done.push(clip);
   }
@@ -222,8 +237,17 @@ function advance(project, done, imageModel) {
     ...browser, cards,
     next: 'Flow에서 기존 작업과 대조해 미접수 카드만 제출하고 각 job에 접수 정보를 기록하세요. 렌더링을 기다려 각 clip 경로로 내려받고 다시 실행하면 번호순으로 합칩니다.',
   };
-  if (!existsSync(final)) joinClips(final, clips);
-  else checkFinalClips(final, clips);
+  if (existsSync(final)) checkFinalClips(final, [...clips, path(rangesFile)]);
+  else {
+    if (edits.length) return {
+      stage: '클립 편집', actor: 'agent', route, edits, file: rangesFile,
+      next: `${edits[0].card}부터 원본을 재생해 대사와 필수 행동을 살릴 시작·끝을 찾으세요. `
+        + `${rangesFile}에 카드 ID별로 {"sourceIn": 시작 초, "sourceOut": 끝 초}를 기록한 뒤 다시 실행하세요. `
+        + '카드 중간도 잘라야 하면 원본을 보관하고 별도로 편집한 파일을 클립 경로에 저장하세요. '
+        + '필수 대사나 동작이 더 길면 해당 컷의 콘티 시간을 실제 연기에 맞추세요.',
+    };
+    joinClips(final, clips, ranges);
+  }
   done.push('final.mp4');
   return reviewFinal(project, request, route);
 }

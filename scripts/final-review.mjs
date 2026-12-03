@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, renameSync, writeFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
-import { probe } from './join-clips.mjs';
+import { frameSeconds, probe } from './join-clips.mjs';
 import { captureTransitions } from './transition-frames.mjs';
 import { paramsOf } from '../skills/novel-storyboard/scripts/novel-storyboard.mjs';
 
@@ -76,8 +76,7 @@ export function reviewFinal(project, request, route) {
     const time = target[1].trim().match(/^(?:(\d+)\s*분\s*)?(?:(\d+(?:\.\d+)?)\s*초)?$/u);
     const seconds = time && (Number(time[1] || 0) * 60 + Number(time[2] || 0));
     if (!(seconds > 0)) return { ...result, stage: '수정 필요', next: '제작요청.md의 최종 분량을 1분 8초 또는 68초 형식으로 기록하세요.' };
-    const [num, den] = video.avg_frame_rate.split('/').map(Number);
-    const tolerance = den > 0 && num > 0 ? den / num : 0.04;
+    const tolerance = frameSeconds(video);
     if (Math.abs(seconds - duration) > tolerance + 0.001) {
       return { ...result, stage: '수정 필요', next: `목표 ${seconds}초, 실측 ${duration}초입니다. 요청한 길이에 맞춰 합본을 편집하세요.` };
     }
@@ -86,11 +85,21 @@ export function reviewFinal(project, request, route) {
   const dialogue = script && script.episodes?.some(ep => ep.scenes?.some(sc => sc.flow?.some(b => b.line?.trim())));
   const needsSpeech = dialogue || /실제\s*(?:대사|발화)[^\n]*자막/.test(request);
   if (needsSpeech && !audio) return { ...result, stage: '수정 필요', next: '대사 확인이 필요하지만 영상에 오디오 트랙이 없습니다. 대사 음성을 복원하세요.' };
-  const id = fingerprint(project);
   const board = existsSync(path('storyboard.json')) && JSON.parse(readFileSync(path('storyboard.json'), 'utf8').replace(/^\uFEFF/, ''));
   const cuts = (board?.episodes ?? []).flatMap((ep, index) => (ep.segments ?? []).flatMap(seg => seg.cuts ?? [])
-    .map((cut, i) => ({ episode: ep.ep ?? index + 1, cut: i + 1, editCue: cut?.editCue })));
-  const pacingCues = cuts.filter(cut => typeof cut.editCue === 'string' && cut.editCue.trim());
+    .map((cut, i) => ({ episode: ep.ep ?? index + 1, cut: i + 1, seconds: cut?.seconds, editCue: cut?.editCue })));
+  if (cuts.length && cuts.every(cut => Number.isFinite(cut.seconds) && cut.seconds > 0)) {
+    const frame = frameSeconds(video);
+    const planned = cuts.reduce((sum, cut) => sum + cut.seconds, 0);
+    result.plannedDuration = Number(planned.toFixed(3));
+    // 컷을 각각 출력 프레임에 올림한 오차와 마지막 오디오 패킷 한 프레임을 허용합니다.
+    const latest = cuts.reduce((sum, cut) => sum + Math.ceil(cut.seconds / frame - 1e-6) * frame, frame);
+    if (!target && duration > latest + 0.001) return { ...result, stage: '수정 필요',
+      next: `콘티의 컷 합계는 ${result.plannedDuration}초이고 합본은 ${duration}초입니다. 각 컷을 재생해 대사 전후 여백과 중복 반응을 다듬으세요. 의도한 편집 변경은 콘티의 해당 컷 길이에 기록한 뒤 다시 검수하세요.` };
+  }
+  const id = fingerprint(project);
+  const pacingCues = cuts.filter(cut => typeof cut.editCue === 'string' && cut.editCue.trim())
+    .map(({ episode, cut, editCue }) => ({ episode, cut, editCue }));
   if (pacingCues.length) result.pacingCues = pacingCues;
   const checks = {
     scenes: '콘티 순서대로 모든 장면과 지정한 교체 샷이 있는지',

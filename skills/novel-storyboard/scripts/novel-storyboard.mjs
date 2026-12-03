@@ -25,7 +25,7 @@ import { fileURLToPath } from 'node:url';
 
 export const DEFAULT_PARAMS = {
   maxSegmentSeconds: 15, // 비디오 모델 단일 세그먼트 생성 상한(초)
-  minCutSeconds: 2,      // 단일 스토리보드의 하한
+  minCutSeconds: 0,      // 작품에서 지정할 때만 편집 컷에 하한을 둔다.
   maxCutSeconds: 4,      // 최종 편집에서 한 구도를 유지하는 시간의 상한(초)
   maxOnScreen: 3,        // 단일 스토리보드에는 동일한 프레임에 참여할 수 있는 최대 인원이 있습니다. 한계를 초과하는 경우 분해 지침을 제공해야 합니다.
   tolerance: 0.15,       // 스크립트 목표에 대한 총 에피소드 길이의 허용 범위
@@ -379,7 +379,7 @@ export function seedancePrompt(seg, { scene = null, names = {}, image = null, co
  * 매개변수를 읽으면 양쪽이 자연스럽게 일치합니다.
  */
 
-const SCRIPT_DEFAULTS = { actionSeconds: 2.5 };
+const SCRIPT_DEFAULTS = { actionSeconds: 1 };
 /** params가 있으면 그 쪽이 우선입니다.*/
 export const SPEECH_DEFAULTS = { ko: { charsPerSecond: 7.15 }};
 const lineChars = (line) => String(line ?? '').replace(/\s+/g, '').length;
@@ -404,7 +404,7 @@ export function expandScript(script) {
         return {
           n: j + 1,
           kind: isLine ? 'line' : 'action',
-          seconds: r1(isLine ? lineChars(b.line) / p.charsPerSecond : p.actionSeconds),
+          seconds: isLine ? r1(lineChars(b.line) / p.charsPerSecond) : (b.seconds ?? p.actionSeconds),
           speaker: isLine ? b.speaker : undefined,
           delivery: isLine ? (b.delivery ?? '') : undefined,
           text: isLine ? b.line : b.action,
@@ -682,7 +682,7 @@ export const GATE_MSG = {
     labels: {
       coverage: '대본 비트를 컷이 정확히 한 번, 순서대로, 연속으로 맡음(컷 단위)',
       segmentCap: (max) => `세그먼트마다 0 < 총 초 ≤ ${max}(한 번 생성의 상한)`,
-      cutLength: (min, max) => `컷마다 ${min}–${max}초 — 숏드라마의 주의 리듬`,
+      cutLength: (min, max) => min > 0 ? `컷마다 ${min}–${max}초` : `컷마다 최대 ${max}초`,
       dialogueFit: '맡은 비트의 대사가 컷 초 수 안에 들어감',
       epDuration: (pct) => `회차 총 길이가 대본 목표 ±${pct}% 안`,
       crowd: (max) => `한 컷에 한 화면 ≤ ${max}명, 넘으면 분해 설명 필수`,
@@ -822,7 +822,7 @@ export function gateReport(board, ctx = {}) {
       cuts.forEach((cut, ci) => {
         const cid = `${sid}#${ci + 1}`;
 
-        if (!(cut?.seconds >= params.minCutSeconds) || cut.seconds > params.maxCutSeconds) {
+        if (!(Number.isFinite(cut?.seconds) && cut.seconds > 0 && cut.seconds >= params.minCutSeconds && cut.seconds <= params.maxCutSeconds)) {
           bad.cutLen.push(M.cutLen(cid, cut?.seconds ?? '?'));
         }
         if ((cut?.characters ?? []).length > params.maxOnScreen && !String(cut?.note ?? seg?.note ?? '').trim()) {
@@ -1259,9 +1259,9 @@ const GATE_SKIPS_EN = {
 
 const gateText = (g, lang) => {
   if (lang !== 'en') return { label: g.label, detail: g.detail };
-  const en = GATE_LABELS_EN[g.id];
   // 문지방은 여전히 문 자체에서 계산됩니다. 한국어 태그에 나타나는 숫자를 순서대로 입력하세요. {0} {1}
   const nums = String(g.label).match(/\d+(?:\.\d+)?/g) ?? [];
+  const en = g.id === 'cut-length' && nums.length === 1 ? 'Every cut at most {0}s' : GATE_LABELS_EN[g.id];
   const label = en ? en.replace(/\{(\d)\}/g, (m, i) => nums[Number(i)] ?? m) : g.label;
   return { label, detail: GATE_SKIPS_EN[g.detail] ?? g.detail };
 };
@@ -1330,7 +1330,7 @@ const I18N = {
     fmtMin: (sec) => `${Math.floor(sec / 60)}분 ${Math.round(sec % 60)}초`,
     unitSeg: '세그먼트',
     unitCut: '컷',
-    colophon: (p) => `한 번에 생성하는 영상은 최대 ${p.maxSegmentSeconds}초이며 편집 컷 하나의 길이는 ${p.minCutSeconds}–${p.maxCutSeconds}초입니다. 컷마다 키프레임 한 장을 준비합니다. 스크립트는 이미지 순서와 컷 시점, 대사, 프롬프트 형식을 확인합니다. Codex는 장소·캐릭터 설정화를 참고해 콘티 이미지를 생성합니다.`,
+    colophon: (p) => `한 번에 생성하는 영상은 최대 ${p.maxSegmentSeconds}초이며 편집 컷 하나의 길이는 ${p.minCutSeconds > 0 ? p.minCutSeconds + '–' : '최대 '}${p.maxCutSeconds}초입니다. 컷마다 키프레임 한 장을 준비합니다. 스크립트는 이미지 순서와 컷 시점, 대사, 프롬프트 형식을 확인합니다. Codex는 장소·캐릭터 설정화를 참고해 콘티 이미지를 생성합니다.`,
   },
   en: {
     langCode: 'en',
@@ -1395,7 +1395,7 @@ const I18N = {
     fmtMin: (sec) => `${Math.floor(sec / 60)} min ${Math.round(sec % 60)} s`,
     unitSeg: 'seg',
     unitCut: 'cuts',
-    colophon: (p) => `Each generation segment can last up to ${p.maxSegmentSeconds}s. Each edit inside it lasts ${p.minCutSeconds}–${p.maxCutSeconds}s and has one keyframe. The script checks image alignment, cut marks, dialogue and prompt format. Codex uses scene and character sheets as references for the frames.`,
+    colophon: (p) => `Each generation segment can last up to ${p.maxSegmentSeconds}s. Each edit inside it lasts ${p.minCutSeconds > 0 ? p.minCutSeconds + '–' : 'up to '}${p.maxCutSeconds}s and has one keyframe. The script checks image alignment, cut marks, dialogue and prompt format. Codex uses scene and character sheets as references for the frames.`,
   },
 };
 
