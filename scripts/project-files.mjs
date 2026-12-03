@@ -3,6 +3,9 @@ import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, ren
 import { dirname, join } from 'node:path';
 
 export const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
+export function isFileAccessDenied(error) {
+  return Boolean(error.path) && !error.syscall?.startsWith('spawn') && ['EACCES', 'EPERM', 'EROFS'].includes(error.code);
+}
 export function fileSha256(file) {
   const hash = createHash('sha256');
   const bytes = Buffer.alloc(1024 * 1024);

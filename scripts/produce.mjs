@@ -10,7 +10,7 @@ import { advanceReference, compareToReference, findReferenceVideo, VIDEO_EXT } f
 import { advanceHiggsfield, announceHiggsfield, higgsfieldEpisode, higgsfieldFinalStep, higgsfieldHandoffState, higgsfieldInputOnly, higgsfieldReviewFiles } from './higgsfield.mjs';
 import { pendingImages, photoDestination, readRegistration, recordFlowPhotos, registerImages, registrationFile, registrationProject } from './image-step.mjs';
 import { prepareImages } from './generate-images.mjs';
-import { readJson, readingFile, readText, requestField } from './project-files.mjs';
+import { isFileAccessDenied, readJson, readingFile, readText, requestField } from './project-files.mjs';
 import { receiveSource } from './source-input.mjs';
 import { checkSource } from './source-check.mjs';
 import { loadConfig } from '../skills/character-refs/scripts/models.mjs';
@@ -541,9 +541,9 @@ async function advance(project, done, options) {
 
 function reportStorageFailure(project, done, error, fallbackPath, result) {
   const failedPath = resolve(project, error.dest || error.path || fallbackPath);
-  const file = [result?.student?.file, ...[...done].reverse().filter(name => !name.endsWith('.json')), 'source.txt']
+  const file = [result?.student?.file, ...[...done].reverse().filter(name => !name.endsWith('.json')), 'source.txt', 'script.json']
     .find(name => name && existsSync(resolve(project, name)));
-  const problem = result ? '진행 기록을 저장하지 못했습니다.' : error.syscall === 'mkdir' ? '폴더를 만들지 못했습니다.' : '파일에 접근할 수 없습니다.';
+  const problem = result ? '진행 기록(progress.json)을 저장하지 못했습니다.' : error.syscall === 'mkdir' ? '폴더를 만들지 못했습니다.' : '파일에 접근할 수 없습니다.';
   const announcement = `${problem} ${failedPath}` + (file ? ` · 작품 폴더에 ${basename(file)} 파일이 있습니다.` : '');
   const next = '이 작품을 저장할 수 있는 다른 폴더 경로를 채팅에 알려 주세요.';
   console.log(JSON.stringify({ project, done, stage: '저장 위치 확인', actor: 'user', code: error.code, failedPath, progressSaved: false,
@@ -560,7 +560,7 @@ async function runProject(project, options) {
   try {
     result = await advance(project, done, options);
   } catch (error) {
-    if (['EACCES', 'EPERM', 'EROFS'].includes(error.code) && error.path && !error.syscall?.startsWith('spawn')) {
+    if (isFileAccessDenied(error)) {
       return reportStorageFailure(project, done, error, project);
     }
     const next = ['ffmpeg', 'ffprobe'].includes(error.path) && error.code === 'ENOENT'
