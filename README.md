@@ -14,19 +14,35 @@
 
 ```mermaid
 flowchart TD
-    novel[소설 원문] --> outline[각색 개요]
-    outline --> characters[인물 설정]
-    outline --> art[미술 설정]
-    outline --> script[대본]
-    characters <--> art
-    art <--> script
-    script <--> characters
-    characters -. 인물 설명 .-> refs[캐릭터 참조 이미지]
-    art --> staging[씬 시작 배치]
-    script --> staging
-    staging --> storyboard[콘티]
-    refs -. 참조 이미지 .-> storyboard
-    storyboard --> production[영상 제작 패키지]
+    subgraph prep["Codex 또는 Claude Code · 공통 준비"]
+        input["대본·소설 또는 참고 영상 전달<br/>제작 서비스 선택"]
+        input --> story["이야기와 대본 정리<br/>인물·장소·소품 설정"]
+        story --> board["장면별 인물 동선과 컷 구성<br/>콘티와 제작 자료 저장"]
+    end
+
+    subgraph flow["Google Flow · 컷별 제작"]
+        photo["Image · 배우 기준 사진 준비<br/>기존 캐릭터 사진도 재사용 가능"]
+        photo --> video["Video · 배우 사진 첨부<br/>flow.md의 컷별 프롬프트로 생성"]
+        video --> scene["Scenebuilder · 클립을 번호순으로 배치<br/>전체 장면 다운로드"]
+    end
+
+    subgraph higgs["Higgsfield Short Drama · 회차 제작"]
+        upload["Upload your script<br/>업로드할 대본 파일 선택"]
+        upload --> cast["Cast & World<br/>배우 사진 또는 얼굴 후보 선택 · 장소 설정"]
+        cast --> episode["Plan episode · 컷 순서와 대사 확인 후 생성<br/>Export → Download ZIP"]
+    end
+
+    board -->|Google Flow 선택| photo
+    board -->|Higgsfield 선택| upload
+    scene --> done["작품 폴더 · final.mp4 저장<br/>완성 영상의 장면 순서와 대사 확인"]
+    episode --> done
+
+    classDef common fill:#EFF4FF,stroke:#365C92,color:#152D50
+    classDef google fill:#EFF9F2,stroke:#387046,color:#163D24
+    classDef studio fill:#FAF2FF,stroke:#795595,color:#49295E
+    class input,story,board,done common
+    class photo,video,scene google
+    class upload,cast,episode studio
 ```
 
 | 스킬 | 만드는 것 |
