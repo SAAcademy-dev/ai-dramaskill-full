@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
-import { closeSync, existsSync, openSync, readFileSync, readSync } from 'node:fs';
-import { join } from 'node:path';
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, renameSync, writeFileSync } from 'node:fs';
+import { join, posix } from 'node:path';
 import { probe } from './join-clips.mjs';
+import { captureTransitions } from './transition-frames.mjs';
 
 function fingerprint(project) {
   const hash = createHash('sha256');
@@ -17,6 +18,54 @@ function fingerprint(project) {
     } finally { closeSync(fd); }
   }
   return hash.digest('hex');
+}
+
+function transitionRecord(project, id, videoIndex, duration, review) {
+  const marks = review.transitions;
+  if (!Array.isArray(marks)) {
+    return { next: 'final.mp4에서 전환 시각을 확인해 최종검수.json의 transitions에 컷 이름(label)과 경계 초(at)를 기록하세요.' };
+  }
+  const board = join(project, 'storyboard.json');
+  const episodes = existsSync(board) ? JSON.parse(readFileSync(board, 'utf8').replace(/^\uFEFF/, '')).episodes : [];
+  const cutCount = (episodes || []).flatMap(ep => ep.segments || []).flatMap(seg => seg.cuts || []).length;
+  const difference = typeof review.transitionDifferenceReason === 'string' ? review.transitionDifferenceReason.trim() : '';
+  const missing = cutCount - 1 > marks.length && !difference
+    ? `여러 컷 콘티입니다. 콘티 ${cutCount}컷에 전환 ${marks.length}개를 기록했습니다. 실제 합본의 누락된 경계를 채우거나 승인된 편집으로 합친 컷과 이유를 transitionDifferenceReason에 기록하세요.`
+    : undefined;
+  if (!marks.length) {
+    if (missing) return { next: missing };
+    if (typeof review.noTransitionReason !== 'string' || !review.noTransitionReason.trim()) {
+      return { next: '원테이크 영상이라면 재생 확인 후 noTransitionReason에 전환이 없는 이유를 기록하세요.' };
+    }
+    return { evidence: [], noTransitionReason: review.noTransitionReason, difference };
+  }
+  for (const mark of marks) {
+    if (!mark || typeof mark.label !== 'string' || !mark.label.trim() || !Number.isFinite(mark.at) || mark.at <= 0 || mark.at >= duration) {
+      return { next: '전환마다 컷 이름(label)과 영상 안의 실제 경계 초(at)를 입력하세요. 예: {"label":"02→03 질문에서 거절","at":6}' };
+    }
+  }
+  const evidence = captureTransitions(project, id, videoIndex, marks);
+  if (evidence.some((pair, i) => i > 0 && pair.after.frame <= evidence[i - 1].after.frame)) {
+    return { next: '전환을 재생 순서대로 기록하세요. 같은 프레임 쌍을 가리키는 시각은 하나로 합치세요.' };
+  }
+  const setId = createHash('sha256').update(id).update(JSON.stringify(evidence)).update(difference).digest('hex');
+  const dir = `검수프레임/${id}/${setId}`;
+  const report = dir + '/전환검수.md';
+  const rows = ['# 전환 검수', '', `대상 영상 · [final.mp4](../../../final.mp4) · 검수 ID \`${id}\``, '',
+    '타임코드는 재생 시작 기준이며 프레임 번호는 0부터 셉니다.', ''];
+  const plain = value => value.replace(/[\r\n]+/g, ' ').replace(/[&<>\[\]`*_\\]/g, c => `&#${c.codePointAt(0)};`);
+  if (missing) rows.push(missing, '');
+  if (difference) rows.push(`콘티와 달라진 전환 · ${plain(difference)}`, '');
+  for (const { label, at, before, after } of evidence) {
+    rows.push(`## ${plain(label)} · 경계 ${at}초`, '', '| 전환 직전 | 전환 직후 |', '| --- | --- |',
+      `| ${before.timecode} · 프레임 ${before.frame} | ${after.timecode} · 프레임 ${after.frame} |`,
+      `| ![직전](${posix.relative(dir, before.image)}) | ![직후](${posix.relative(dir, after.image)}) |`, '');
+  }
+  mkdirSync(join(project, dir), { recursive: true });
+  const tmp = join(project, report + '.' + process.pid + '.tmp');
+  writeFileSync(tmp, rows.join('\n'));
+  renameSync(tmp, join(project, report));
+  return { evidence, report, setId, difference, next: missing };
 }
 
 export function reviewFinal(project, request, route) {
@@ -50,6 +99,14 @@ export function reviewFinal(project, request, route) {
   if (decisions.length) checks.benchmark = `작품의 편집 기준을 적용한 컷과 최종 재생 시각이 어디인지 — ${decisions.join(' / ')}`;
   const report = path('최종검수.json');
   const review = existsSync(report) && JSON.parse(readFileSync(report, 'utf8').replace(/^\uFEFF/, ''));
+  const transitions = transitionRecord(project, id, video.index, duration, review?.id === id ? review : {});
+  if (transitions.evidence) result.transitionEvidence = transitions.evidence;
+  if (transitions.noTransitionReason) result.noTransitionReason = transitions.noTransitionReason;
+  if (transitions.difference) result.transitionDifferenceReason = transitions.difference;
+  if (transitions.report) {
+    result.transitionReport = transitions.report;
+    result.transitionSetId = transitions.setId;
+  }
   for (const [key, label] of Object.entries(checks)) {
     const entry = review?.id === id && review[key];
     if (entry?.status === '수정 필요') return { ...result, stage: '수정 필요', id, checks,
@@ -60,5 +117,10 @@ export function reviewFinal(project, request, route) {
     if (entry?.status !== '확인' || typeof entry.note !== 'string' || !entry.note.trim()) return { ...result, stage: '검수 대기', id, checks,
       next: `final.mp4를 재생해 ${label} 확인하세요. 실제 확인한 구간과 결과를 최종검수.json에 기록하세요.` };
   }
-  return { ...result, stage: '완성', next: '검수한 final.mp4를 열어 확인하세요.' };
+  if (transitions.next) return { ...result, stage: '검수 대기', id, checks, next: transitions.next };
+  if (transitions.report && review.확인한전환ID !== transitions.setId) {
+    return { ...result, stage: '검수 대기', id, checks,
+      next: `${transitions.report}에서 전후 프레임을 대조하세요. 실제 재생 결과를 기록하고 확인한전환ID에 이번 transitionSetId를 저장하세요.` };
+  }
+  return { ...result, stage: '완성', id, next: '검수한 final.mp4를 열어 확인하세요.' };
 }
