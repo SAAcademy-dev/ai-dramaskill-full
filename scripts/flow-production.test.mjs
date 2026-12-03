@@ -20,7 +20,7 @@ function workspace(t) {
   t.after(() => rmSync(project, { recursive: true, force: true }));
   const path = file => join(project, file);
   const request = text => writeFileSync(path('제작요청.md'), '경로: Google Flow\n' + text);
-  const advance = (code = 0, ...args) => {
+  const run = (code = 0, ...args) => {
     const run = spawnSync(process.execPath, [join(root, 'scripts/produce.mjs'), project, ...args], { encoding: 'utf8' });
     assert.equal(run.status, code, run.stderr + run.stdout);
     const step = json(path('progress.json'));
@@ -28,7 +28,8 @@ function workspace(t) {
     return step;
   };
   request('');
-  return { path, project, request, advance };
+  const advance = (code = 0, ...args) => run(code, '--browser-input', ...args);
+  return { path, project, request, advance, withoutBrowser: run };
 }
 
 function fixture(t) {
@@ -40,15 +41,20 @@ function fixture(t) {
   const board = json(join(skill, 'examples/나루터-storyboard.json'));
   const script = json(path('script.json'));
   const ep = script.episodes[0];
+  script.episodes = [ep];
   delete ep.targetSeconds;
   ep.scenes = ep.scenes.slice(0, 1);
   ep.scenes[0].flow = ep.scenes[0].flow.slice(0, 5);
   const seg = board.episodes[0].segments[0];
   board.episodes[0].segments = [seg];
   const save = () => {
+    const beats = script.episodes.flatMap(e => e.scenes.flatMap(s => s.flow));
+    writeFileSync(path('source.txt'), beats.map(b => b.line ?? b.action).join('\n'));
+    const digest = createHash('sha256').update(readFileSync(path('source.txt'))).digest('hex');
+    script.sourceSha256 = digest;
+    board.sourceSha256 = digest;
     put(path('storyboard.json'), board);
     put(path('script.json'), script);
-    writeFileSync(path('source.txt'), ep.scenes[0].flow.map(b => b.line ?? b.action).join('\n'));
   };
   save();
   copyFileSync(join(root, 'skills/novel-staging/examples/나루터-staging.json'), path('staging.json'));
@@ -270,6 +276,25 @@ test('묶인 카드의 한 컷 입력과 서비스 안에서 준비한 사진의
   assert.match(advance(1).next, /등록 기록이 다릅니다/);
 });
 
+test('브라우저 연결이 없으면 현재 카드를 인계하고 직접 받은 파일 다음 카드로 재개한다', t => {
+  const { path, fill, withoutBrowser } = fixture(t);
+  fill();
+  const manual = withoutBrowser();
+  assert.equal(manual.actor, 'user');
+  assert.equal(manual.currentCard.number, 1);
+  assert.match(readFileSync(path(manual.file), 'utf8'), /1화 01번 카드 MP4를 이 채팅에 첨부/);
+  const job = path(manual.currentCard.job);
+  const handoff = readFileSync(job);
+  assert.equal(readReceipt(job, manual.currentCard.expected).state, 'unverified');
+  assert.equal(withoutBrowser().stage, '기존 작업 확인');
+  ff('-f', 'lavfi', '-i', 'color=green:s=32x32:r=24:d=3', path(manual.currentCard.clip));
+  const resumed = withoutBrowser();
+  assert.equal(resumed.actor, 'user');
+  assert.equal(resumed.currentCard.number, 2);
+  assert.match(readFileSync(path(resumed.file), 'utf8'), /1화 02번 카드 MP4를 이 채팅에 첨부/);
+  assert.deepEqual(readFileSync(job), handoff);
+});
+
 test('2화만 넘겨 실제로 합치고 1화의 기존 합본과 구별한다', t => {
   const { path, request, board, script, seg, save, fill, advance } = fixture(t);
   const second = structuredClone(board.episodes[0]);
@@ -304,13 +329,17 @@ test('2화만 넘겨 실제로 합치고 1화의 기존 합본과 구별한다',
 
 test('대본·참고 링크·참고 영상에서 시작할 때 예정된 Flow 입력 위치를 보여 준다', t => {
   const { path, request, advance } = workspace(t);
-  assert.match(advance().destination, /flow.google.com.*Video/);
+  assert.match(advance().destination, /flow\.google\.com.*Image.*Video/);
   request('참고 영상: https://example.invalid/video');
-  assert.equal(advance().stage, '레퍼런스 열기');
+  const brokenLink = advance();
+  assert.equal(brokenLink.stage, '원문 접수');
+  assert.match(brokenLink.next, /영상 파일을 첨부해 주세요/);
   request('참고 영상: https://example.invalid/video\n참고 영상 상태: 열리지 않음');
-  assert.match(advance().next, /이 채팅에 첨부/);
+  assert.match(advance().next, /영상 파일을 첨부해 주세요/);
   request('참고 영상: 입력 영상.mp4');
-  assert.equal(advance().stage, '참고 영상 받기');
+  const missing = advance();
+  assert.equal(missing.stage, '원문 접수');
+  assert.match(missing.next, /영상 파일을 첨부해 주세요/);
   ff('-f', 'lavfi', '-i', 'color=red:s=32x32:d=1', path('입력 영상.mp4'));
   const ref = advance();
   assert.equal(ref.stage, '레퍼런스 분석');
