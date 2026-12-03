@@ -120,7 +120,9 @@ test('대본 접수부터 요청 재개와 합본 전달까지', t => {
   assert.deepEqual(flowImages.images, flowImages.actors);
   assert.deepEqual(flowImages.handoff, ROUTE_FILES.flow);
   writeFileSync(path('제작요청.md'), '경로: Higgsfield\n');
-  assert.equal(advance().stage, '넘김 자료');
+  const higgsfieldHandoff = advance();
+  assert.equal(higgsfieldHandoff.stage, '넘김 자료');
+  assert.deepEqual(higgsfieldHandoff.actors, flowImages.actors, 'Higgsfield에 올릴 누락 배우 사진도 안내한다');
   writeFileSync(path('제작요청.md'), '# 제작 요청\n\n- 경로: 직접 생성(Seedance)\n');
   assert.ok(pending.actors.every(image => image.kind === '인물') && pending.actors.length <= pending.images.length, '배우 사진만 따로');
   for (const file of ['production/대본과-콘티.txt', 'production/higgsfield/README.md', 'production/flow/flow.md', 'production/higgsfield/script.txt', 'production/higgsfield/cast-world.md', 'production/higgsfield/checklist.md']) {
@@ -130,6 +132,8 @@ test('대본 접수부터 요청 재개와 합본 전달까지', t => {
   const ffmpeg = args => execFileSync('ffmpeg', ['-v', 'error', ...args]);
   ffmpeg(['-f', 'lavfi', '-i', 'color=s=32x32', '-frames:v', '1', path('sample.png')]);
   for (const image of pending.actors) copyFileSync(path('sample.png'), image.file);
+  writeFileSync(path('제작요청.md'), '경로: Higgsfield\n');
+  assert.deepEqual(advance().actors, [], '기존 배우 사진이 있으면 새로 만들지 않는다');
   writeFileSync(path('제작요청.md'), '경로: Google Flow');
   assert.equal(advance().stage, '넘김 자료');
   ffmpeg(['-f', 'lavfi', '-i', 'color=s=32x32:d=0.25', path('final.mp4')]);

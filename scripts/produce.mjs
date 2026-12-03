@@ -130,6 +130,7 @@ function advance(project, done) {
       stage: '넘김 자료',
       route,
       handoff: ROUTE_HANDOFF[route],
+      actors,
       next: route === 'flow'
         ? INPUT_GUIDE.flow
         : handoffLog.includes('script.generated.txt')
