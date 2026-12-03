@@ -17,7 +17,7 @@ Claude Code가 작품 파일 저장을 요청하면 화면의 경로가 이번 �
 
 터미널의 `codex exec`에서 `Not inside a trusted directory`가 보이면 Codex 앱의 **폴더 열기**로 압축을 푼 폴더를 선택하고, 위 요청을 채팅에 보내세요.
 
-컷별로 만들려면 **Google Flow**, 대본을 올려 회차로 만들려면 **Higgsfield**를 쓰세요. 대본만 필요하면 **“이 대본만 정리해줘”**라고 보내세요.
+컷별로 만들려면 **Google Flow**, 대본을 올려 회차로 만들려면 **Higgsfield**를 쓰세요. 대본만 필요하면 **“이 대본만 정리해줘”**라고 보내세요. [Google Flow 열기](https://flow.google.com/) · [Higgsfield Short Drama 열기](https://higgsfield.ai/short-drama)
 
 에이전트가 이 폴더와 Node.js를 확인하고 원문에서 배우·장소·소품의 사진을 준비합니다. 선택한 서비스에 사진이 등록된 것을 확인한 뒤 촬영 대본과 콘티, 영상, 합본 검수로 이어갑니다. 이미지 생성이나 화면 입력을 연결할 수 없으면 지금 쓸 사진·입력 위치와 할 일 하나를 알려줍니다. 참고 영상 분석과 합본에는 FFmpeg와 ffprobe가 필요합니다. [운영체제별 FFmpeg 다운로드](https://ffmpeg.org/download.html)
 
