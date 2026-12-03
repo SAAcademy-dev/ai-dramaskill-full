@@ -12,38 +12,69 @@
 
 ## 제작 흐름
 
+### 대본에서 콘티까지 · Codex 또는 Claude Code
+
+대본이나 참고 자료를 보내고 **Google Flow 또는 Higgsfield**를 한 번 선택하세요. Codex와 Claude Code는 한 단계를 마칠 때마다 완료한 작업과 다음 작업을 알려주고, 맡긴 범위 안에서 계속 진행합니다.
+
 ```mermaid
 flowchart TD
-    subgraph prep["Codex 또는 Claude Code · 공통 준비"]
-        input["대본·소설 또는 참고 영상 전달<br/>제작 서비스 선택"]
-        input --> story["이야기와 대본 정리<br/>인물·장소·소품 설정"]
-        story --> board["장면별 인물 동선과 컷 구성<br/>콘티와 제작 자료 저장"]
-    end
-
-    subgraph flow["Google Flow · 컷별 제작"]
-        photo["Image · 배우 기준 사진 준비<br/>기존 캐릭터 사진도 재사용 가능"]
-        photo --> video["Video · 배우 사진 첨부<br/>flow.md의 컷별 프롬프트로 생성"]
-        video --> scene["Scenebuilder · 클립을 번호순으로 배치<br/>전체 장면 다운로드"]
-    end
-
-    subgraph higgs["Higgsfield Short Drama · 회차 제작"]
-        upload["Upload your script<br/>업로드할 대본 파일 선택"]
-        upload --> cast["Cast & World<br/>배우 사진 또는 얼굴 후보 선택 · 장소 설정"]
-        cast --> episode["Plan episode · 컷 순서와 대사 확인 후 생성<br/>Export → Download ZIP"]
-    end
-
-    board -->|Google Flow 선택| photo
-    board -->|Higgsfield 선택| upload
-    scene --> done["작품 폴더 · final.mp4 저장<br/>완성 영상의 장면 순서와 대사 확인"]
-    episode --> done
-
-    classDef common fill:#EFF4FF,stroke:#365C92,color:#152D50
-    classDef google fill:#EFF9F2,stroke:#387046,color:#163D24
-    classDef studio fill:#FAF2FF,stroke:#795595,color:#49295E
-    class input,story,board,done common
-    class photo,video,scene google
-    class upload,cast,episode studio
+    start["작품 폴더 열기 · 제작 경로 선택"] --> input{"시작 자료"}
+    input -->|소설 또는 줄거리| adapt["각색 개요 · 사건과 결말 정리"]
+    input -->|확정 대본| keep["대사·사건 순서·결말 보존"]
+    input -->|참고 영상 파일 또는 링크| ref["컷별 행동·대사·카메라 확인<br/>얼굴 교체 지시와 유지할 연출 기록"]
+    adapt --> outline["회차별 줄거리와 장면 목록"]
+    keep --> outline
+    ref --> outline
+    outline --> cast["인물 설정 · 얼굴·의상·말투"]
+    outline --> art["미술 설정 · 장소·조명·소품"]
+    cast --> script["회차 대본 · 장면별 행동과 대사<br/>대본을 쓴 뒤 분량 추정"]
+    art --> script
+    cast -.-> refs["캐릭터 기준 이미지가 필요하면<br/>기존 캐릭터 폴더 재사용 또는 새 기준 이미지 준비"]
+    script --> staging["씬 시작 배치 · 인물 위치·시선·동선"]
+    staging --> board["컷별 콘티 · 구도·카메라·행동·대사"]
+    refs -.-> board
+    board --> pack["원문 대사와 컷 순서 검증<br/>선택한 서비스의 제작 자료 전달"]
 ```
+
+### Google Flow · 배우 사진과 컷별 프롬프트로 제작
+
+```mermaid
+flowchart TD
+    kit["Codex / Claude Code · 대본과 콘티, flow.md 열기"] --> photo{"배우 기준 사진이 있나요?"}
+    photo -->|있음| use["기존 캐릭터 사진 불러오기"]
+    photo -->|없음| make["Flow Image · 배우별 프롬프트로 사진 생성"]
+    use --> video["Flow Video · 01번 카드부터 입력<br/>배우 사진 첨부, 영상 모델·화면 비율 확인"]
+    make --> video
+    video --> render["컷별 생성 · 독립 컷은 동시 작업 한도 안에서 제출<br/>앞 컷 결과가 필요한 컷은 해당 결과를 받은 뒤 제출"]
+    render --> review{"얼굴·의상·행동·대사가 콘티와 맞나요?"}
+    review -->|수정 필요| retry["해당 컷의 사진·프롬프트를 조정해 재생성"]
+    retry --> review
+    review -->|확인 완료| edit["Add to Scene → Scenebuilder<br/>번호순으로 배치하고 앞뒤 여백 정리"]
+    edit --> save["전체 장면 다운로드 → 작품 폴더에 final.mp4 저장<br/>재생하며 장면 순서와 대사 확인"]
+```
+
+[Google Flow 열기](https://flow.google.com/)
+
+### Higgsfield Short Drama · 대본 파일로 회차 제작
+
+```mermaid
+flowchart TD
+    kit["Codex / Claude Code · 업로드 대본과 설정표 준비<br/>script.txt · cast-world.md · checklist.md"]
+    kit --> upload["Upload your script · 사용할 대본 첨부<br/>기존 편집본과 새 생성본이 있으면 비교 후 선택"]
+    upload --> analyze["Analyze script · 회차와 장면 분석<br/>원문 대사·행동·순서 대조"]
+    analyze --> cast["Cast & World · 배우 사진 업로드 또는 얼굴 후보 선택<br/>설정표로 장소와 주요 소품 확인"]
+    cast --> plan["Plan episode · 첫 컷부터 화자와 행동 확인"]
+    plan --> gen["생성 비용 확인 후 초안 생성"]
+    gen --> check{"확인표의 대사·행동·목소리와 맞나요?"}
+    check -->|수정 필요| fix["해당 컷의 지시를 고치고 다시 생성"]
+    fix --> check
+    check -->|모든 클립 Ready| exportZip["Export → Download ZIP · 압축 풀기"]
+    exportZip --> save["회차 합본을 작품 폴더에 final.mp4로 저장<br/>재생하며 장면 순서와 대사 확인"]
+```
+
+[Higgsfield Short Drama 열기](https://higgsfield.ai/short-drama)
+
+서비스에서 개별 클립만 내려받았다면 Codex 또는 Claude Code에 합본을 요청하세요. FFmpeg로 클립을 번호순으로 합쳐 `final.mp4`를 만듭니다.
 
 | 스킬 | 만드는 것 |
 | --- | --- |
