@@ -1,12 +1,13 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { constants, copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { editRangeIssue, joinClips, probe } from './join-clips.mjs';
 import { reviewFinal } from './final-review.mjs';
-import { advanceReference, compareToReference, findReferenceVideo } from './reference.mjs';
+import { advanceReference, compareToReference, findReferenceVideo, VIDEO_EXT } from './reference.mjs';
 
-import { INPUT_GUIDE } from '../skills/novel-storyboard/scripts/handoff.mjs';
+import { flowOptions, flowRegistration, flowStep, inspectFlowCards, rememberFlowPlan, registrationFile, serviceImageStep } from './flow-production.mjs';
+import { flowDestination, INPUT_GUIDE } from '../skills/novel-storyboard/scripts/handoff.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const stages = [
@@ -39,8 +40,6 @@ export const ROUTE_HANDOFF = {
   higgsfield: ['production/higgsfield/README.md', 'production/higgsfield/script.txt', 'production/higgsfield/cast-world.md', 'production/higgsfield/checklist.md'],
 };
 
-const flowManifest = 'production/flow/flow-manifest.json';
-const flowCardId = card => `E${String(card.ep).padStart(2, '0')}-${String(card.number).padStart(2, '0')}`;
 
 function checkFinalClips(final, clips) {
   const finalTime = statSync(final).mtimeMs;
@@ -74,25 +73,42 @@ function advance(project, done, imageModel) {
   };
   const fullVideo = !scope || scope === '영상까지';
   const final = path('final.mp4');
-  if (fullVideo && ROUTE_HANDOFF[route] && existsSync(final)) {
+  const flow = route === 'flow';
+  const hasFinal = fullVideo && existsSync(final);
+  const field = label => requestField(request, label);
+  if (hasFinal && ROUTE_HANDOFF[route] && (!flow || stages.some(([name]) => !existsSync(path(name))))) {
     if (!existsSync(path('storyboard.json')) && ['source.txt', '대본.txt', 'script.json'].some(name => existsSync(path(name)))) {
       return { stage: '콘티 대조 준비', actor: 'agent', route, file: 'storyboard.json',
         next: '원문·생성 지시·승인된 편집 기준에서 의도한 컷과 길이를 찾아 storyboard.json에 옮기세요. 편집 계획이 남아 있지 않으면 원문을 바탕으로 비교용 콘티를 작성해 그 사실을 표시하세요. 받은 영상을 보존한 채 제작 명령을 다시 실행하세요.' };
     }
-    if (route === 'flow' && existsSync(path('clips/flow')) && existsSync(path(flowManifest))) {
-      const cards = JSON.parse(read(flowManifest));
-      checkFinalClips(final, [...cards.map(card => path(`clips/flow/${flowCardId(card)}.mp4`)), path('clips/flow/편집구간.json')]);
-    }
+    if (flow && existsSync(path('clips/flow/카드버전.json'))) return { stage: '합본 자료 확인', actor: 'agent', route,
+      next: '기존 합본과 연결된 제작 자료를 복원하고 같은 작품의 회차·카드를 대조하세요.' };
     done.push('final.mp4');
-    return reviewFinal(project, request, route);
+    const episode = flow && existsSync(path('storyboard.json')) ? flowOptions(JSON.parse(read('storyboard.json')), field, false).episode : undefined;
+    return reviewFinal(project, request, route, { episode });
   }
   // 레퍼런스 영상으로 만들기: 레퍼런스가 있으면 source.txt를 레퍼런스에서 만든다.
-  const fromReference = existsSync(path('reference.json')) || findReferenceVideo(project);
+  let fromReference = existsSync(path('reference.json')) || findReferenceVideo(project);
+  const refLink = field('참고 영상') || field('레퍼런스 링크');
+  if (flow && !fromReference && refLink && !/^https?:\/\//i.test(refLink)) {
+    const source = resolve(project, refLink.replace(/^(["'])(.*)\1$/, '$2'));
+    if (!VIDEO_EXT.test(source) || !existsSync(source) || !statSync(source).isFile()) return {
+      stage: '참고 영상 받기', actor: 'user', route, destination: INPUT_GUIDE.flow, next: '참고할 동영상 파일을 이 채팅에 첨부하세요.' };
+    const copy = path('reference' + extname(source).toLowerCase());
+    copyFileSync(source, copy, constants.COPYFILE_EXCL);
+    fromReference = copy;
+  }
+  if (flow && !fromReference && /^https?:\/\//i.test(refLink ?? '')) {
+    const unavailable = field('참고 영상 상태') === '열리지 않음';
+    return { stage: unavailable ? '참고 영상 받기' : '레퍼런스 열기', actor: unavailable ? 'user' : 'agent', route,
+      destination: INPUT_GUIDE.flow, referenceUrl: refLink,
+      next: unavailable ? '참고할 동영상 파일을 이 채팅에 첨부하세요.' : '참고 링크를 열어 보이는 컷과 실제로 들은 대사를 확인하세요. 열리지 않으면 참고 영상 상태를 기록하고 파일 한 개를 요청하세요.' };
+  }
   if (fromReference) {
     const step = advanceReference(project);
     if (step.stage !== '레퍼런스 완료') {
       const { ref, ...rest } = step;
-      return { actor: step.stage === '레퍼런스 분석' ? 'agent' : 'user', ...rest };
+      return { actor: step.stage === '레퍼런스 분석' ? 'agent' : 'user', route, destination: INPUT_GUIDE[route], ...rest };
     }
     done.push('reference.json');
   }
@@ -120,46 +136,73 @@ function advance(project, done, imageModel) {
   }
   const board = 'skills/novel-storyboard/scripts/novel-storyboard.mjs';
   const context = ['storyboard.json', '--script', 'script.json', '--cast', 'cast.json', '--art', 'art.json', '--outline', 'outline.json'];
-  run(board, ['validate', ...context, '--no-log']);
+  const inputOnly = scope === '입력만' && Boolean(INPUT_GUIDE[route]);
+  const storyboard = JSON.parse(read('storyboard.json'));
+  const flowConfig = flow && flowOptions(storyboard, field, inputOnly, request);
+  const registration = flow && flowRegistration(project);
+  const browserStatus = flow && field('브라우저 상태');
+  const service = ROUTE_HANDOFF[route] ? route : null;
+  run(board, ['validate', ...context, ...(service ? ['--protocol', service] : []), ...(flow ? ['--episode', String(flowConfig.episode)] : []), '--no-log']);
   if (fromReference) {
-    const missing = compareToReference(JSON.parse(read('storyboard.json')), JSON.parse(read('reference.json')));
+    const referenceBoard = flow ? { ...storyboard, episodes: storyboard.episodes.filter(ep => ep.ep === flowConfig.episode) } : storyboard;
+    const missing = compareToReference(referenceBoard, JSON.parse(read('reference.json')));
     if (missing.length) throw new Error(`콘티가 레퍼런스 컷 순서를 따르지 않습니다. 콘티 컷의 referenceCut에 원본 컷 번호를 순서대로 지정하세요: ${missing.join(', ')}`);
   }
   const imagesInService = ROUTE_HANDOFF[route] && requestField(request, '참조 이미지') === '서비스에서 준비';
-  const makeImages = imageModel && (fullVideo || scope === '참조 이미지까지') && !imagesInService;
-  run('scripts/generate-images.mjs', makeImages ? ['.', '--model', imageModel] : ['.', '--reuse-only']);
-  const images = JSON.parse(run('scripts/generate-images.mjs', ['.', '--plan']));
+  const outputDir = flow ? flowConfig.dir : 'production';
+  const flowManifest = `${outputDir}/flow/flow-manifest.json`;
+  const exportHandoff = () => run(board, ['export', ...context, '--protocol', service ?? 'handoff', '--out', outputDir, '--images', 'images',
+    ...(flow ? flowConfig.args : []), ...(registration ? ['--registration', registrationFile] : [])]);
+  const flowConflict = log => {
+    const candidate = log.match(/^FLOW_GUIDE_CONFLICT (.+)$/m)?.[1].trim();
+    if (!candidate) return null;
+    return { stage: '입력 자료 확인', actor: 'agent', route, file: `${outputDir}/flow/flow.md`, compare: candidate, destination: INPUT_GUIDE.flow,
+      next: '보존한 기존 입력 자료와 새 비교본을 대조하세요. 연출 수정은 해당 콘티에 옮기고 손으로 쓴 메모를 보관한 뒤 입력 자료를 갱신하세요.' };
+  };
+  let handoffLog = flow ? exportHandoff() : '';
+  const conflict = flow && flowConflict(handoffLog);
+  if (conflict) return conflict;
+  let flowUnits = flow ? JSON.parse(read(flowManifest)) : [];
+  const wanted = [...new Set(flowUnits.flatMap(c => c.ingredients.filter(p => p.kind !== '프레임').map(p => p.label)))];
+  const only = flow && scope !== '참조 이미지까지' ? ['--only', JSON.stringify(wanted)] : [];
+  const makeImages = imageModel && (fullVideo || scope === '참조 이미지까지') && !imagesInService && !hasFinal;
+  run('scripts/generate-images.mjs', ['.', ...(makeImages ? ['--model', imageModel] : ['--reuse-only']), ...only]);
+  const images = JSON.parse(run('scripts/generate-images.mjs', ['.', '--plan', ...only]));
   const report = 'production-report.html';
-  const inputs = [...stages.map(([file]) => file), ...images.filter(i => i.ready).map(i => i.file)];
+  const inputs = ['제작요청.md', ...stages.map(([file]) => file), ...images.filter(i => i.ready).map(i => i.file)];
   if (!existsSync(path(report)) || inputs.some(file => statSync(resolve(project, file)).mtimeMs > statSync(path(report)).mtimeMs)) {
     run('scripts/report.mjs', ['--outline', 'outline.json', '--script', 'script.json', '--cast', 'cast.json',
-      '--art', 'art.json', '--storyboard', 'storyboard.json', '--out', report]);
+      '--art', 'art.json', '--storyboard', 'storyboard.json', '--out', report, ...(service ? ['--protocol', service] : []),
+      ...(flow ? ['--episode', String(flowConfig.episode)] : [])]);
   }
   done.push(report);
-  run(board, ['export', ...context, '--protocol', 'seedance', '--out', 'production', '--images', 'images']);
-  // 사용자가 Google Flow나 Higgsfield에서 직접 만들 때 붙여넣을 넘김 자료
-  const handoffLog = run(board, ['export', ...context, '--protocol', 'handoff', '--out', 'production', '--images', 'images']);
-  // 대사가 있는 컷의 action에 말하는 행위가 적혀 있으면 넘김 자료가 대사를 되풀이하거나 동작을 잃는다. 고칠 때까지 멈춘다.
-  const speech = handoffLog.split('\n').find(line => line.includes('action이 말하는 행위를 적고 있습니다'));
-  if (speech) throw new Error(`storyboard.json을 고치세요. ${speech.replace(/^⚠️\s*/, '')}`);
-  const manifest = JSON.parse(read('production/seedance-manifest.json'));
-  if (!manifest.length) throw new Error('콘티에 영상으로 만들 구간이 없습니다.');
-  done.push('production/대본과-콘티.txt', 'production/flow/flow.md', 'production/higgsfield/README.md', 'production/higgsfield/script.txt', 'production/higgsfield/cast-world.md', 'production/higgsfield/checklist.md');
-  done.push(...manifest.map(scene => scene.prompt), ...images.filter(i => i.ready).map(i => i.file));
+  let manifest = [];
+  if (!service) {
+    run(board, ['export', ...context, '--protocol', 'seedance', '--out', 'production', '--images', 'images']);
+    manifest = JSON.parse(read('production/seedance-manifest.json'));
+    if (!manifest.length) throw new Error('콘티에 영상으로 만들 구간이 없습니다.');
+  }
+  if (!flow || flowUnits.some(c => c.ingredients.some(p => p.present !== existsSync(path(p.file))))) {
+    handoffLog = exportHandoff();
+    const updatedConflict = flow && flowConflict(handoffLog);
+    if (updatedConflict) return updatedConflict;
+    if (flow) flowUnits = JSON.parse(read(flowManifest));
+  }
+  const handoff = flow ? ROUTE_HANDOFF.flow.map(file => file.replace(/^production/, outputDir)) :
+    ROUTE_HANDOFF[route] ?? manifest.map(scene => scene.prompt);
+  done.push(...(service ? handoff : [...ROUTE_HANDOFF.flow, ...ROUTE_HANDOFF.higgsfield, ...handoff]), ...images.filter(i => i.ready).map(i => i.file));
   const missing = images.filter(i => !i.ready);
   const actors = missing.filter(i => i.kind === '인물');
-  const handoff = ROUTE_HANDOFF[route] ?? manifest.map(scene => scene.prompt);
   const destination = INPUT_GUIDE[route];
   if (['콘티만', '프롬프트만', '자료만'].includes(scope)) return {
     stage: '넘김 자료', actor: 'user', route, file: 'storyboard.json', handoff, destination, actors, next: '완성한 콘티와 제작 자료를 열어 확인하세요.',
   };
   const browser = { route, handoff, destination, skill: 'drama-browser-input' };
-  const inputOnly = scope === '입력만' && Boolean(destination);
   if (!fullVideo && !inputOnly && scope !== '참조 이미지까지') return {
     stage: '범위 확인', route, next: '원래 요청에서 마칠 단계를 확인하고 제작요청.md의 제작 범위를 정리하세요.',
   };
-  if (!inputOnly && missing.length && (!imagesInService || !fullVideo)) return {
-    stage: '참조 이미지', actor: 'agent', route, handoff: ROUTE_HANDOFF[route] ?? [], actors, images: missing,
+  if ((!flow || scope === '참조 이미지까지') && !inputOnly && !hasFinal && missing.length && (!imagesInService || !fullVideo)) return {
+    stage: '참조 이미지', actor: 'agent', route, destination, handoff: ROUTE_HANDOFF[route] ?? [], actors, images: missing,
     announcement: '완료한 작업 · 컷별 콘티 / 다음 작업 · 필요한 참조 이미지 생성',
     next: 'images의 프롬프트와 비율로 각 PNG를 file 경로에 저장하고 같은 명령을 다시 실행하세요. '
       + (imagesInService ? '선택한 영상 서비스의 이미지 도구를 사용하세요.'
@@ -170,7 +213,6 @@ function advance(project, done, imageModel) {
   };
 
   const inputStep = { ...browser, stage: '화면 입력', next: '요청한 자료를 화면에 입력하고 첨부 상태를 확인하면 마칩니다.' };
-  if (inputOnly && route === 'flow') return inputStep;
 
   if (route === 'higgsfield') {
     mkdirSync(path('clips/higgsfield'), { recursive: true });
@@ -196,10 +238,51 @@ function advance(project, done, imageModel) {
     };
   }
 
-  const flow = route === 'flow';
   const clipDir = flow ? 'clips/flow' : 'clips';
   mkdirSync(path(clipDir), { recursive: true });
-  const units = flow ? JSON.parse(read(flowManifest)) : manifest;
+  const units = flow ? inspectFlowCards(project, flowUnits, { registration, account: field('계정'), projectUrl: field('Flow 프로젝트'), inputOnly, imagesInService }) : manifest;
+  const flowStepOptions = { inputOnly, browserStatus, projectRef: registration?.project, totalCards: units.length };
+  if (flow) {
+    if (!units.length) throw new Error('이번 회차에 영상으로 만들 카드가 없습니다.');
+    const projectUrls = new Set(units.filter(card => card.submitted).map(card => card.receipt.record.projectUrl.replace(/\/$/, '')));
+    flowStepOptions.projectRef ??= [...projectUrls][0];
+    if (projectUrls.size > 1) return { ...browser, stage: '기존 작업 확인', next: '접수 기록의 Flow 프로젝트가 서로 다릅니다. 같은 회차의 프로젝트를 확인하세요.' };
+    const checkPlan = save => rememberFlowPlan(project, units, { hasFinal, save, multiple: storyboard.episodes.length > 1,
+      returnedEpisode: Number(field('반납 회차')?.match(/\d+/)?.[0]) });
+    if (!inputOnly) {
+      const prior = checkPlan(false);
+      if (prior) {
+        const currentCard = units.find(c => c.expected.unit === prior.unit);
+        return { ...browser, ...prior, ...(currentCard ? { currentCard: { ...currentCard, canSubmit: false } } : {}) };
+      }
+      const ambiguous = units.filter(c => ['stale', 'unverified'].includes(c.receipt.state) &&
+        !(c.manualReturn && (hasFinal || existsSync(path(c.clip)))));
+      if (ambiguous.length) return flowStep(project, browser, ambiguous, flowStepOptions);
+    }
+    if (hasFinal) {
+      checkPlan(true);
+      checkFinalClips(final, [...units.map(c => path(c.clip)), path('clips/flow/편집구간.json')]);
+      done.push('final.mp4');
+      return reviewFinal(project, request, route, { episode: flowConfig.episode });
+    }
+    const current = inputOnly && !flowConfig.target ? units.find(c => !existsSync(path(c.clip)) && c.receipt.state === 'new') ?? units[0] : units[0];
+    const pending = inputOnly ? [current] : units.filter(c => !existsSync(path(c.clip)) && !c.submitted);
+    const unsupported = pending[0]?.issue && pending[0];
+    if (unsupported) return flowStep(project, browser, [unsupported], flowStepOptions);
+    const needed = pending[0]?.ingredients ?? [];
+    const frame = needed.find(p => p.kind === '프레임' && !p.present);
+    if (frame) return { ...browser, stage: '프레임 준비', file: frame.file, next: `승인된 ${frame.label} 사진을 첨부하세요.` };
+    const photo = needed.find(p => p.kind !== '프레임' && !p.assetRef && (imagesInService || !p.present));
+    if (photo) {
+      if (!imagesInService) return { ...browser, stage: '참조 이미지', currentCard: pending[0], cards: [pending[0]], actors,
+        images: missing, destination: flowDestination(pending[0]),
+        announcement: `콘티를 준비했습니다. 다음은 ${photo.label} 사진을 준비하는 작업입니다.`,
+        next: `${photo.label} 사진을 준비해 ${pending[0].ep}화 ${pending[0].number}번 카드 입력을 이어가세요.` };
+      return serviceImageStep(project, browser, pending[0], photo, images.find(i => i.name === photo.label), flowStepOptions);
+    }
+    if (inputOnly) return flowStep(project, browser, [current], flowStepOptions);
+    checkPlan(true);
+  }
   const rangesFile = `${clipDir}/편집구간.json`;
   const selections = existsSync(path(rangesFile)) ? JSON.parse(read(rangesFile)) : {};
   if (!selections || typeof selections !== 'object' || Array.isArray(selections)) {
@@ -210,12 +293,12 @@ function advance(project, done, imageModel) {
   const clips = [];
   const cards = [];
   for (const [index, scene] of units.entries()) {
-    const name = flow ? flowCardId(scene) : scene.segment;
+    const name = flow ? scene.expected.unit : scene.segment;
     const clip = `${clipDir}/${name}.mp4`;
     const job = `${clipDir}/${name}.job.txt`;
     if (!existsSync(path(clip))) {
       if (flow) {
-        cards.push({ ...scene, clip, job, submitted: existsSync(path(job)) });
+        cards.push(scene);
         continue;
       }
       const attachments = scene.attachments.map(a => a.path);
@@ -224,7 +307,13 @@ function advance(project, done, imageModel) {
       if (scene.missing.length) return { ...common, stage: '첨부 준비', next: '이 구간에 필요한 첨부 이미지를 준비하고 다시 실행하세요.', missing: scene.missing };
       return { ...common, stage: '영상 생성', next: `${index + 1}번 구간의 프롬프트와 첨부 이미지로 영상을 만들어 ${clip}에 저장하세요.` };
     }
-    const info = probe(path(clip));
+    let info;
+    try { info = probe(path(clip)); }
+    catch (error) {
+      if (!flow || error.code === 'ENOENT') throw error;
+      cards.push({ ...scene, damaged: true });
+      continue;
+    }
     const range = selections[name];
     const reason = editRangeIssue(info, range, scene.seconds);
     if (reason) edits.push({ card: name, clip, plannedSeconds: scene.seconds, sourceSeconds: info.duration, reason });
@@ -232,11 +321,7 @@ function advance(project, done, imageModel) {
     clips.push(path(clip));
     done.push(clip);
   }
-  if (cards.length) return {
-    stage: cards.every(card => card.submitted) ? '영상 수신' : '영상 생성',
-    ...browser, cards,
-    next: 'Flow에서 기존 작업과 대조해 미접수 카드만 제출하고 각 job에 접수 정보를 기록하세요. 렌더링을 기다려 각 clip 경로로 내려받고 다시 실행하면 번호순으로 합칩니다.',
-  };
+  if (cards.length) return flowStep(project, browser, cards, flowStepOptions);
   if (existsSync(final)) checkFinalClips(final, [...clips, path(rangesFile)]);
   else {
     if (edits.length) return {
@@ -249,7 +334,7 @@ function advance(project, done, imageModel) {
     joinClips(final, clips, ranges);
   }
   done.push('final.mp4');
-  return reviewFinal(project, request, route);
+  return reviewFinal(project, request, route, { episode: flowConfig?.episode });
 }
 
 const [folder, option, imageModel, ...extra] = process.argv.slice(2);

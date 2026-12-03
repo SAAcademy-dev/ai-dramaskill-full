@@ -34,10 +34,10 @@ node scripts/generate-images.mjs "output/my-drama" --model codex
 | 환경 | 선택할 모델 | 장면과 참조 이미지 |
 | --- | --- | --- |
 | Higgsfield | Seedance 2.0 Mini, Seedance 2.5, Kling 3.0 Omni, Kling 4.0 Flash 등 | 인물과 장소를 여러 이미지로 참조할 수 있는 모드를 고릅니다. Kling 3.0 Omni는 3~15초, Kling 4.0 Flash는 720p에서 3~20초입니다. 대사가 있는 장면에는 오디오가 켜져 있는지 확인합니다. [Kling 3.0 Omni](https://open.higgsfield.ai/models/kling-video/o3/image-reference/api-reference) · [Kling 4.0 Flash](https://open.higgsfield.ai/models/kling-video/v4.0-flash/reference-to-video/playground) |
-| Google Flow | Veo 3.1 Lite, Gemini Omni Flash 1.2 | Veo Lite의 텍스트·프레임 입력은 4·6·8초, 여러 참조 이미지 기능은 8초입니다. Omni Flash는 계정에 표시되는 모드와 길이를 확인합니다. Flow에서 생성한 클립을 내려받아 합본에 사용합니다. [Flow 기능과 모드](https://support.google.com/flow/answer/16352836?hl=ko) |
+| Google Flow | Veo 3.1 Lite, Gemini Omni Flash 1.2 | Veo Lite의 텍스트·프레임 입력은 4·6·8초, 여러 참조 이미지 기능은 8초입니다. Omni Flash 1.2의 텍스트·프레임·참조 입력은 3~10초, Google AI Plus·Pro·Ultra 계정은 3~15초입니다. 카드에 표시된 생성 길이와 편집에 쓸 길이를 구분하고 해당 계정의 설정을 확인합니다. Flow에서 생성한 클립을 내려받아 합본에 사용합니다. [Flow 기능과 모드](https://support.google.com/flow/answer/16352836?hl=ko) |
 | fal.ai | Seedance 2.0 Mini 또는 Seedance 2.5 등 | Mini의 참조 영상 생성 모드는 4~15초, 480p·720p입니다. 2.5의 참조 영상 생성 모드는 4~30초입니다. 두 모델 모두 참조 이미지, 세로 화면, 오디오 생성을 지원합니다. [Mini API](https://fal.ai/models/bytedance/seedance-2.0/mini/reference-to-video/api) · [2.5 API](https://fal.ai/models/bytedance/seedance-2.5/us/reference-to-video/api) |
 
-예를 들어 **6·14·15·11·8초**로 구성한 1화는 Seedance Mini나 Kling 3.0 Omni의 길이 범위에 들어갑니다. Flow Veo Lite를 선택하면 긴 장면의 분할 지점을 대사와 동작에 맞춰 정합니다. 참조 영상과 동작·편집을 유지하면서 얼굴만 바꾸려면, 해당 서비스에서 원본 영상 입력과 인물 변경을 지원하는 편집 모드를 확인합니다.
+예를 들어 **6·14·15·11·8초**로 구성한 1화는 Seedance Mini나 Kling 3.0 Omni의 길이 범위에 들어갑니다. Flow Veo Lite로 지정한 길이를 담기 어려우면 콘티의 컷을 유지하고 지원 모델과 계정 설정을 확인합니다. 연출 변경은 작품 지시를 따릅니다. 참조 영상과 동작·편집을 유지하면서 얼굴만 바꾸려면, 해당 서비스에서 원본 영상 입력과 인물 변경을 지원하는 편집 모드를 확인합니다.
 
 ## Codex·Claude Code에 연결하기
 

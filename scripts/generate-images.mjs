@@ -34,7 +34,7 @@ function reusableCharacter(project, role, entry) {
   return source;
 }
 
-function imagePlan(project) {
+function imagePlan(project, only) {
   const cast = readJson(join(project, 'cast.json'));
   const art = readJson(join(project, 'art.json'));
   const reusePath = join(project, 'character-reuse.json');
@@ -54,6 +54,7 @@ function imagePlan(project) {
     if (!Array.isArray(items)) throw new Error(`${kind} 목록은 배열이어야 합니다.`);
     for (const item of items) {
       const name = item?.name?.trim?.();
+      if (only && !only.has(name)) { unusedRoles.delete(name); continue; }
       const source = kind === '인물' && unusedRoles.delete(name) ? reusableCharacter(project, name, reuse[name]) : null;
       const text = item?.image?.[field]?.trim?.() ?? '';
       if (!name || (!source && !text)) throw new Error(`${kind} 항목에 이름과 image.${field}가 필요합니다: ${name ?? '이름 없음'}`);
@@ -71,7 +72,8 @@ function imagePlan(project) {
     }
   }
   if (unusedRoles.size) throw new Error(`cast.json에 없는 배역입니다: ${[...unusedRoles].join(', ')}`);
-  if (!plan.length) throw new Error('생성할 인물·장소·소품이 없습니다.');
+  if (only) for (const name of only) if (!plan.some(item => item.name === name)) throw new Error(`설정에 없는 참조 이미지입니다: ${name}`);
+  if (!only && !plan.length) throw new Error('생성할 인물·장소·소품이 없습니다.');
   return plan;
 }
 
@@ -92,13 +94,17 @@ function existingImage({ file, source, name }) {
 }
 
 async function main() {
-  const [folder, option, selected, ...extra] = process.argv.slice(2);
+  const args = process.argv.slice(2);
+  const index = args.indexOf('--only');
+  const labels = index < 0 ? null : JSON.parse(args.splice(index, 2)[1]);
+  if (index >= 0 && (!Array.isArray(labels) || labels.some(label => typeof label !== 'string'))) throw new Error('--only에 필요한 이미지 이름 목록을 적으세요.');
+  const [folder, option, selected, ...extra] = args;
   if (folder === '--help' && !option) return console.log(usage);
   if (!folder || extra.length || (option === '--model' ? !selected : selected || (option && !['--plan', '--reuse-only'].includes(option)))) {
     throw new Error(usage);
   }
   const project = resolve(folder);
-  const plan = imagePlan(project);
+  const plan = imagePlan(project, labels && new Set(labels));
   const pending = plan.filter((item) => !existingImage(item));
   if (option === '--plan') {
     console.log(JSON.stringify(plan.map((item) => ({ ...item, ready: existsSync(item.file) })), null, 2));

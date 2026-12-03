@@ -560,6 +560,9 @@ function main(argv) {
     const jsonPath = paths[p.flag];
     const cli = join(skillsDir, p.skill, 'scripts', `${p.skill}.mjs`);
     const args = ['render', jsonPath, '--html', '--lang', lang];
+    if (p.id === 'storyboard') {
+      for (const option of ['--protocol', '--episode']) if (flag(argv, option)) args.push(option, flag(argv, option));
+    }
     for (const need of p.needs) {
       // 상류에 있는 것이 있으면 가져오십시오. 그렇지 않다면 가져오지 마세요. 각 스킬은 건너뛴 내용을 설명합니다.
       if (paths[need]) args.push(need, paths[need]);

@@ -30,12 +30,12 @@ test('두 서비스에 콘티의 컷 경계와 화자 순서가 전달된다', (
   const names = { char: id => id === 'A' ? '서영' : '정민', scene: () => '가게', prop: id => id };
   const pack = handoffFiles(board, script, { names });
   const cards = pack.flow.cards;
-  assert.deepEqual(cards.map(c => [c.shots, c.seconds, c.length]), [[2, 8, 8], [2, 5.04, 6], [1, 1.5, 4]]);
+  assert.deepEqual(cards.map(c => [c.shots, c.seconds, c.length]), [[2, 8, 8], [2, 5.04, 8], [1, 1.5, 8]]);
   assert.match(cards[0].prompt, /콘티 컷 01 · 0~4초.*장부부터 확인해 주세요.*시선이 내려가면.*콘티 컷 02 · 4~8초.*어제 빠진 영수증/);
   assert.match(cards[1].prompt, /콘티 컷 03 · 0~2.51초.*정민이.*제가 찾아볼게요.*콘티 컷 04 · 2.51~5.04초.*봉투를 뒤집어.*대사 없음/);
   assert.match(cards[2].prompt, /콘티 컷 05 · 0~1.5초.*서영이.*거기 있었네요/);
   assert.ok(cards.every(card => pack.flow.markdown.includes(card.prompt)));
-  assert.match(pack.flow.markdown, /생성 길이 6초 · 편집에 쓸 길이 5.04초/);
+  assert.match(pack.flow.markdown, /생성 길이 8초 · 편집에 쓸 길이 5.04초/);
   for (const output of [cards.map(c => c.prompt).join(' '), pack.higgsfield.script]) {
     let cursor = 0;
     for (const beat of flow) {
@@ -124,11 +124,11 @@ test('대본 접수부터 요청 재개와 합본 전달까지', t => {
     writeFileSync(path('제작요청.md'), '경로: ' + route);
     const step = advance();
     assert.equal(step.stage, '참조 이미지');
-    assert.deepEqual(step.images, pending.images, route + '도 별도 요청 없이 필요한 이미지를 전부 준비한다');
+    assert.deepEqual(step.images, route === 'Google Flow' ? pending.actors : pending.images, route + '에 실제 첨부할 사진을 준비한다');
   }
   writeFileSync(path('제작요청.md'), '경로: Higgsfield\n참조 이미지: 서비스에서 준비');
   assert.equal(advance().stage, '영상 생성');
-  for (const [scope, expected] of [['자료만', '넘김 자료'], ['프롬프트만', '넘김 자료'], ['입력만', '화면 입력']]) {
+  for (const [scope, expected] of [['자료만', '넘김 자료'], ['프롬프트만', '넘김 자료'], ['입력만', '참조 이미지']]) {
     writeFileSync(path('제작요청.md'), '경로: Google Flow\r\n- **제작 범위**: ' + scope);
     assert.equal(advance(0, '--image-model', 'custom:unused').stage, expected, '제한된 요청에서 모델을 호출하지 않는다');
   }
@@ -202,12 +202,14 @@ test('대본 접수부터 요청 재개와 합본 전달까지', t => {
   assert.deepEqual(cards.map(c => c.prompt), exported.map(c => c.prompt));
   assert.ok(cards.length > 1 && cards.every(c => !c.submitted && c.ingredients.every(img => existsSync(path(img.file)))));
   assert.equal(new Set(cards.map(c => c.clip)).size, cards.length);
-  writeFileSync(path(cards[1].job), 'Flow 테스트 접수 2');
+  const recordFlow = card => writeFileSync(path(card.job), JSON.stringify({ ...card.expected,
+    projectUrl: 'https://flow.google.com/project/fixture', requestId: 'fixture-' + card.number }));
+  recordFlow(cards[1]);
   const mixed = advance();
   assert.equal(mixed.stage, '영상 생성');
   assert.deepEqual(mixed.cards.filter(c => c.submitted).map(c => c.clip), [cards[1].clip]);
   copyFileSync(path(first.clip), path(cards[0].clip));
-  for (const card of cards.slice(2)) writeFileSync(path(card.job), 'Flow 테스트 접수 ' + card.number);
+  for (const card of cards.slice(2)) recordFlow(card);
   const receiving = advance();
   assert.equal(receiving.stage, '영상 수신');
   assert.deepEqual(receiving.cards.map(c => c.clip), cards.slice(1).map(c => c.clip));

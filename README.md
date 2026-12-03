@@ -43,13 +43,13 @@ flowchart TD
     kit["Codex / Claude Code · 대본과 콘티, flow.md 열기"] --> photo{"배우 기준 사진이 있나요?"}
     photo -->|있음| use["기존 캐릭터 사진 불러오기"]
     photo -->|없음| make["배우 사진 생성 · Codex가 기본<br/>사용자가 지정하면 Flow Image에서 생성"]
-    use --> video["Flow Video · 01번 카드부터 입력<br/>배우 사진 첨부, 영상 모델·화면 비율 확인"]
+    use --> video["Flow Video · 이번 회차의 미접수 카드 입력<br/>지정 사진과 생성 길이 확인"]
     make --> video
     video --> render["컷별 생성 · 독립 컷은 동시 작업 한도 안에서 제출<br/>앞 컷 결과가 필요한 컷은 해당 결과를 받은 뒤 제출"]
     render --> review{"얼굴·의상·행동·대사가 콘티와 맞나요?"}
-    review -->|수정 필요| retry["해당 컷의 사진·프롬프트를 조정해 재생성"]
+    review -->|수정 필요| retry["기존 접수를 조회해 수정할 컷 확인"]
     retry --> review
-    review -->|확인 완료| edit["Add to Scene → Scenebuilder<br/>번호순으로 배치하고 앞뒤 여백 정리"]
+    review -->|확인 완료| edit["카드 MP4를 채팅으로 반납<br/>여러 카드는 Scenebuilder 합본도 가능"]
     edit --> download["전체 장면 다운로드"]
     end
     subgraph higgs["Higgsfield Short Drama · 회차 제작"]

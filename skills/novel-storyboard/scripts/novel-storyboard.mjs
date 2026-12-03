@@ -3,6 +3,7 @@
 // Zero dependencies on purpose: the skill must work in any directory
 // without an npm install. Node 18+ (stdlib only).
 
+import { createHash } from 'node:crypto';
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { basename, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -113,8 +114,23 @@ export const CONTENT_LANGS = ['ko'];
 
 export const contentLangOf = () => 'ko';
 
-/** 대사 한 줄의 <d> 언어 태그: 한글이 있으면 Korean, 그 밖의 CJK 는 Chinese(원본 관례). */
-export const dialogueTag = () => 'Korean';
+const languageCodes = { 한국어: 'ko', 영어: 'en', 일본어: 'ja', 중국어: 'zh', 프랑스어: 'fr', 독일어: 'de', 스페인어: 'es', 러시아어: 'ru' };
+const languageName = new Intl.DisplayNames(['en'], { type: 'language', fallback: 'none' });
+const languageNameKo = new Intl.DisplayNames(['ko'], { type: 'language', fallback: 'none' });
+
+/** 글자로 언어를 추측하지 않고 대사별 language 또는 명시한 연기 지시를 따른다. */
+export function lineSpeech(beat) {
+  const delivery = String(beat.delivery ?? '').trim();
+  const directive = delivery.match(/^(\S+?어)로(?:\s+|[,.，.]\s*|$)/u);
+  const explicit = beat.language || directive?.[1] || 'ko';
+  const code = languageCodes[explicit] || explicit;
+  let tag, label;
+  try { tag = languageName.of(code); label = languageNameKo.of(code); } catch { /* 아래에 대사별 수정 위치를 표시한다. */ }
+  if (!tag || !label) throw new Error(`대사 “${beat.line}”의 발화 언어를 language에 언어 코드로 적으세요(예: en).`);
+  if (beat.language && directive && label !== directive[1]) throw new Error(`대사 “${beat.line}”의 language와 연기 지시 언어를 대조하세요.`);
+  return { tag, label, delivery: directive ? delivery.slice(directive[0].length).trim() : delivery };
+}
+export const dialogueTag = (line, delivery, language) => lineSpeech({ line, delivery, language }).tag;
 
 /* ------------------------------------------------------------------ */
 /* 프롬프트 단어의 H3 결정론적 골격*/
@@ -407,6 +423,7 @@ export function expandScript(script) {
           seconds: isLine ? r1(lineChars(b.line) / p.charsPerSecond) : (b.seconds ?? p.actionSeconds),
           speaker: isLine ? b.speaker : undefined,
           delivery: isLine ? (b.delivery ?? '') : undefined,
+          ...(isLine && b.language ? { language: b.language } : {}),
           text: isLine ? b.line : b.action,
         };
       }),
@@ -742,6 +759,7 @@ export function gateReport(board, ctx = {}) {
   let recipeRefs = 0;
 
   const promptLang = board?.promptLang ?? 'en';
+  const serviceHandoff = ['flow', 'higgsfield'].includes(ctx.protocol);
 
   const cl = contentLangOf(board);
 
@@ -778,40 +796,42 @@ export function gateReport(board, ctx = {}) {
       const h3 = String(seg?.h3Prompt ?? '');
       // H3 구조: 정렬 명령의 첫 번째 줄의 축어적 조정(promptLang에 따른 스토리보드 구조에서 파생됨), 순서대로 세 개의 필드, 컷오프 지점에서 하나씩 조정.
       const tk = H3_TOKENS[promptLang] ?? H3_TOKENS.en;
-      const wantLine = h3AlignmentLine(cuts, promptLang);
-      if (!h3.trimStart().startsWith(wantLine)) {
-        bad.h3s.push(M.alignMismatch(sid, promptLang));
-      } else {
-        const idx = tk.fields.map((f) => h3.indexOf(f));
-        if (idx.some((i) => i < 0) || !(idx[0] < idx[1] && idx[1] < idx[2])) {
-          bad.h3s.push(M.fieldsBad(sid));
+      if (!serviceHandoff) {
+        const wantLine = h3AlignmentLine(cuts, promptLang);
+        if (!h3.trimStart().startsWith(wantLine)) {
+          bad.h3s.push(M.alignMismatch(sid, promptLang));
         } else {
-          const starts = cutStarts(cuts);
-          if (h3.indexOf(tk.shot(1), idx[0]) < 0) bad.h3s.push(M.noShot1(sid, tk.shot(1)));
-          for (let k = 2; k <= cuts.length; k++) {
-            const mark = tk.cutMark(k, h3CutTime(starts[k - 1]));
-            if (h3.indexOf(mark, idx[0]) < 0) bad.h3s.push(M.cutMarkMissing(sid, mark));
+          const idx = tk.fields.map((f) => h3.indexOf(f));
+          if (idx.some((i) => i < 0) || !(idx[0] < idx[1] && idx[1] < idx[2])) {
+            bad.h3s.push(M.fieldsBad(sid));
+          } else {
+            const starts = cutStarts(cuts);
+            if (h3.indexOf(tk.shot(1), idx[0]) < 0) bad.h3s.push(M.noShot1(sid, tk.shot(1)));
+            for (let k = 2; k <= cuts.length; k++) {
+              const mark = tk.cutMark(k, h3CutTime(starts[k - 1]));
+              if (h3.indexOf(mark, idx[0]) < 0) bad.h3s.push(M.cutMarkMissing(sid, mark));
+            }
           }
         }
-      }
-      const rest = h3Remainder(h3);
-      // en: <d> 밖에 CJK(한글 포함) 금지 — 한국어 대사는 <d>[Korean] 안에 있으니 영향 없음.
+        const rest = h3Remainder(h3);
+        // en: <d> 밖에 CJK(한글 포함) 금지 — 한국어 대사는 <d>[Korean] 안에 있으니 영향 없음.
 
-      if (promptLang === 'en') {
-        if (CJK.test(rest)) bad.h3e.push(M.enMixed(sid));
-      } else if (!HANGUL.test(rest)) {
-        bad.h3e.push(M.notLang(sid, promptLang));
-      }
-      for (const name of banned) {
-        if (rest.includes(name)) bad.names.push(M.nameInH3(sid, name));
+        if (promptLang === 'en') {
+          if (CJK.test(rest)) bad.h3e.push(M.enMixed(sid));
+        } else if (!HANGUL.test(rest)) {
+          bad.h3e.push(M.notLang(sid, promptLang));
+        }
+        for (const name of banned) {
+          if (rest.includes(name)) bad.names.push(M.nameInH3(sid, name));
+        }
       }
 
       // 세그먼트 수준: 움직임은 전체 세그먼트의 공간적 기초입니다. Seedance의 음향 효과와 사운드 트랙은 프로그램에 의해 설정되며 현장에 직접 가져오는 것은 허용되지 않습니다.
       if (!String(seg?.blocking ?? '').trim()) bad.comp.push(M.noBlocking(sid));
-      if (/[<>]/.test(String(seg?.soundscape ?? ''))) bad.sd.push(M.soundscapeSym(sid));
-      if (/[（）()]/.test(String(seg?.music ?? ''))) bad.sd.push(M.musicSym(sid));
+      if (!serviceHandoff && /[<>]/.test(String(seg?.soundscape ?? ''))) bad.sd.push(M.soundscapeSym(sid));
+      if (!serviceHandoff && /[（）()]/.test(String(seg?.music ?? ''))) bad.sd.push(M.musicSym(sid));
 
-      const slices = h3CutSlices(h3, cuts.length, promptLang);
+      const slices = serviceHandoff ? [] : h3CutSlices(h3, cuts.length, promptLang);
       const scene = sEp ? sEp.scenes[seg?.sceneIndex - 1] : null;
       if (sEp && !scene) bad.refs.push(M.sceneMissing(sid, seg?.sceneIndex, ep.ep));
       if (scene) {
@@ -835,7 +855,7 @@ export function gateReport(board, ctx = {}) {
         }
         if (!CAMERA_MOVES_KO[cut?.camera]) {
           bad.camera.push(M.cameraEnum(cid, cut?.camera));
-        } else {
+        } else if (!serviceHandoff) {
           const slice = slices[ci];
 
           const term = promptLang === 'en' ? String(cut.camera).toLowerCase()
@@ -860,7 +880,7 @@ export function gateReport(board, ctx = {}) {
         if (!shot.trim()) bad.sd.push(M.shotEmpty(cid));
         else {
           if (!HANGUL.test(shot)) bad.sd.push(M.shotNotLang(cid, cl));
-          for (const [re, whatKo] of SEEDANCE_FORBIDDEN) {
+          for (const [re, whatKo] of serviceHandoff ? [] : SEEDANCE_FORBIDDEN) {
             if (re.test(shot)) bad.sd.push(M.shotForbidden(cid, whatKo));
           }
           for (const name of banned) {
@@ -901,13 +921,13 @@ export function gateReport(board, ctx = {}) {
             for (const b of scene.beats.slice(from - 1, to)) {
               if (b.kind !== 'line') continue;
               dlg += b.seconds;
+              if (serviceHandoff) continue;
               const quoted = b.text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
               const re = new RegExp(`<d>\\[([^\\]]+)\\]\\s*${quoted}\\s*</d>`);
               const hit = re.exec(h3);
               if (!hit) bad.h3d.push(M.dlgMissing(sid, b.text.slice(0, 12)));
-              // 한국어 대사는 반드시 <d>[Korean]. 그 밖의 대사는 원본대로 태그를 묻지 않는다
-              else if (dialogueTag(b.text) === 'Korean' && hit[1].trim() !== 'Korean') {
-                bad.h3d.push(M.dlgTag(sid, b.text.slice(0, 12), 'Korean'));
+              else if (hit[1].trim() !== dialogueTag(b.text, b.delivery, b.language)) {
+                bad.h3d.push(M.dlgTag(sid, b.text.slice(0, 12), dialogueTag(b.text, b.delivery, b.language)));
               }
             }
             if (dlg > cut.seconds) bad.fit.push(M.fit(cid, r1(dlg), cut.seconds));
@@ -992,14 +1012,16 @@ export function gateReport(board, ctx = {}) {
   add('crowd', ML.crowd(params.maxOnScreen), bad.crowd.length === 0, J(bad.crowd));
   add('segment-id', ML.segmentId, bad.id.length === 0, J(bad.id));
   add('size-phrase', ML.sizePhrase(cl), bad.size.length === 0, J(bad.size));
-  add('camera-phrase', ML.cameraPhrase, bad.camera.length === 0, J(bad.camera));
+  if (serviceHandoff) add('camera-move', '각 컷의 카메라 무빙 지정', bad.camera.length === 0, J(bad.camera));
+  else add('camera-phrase', ML.cameraPhrase, bad.camera.length === 0, J(bad.camera));
   add('h3-structure', ML.h3Structure, eps.length > 0 && bad.h3s.length === 0, J(bad.h3s));
   add('h3-dialogue', ML.h3Dialogue, bad.h3d.length === 0, script ? J(bad.h3d) : SKIP_SCRIPT);
   add('h3-lang', ML.h3Lang(promptLang), bad.h3e.length === 0, J(bad.h3e));
   add('frame-prompt', ML.framePrompt(cl), bad.frame.length === 0, J(bad.frame));
   add('prompt-no-names', ML.noNames, bad.names.length === 0, banned.length ? J(bad.names) : SKIP_NAMES);
   add('composition', ML.composition, eps.length > 0 && bad.comp.length === 0, J(bad.comp));
-  add('seedance-shot', ML.seedanceShot(cl), eps.length > 0 && bad.sd.length === 0, J(bad.sd));
+  if (serviceHandoff) add('shot-text', '각 컷의 한국어 화면 지시', eps.length > 0 && bad.sd.length === 0, J(bad.sd));
+  else add('seedance-shot', ML.seedanceShot(cl), eps.length > 0 && bad.sd.length === 0, J(bad.sd));
   add('refs', ML.refs, bad.refs.length === 0, script ? J(bad.refs) : SKIP_SCRIPT);
   // 선택적 장착을 위한 문은 끝에 배치됩니다. --shot을 제공하지 않으면 건너뜁니다. --shots를 제공하지만 전체 기사에서 레시피를 인용하지 않는 경우에도 통과로 간주되지만, 명확하게 언급되어야 하며 조용히 언급되어서는 안 됩니다.
   add(
@@ -1009,7 +1031,7 @@ export function gateReport(board, ctx = {}) {
     recipes ? (bad.recipe.length ? J(bad.recipe) : recipeRefs ? '' : NO_RECIPE) : SKIP_SHOTS,
   );
 
-  return gates;
+  return serviceHandoff ? gates.filter(gate => !gate.id.startsWith('h3-') && gate.id !== 'prompt-no-names') : gates;
 }
 
 /* ------------------------------------------------------------------ */
@@ -1045,7 +1067,7 @@ export function validateStoryboard(board, ctx = {}) {
       const sid = seg?.id ?? '?';
       if (typeof seg?.id !== 'string') p(V.noSegId(label));
       if (!Number.isInteger(seg?.sceneIndex) || seg.sceneIndex < 1) p(V.noSceneIndex(sid));
-      if (typeof seg?.h3Prompt !== 'string') p(V.noH3(sid));
+      if (!['flow', 'higgsfield'].includes(ctx.protocol) && typeof seg?.h3Prompt !== 'string') p(V.noH3(sid));
       if (!Array.isArray(seg?.cuts) || seg.cuts.length === 0) {
         p(V.noCuts(sid));
         continue;
@@ -1230,6 +1252,8 @@ const GATE_LABELS_EN = {
   'dialogue-fit': 'Dialogue of the claimed beats fits within the cut duration',
   'ep-duration': 'Episode total within ±{0}% of the script\'s target',
   'crowd': 'At most {0} characters on screen per cut; more requires a breakdown note',
+  'camera-move': 'Every cut specifies its camera movement',
+  'shot-text': 'Every cut describes its on-screen action in Korean',
   'segment-id': 'Segment IDs in E01-01 format, sequential',
   'size-phrase': 'Shot-size word (in the board\'s content language) present in the frame prompt',
   'camera-phrase': 'Camera move from the official H3 vocabulary, inside its own [Shot k] passage',
@@ -2099,7 +2123,9 @@ const USAGE = `novel-storyboard.mjs — novel-storyboard 스킬의 결정적 도
          [--shots <카드 디렉터리>]             보고서 「레시피」 열에 카드 이름과 권장 숏 사이즈／카메라 무빙과의 차이를 표시
          [--constraints <file>]               Seedance 전역 제약, 한 줄에 하나(자막 없음·다인원 쌍둥이 금지는 프로그램이 추가)
   export <sb.json> --script <script.json>     제작 패키지 내보내기, 세그먼트마다 폴더 하나
-         [--protocol h3|seedance]             h3(기본): <세그먼트 ID>/prompt.md + f1..fN.png, 루트에 manifest.json
+         [--protocol h3|seedance|flow|higgsfield|handoff]
+         [--episode 회차]                     Flow 자료·검증의 대상 회차. Flow 모델은 --model, 입력 모드는 --mode
+                                              h3(기본): <세그먼트 ID>/prompt.md + f1..fN.png, 루트에 manifest.json
                                               seedance: <세그먼트 ID>/seedance.md + 첨부, 루트에 seedance-manifest.json
          [--out .]                            출력 디렉터리
          [--frames <dir>]                     여기서 <세그먼트 ID>/f<컷 순번>.png 를 패키지로 복사. 없으면 패키지 안에 이미 있는 이미지만 인정
@@ -2150,9 +2176,42 @@ function loadCtx(rest) {
     : [];
   return {
     script: get('--script'), outline: get('--outline'), cast: get('--cast'), art: get('--art'),
+    protocol: flag(rest, '--protocol'),
     recipes: shots ? loadShots(shots) : null,
     constraints,
   };
+}
+
+function episodeBoard(board, rest) {
+  const requested = flag(rest, '--episode');
+  if (!requested) return board;
+  const episodes = board.episodes?.filter(ep => ep.ep === Number(requested));
+  if (episodes?.length !== 1) throw new Error(`콘티에 ${requested}화가 없습니다. 제작할 회차를 확인하세요.`);
+  return { ...board, episodes };
+}
+
+function saveFlowGuide(path, content) {
+  const hash = text => createHash('sha256').update(text).digest('hex');
+  const base = resolve(path, '..', '.flow-base.sha256');
+  const current = existsSync(path) ? readFileSync(path) : null;
+  if (current && !current.equals(Buffer.from(content)) &&
+      (!existsSync(base) || readFileSync(base, 'utf8') !== hash(current))) {
+    const candidate = resolve(path, '..', 'flow.generated-' + hash(content).slice(0, 16) + '.md');
+    if (!existsSync(candidate)) writeFileSync(candidate, content, { flag: 'wx' });
+    else if (!readFileSync(candidate).equals(Buffer.from(content))) throw new Error(`비교 자료에 편집 내용이 있습니다. 원본과 함께 보관한 뒤 다시 실행하세요: ${candidate}`);
+    return candidate;
+  }
+  if (!current || !current.equals(Buffer.from(content))) {
+    const clips = resolve('clips', 'flow');
+    if (current && (existsSync(resolve('final.mp4')) || existsSync(clips) && readdirSync(clips).some(name => /(?:\.mp4|\.job\.txt)$/i.test(name)))) {
+      const previous = resolve(path, '..', 'flow.previous-' + hash(current).slice(0, 16) + '.md');
+      if (!existsSync(previous)) writeFileSync(previous, current, { flag: 'wx' });
+      else if (!readFileSync(previous).equals(current)) throw new Error(`직접 편집한 이전 카드 자료를 보관한 뒤 다시 실행하세요: ${previous}`);
+    }
+    writeFileSync(path, content);
+  }
+  if (!existsSync(base) || readFileSync(base, 'utf8') !== hash(content)) writeFileSync(base, hash(content));
+  return null;
 }
 
 async function main(argv) {
@@ -2181,7 +2240,7 @@ async function main(argv) {
   if (cmd === 'validate' || cmd === 'checkup') {
     const [path] = rest;
     if (!path) throw new Error(`사용법: ${cmd} <storyboard.json> --script <script.json> [--outline] [--cast] [--lang ko|en]`);
-    const board = readJson(path);
+    const board = episodeBoard(readJson(path), rest);
     const ctx = loadCtx(rest);
     if (!ctx.script) throw new Error('대본 없는 콘티는 의미가 없습니다 — --script <script.json> 이 필요합니다');
     // 메시지 언어: --lang > JSON 최상위 lang > ko (게이트 판정에는 영향 없음)
@@ -2244,7 +2303,7 @@ async function main(argv) {
   if (cmd === 'render') {
     const [path] = rest;
     if (!path) throw new Error('사용법: render <storyboard.json> --script <script.json> [--html|--md] [--lang ko|en] [--outline] [--art]');
-    const board = readJson(path);
+    const board = episodeBoard(readJson(path), rest);
     const ctx = loadCtx(rest);
     if (!ctx.script) throw new Error('대본 없는 콘티는 의미가 없습니다 — --script <script.json> 이 필요합니다');
     // 화면 언어: --lang > JSON 최상위 lang 필드 > 'ko'(뒤 두 단계는 렌더러가 처리)
@@ -2264,7 +2323,7 @@ async function main(argv) {
   if (cmd === 'export') {
     const [path] = rest;
     if (!path) throw new Error('사용법: export <storyboard.json> --script <script.json> [--protocol h3|seedance|flow|higgsfield|handoff] [--out h3] [--frames <dir>] [--images <dir>] [--lang ko]');
-    const board = readJson(path);
+    const board = episodeBoard(readJson(path), rest);
     const ctx = loadCtx(rest);
     if (!ctx.script) throw new Error('대본 없는 콘티는 의미가 없습니다 — --script <script.json> 이 필요합니다');
     const dir = flag(rest, '--out', '.');
@@ -2277,11 +2336,29 @@ async function main(argv) {
       const imagesFlag = flag(rest, '--images', 'images');
       const sheets = resolve(imagesFlag);
       const pack = handoffFiles(board, ctx.script, {
-        names: namer(ctx), ctx, dir, imagesDir: imagesFlag,
+        names: namer(ctx), ctx, dir, protocol, imagesDir: imagesFlag,
+        model: flag(rest, '--model'), plan: flag(rest, '--plan', ''), mode: flag(rest, '--mode'),
+        references: (flag(rest, '--references', '')).split(',').map(s => s.trim()).filter(Boolean),
+        registration: flag(rest, '--registration') ? readJson(flag(rest, '--registration')) : null,
+        inputOnly: rest.includes('--input-only'),
+        target: rest.includes('--cut') ? { type: 'cut', number: Number(flag(rest, '--cut')) }
+          : rest.includes('--card') ? { type: 'card', number: Number(flag(rest, '--card')) } : null,
+        fileExists: file => existsSync(resolve(file)),
         sheetExists: (file) => existsSync(join(sheets, file)),
       });
-      const wanted = pack.files.filter((f) => protocol === 'handoff' || f.path.includes(`${protocol}/`) || f.path.endsWith('대본과-콘티.txt'));
-      for (const f of wanted) {
+      // 수강생이 직접 고친 입력 문장을 보존하고, 대조 전에는 매니페스트도 갱신하지 않는다.
+      const guide = pack.files.find(f => f.path.endsWith('flow/flow.md'));
+      let guideConflict;
+      if (guide) {
+        mkdirSync(resolve(guide.path, '..'), { recursive: true });
+        guideConflict = saveFlowGuide(guide.path, guide.content);
+        if (guideConflict) {
+          console.log(`FLOW_GUIDE_CONFLICT ${guideConflict}`);
+          if (protocol === 'flow') return;
+        }
+      }
+      for (const f of pack.files) {
+        if (f === guide || guideConflict && f.path.endsWith('flow/flow-manifest.json')) continue;
         mkdirSync(resolve(f.path, '..'), { recursive: true });
         if (f.path.endsWith('higgsfield/script.txt')) {
           try {
@@ -2301,9 +2378,7 @@ async function main(argv) {
       console.log(`✓ 대본과 콘티(교안 2쪽 형식) → ${resolve(dir, '대본과-콘티.txt')}`);
       if (protocol !== 'higgsfield') console.log(`✓ 경로 A Google Flow 컷 카드 ${pack.flow.cards.length}개 → ${resolve(dir, 'flow', 'flow.md')}`);
       if (protocol !== 'flow') console.log(`✓ 경로 B Higgsfield 올릴 대본·입력표·확인표 → ${resolve(dir, 'higgsfield')}/`);
-      if (pack.flow.speechActions.length) console.log(`⚠️ 대사가 있는 콘티 컷 ${pack.flow.speechActions.join(', ')}번의 action이 말하는 행위를 적고 있습니다(「…라고 말한다」). Flow 문장에서는 뺐습니다. action에는 화면에 보이는 동작만 쓰세요(예: 가방을 들고 일어선다).`);
-      const long = pack.flow.cards.filter((c) => !c.length);
-      if (protocol !== 'higgsfield' && long.length) console.log(`⚠️ 8초를 넘는 컷 ${long.length}개: ${long.map((c) => c.number).join(', ')}번 — 컷을 나누세요`);
+      for (const card of pack.flow?.cards ?? []) if (card.issue) console.log(`⚠️ ${card.ep}화 카드 ${card.number} · ${card.issue}`);
       return;
     }
     // 스토리보드의 위치는 사용자가 지정합니다. --frames가 주어지면 발견된 스토리보드가 패키지에 복사되며 사용자는 이를 수동으로 먼저 넣을 필요가 없습니다.
