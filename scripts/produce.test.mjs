@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -63,8 +63,10 @@ test('대본 접수부터 요청 재개와 합본 전달까지', t => {
   const project = mkdtempSync(join(tmpdir(), 'drama-workflow-'));
   t.after(() => rmSync(project, { recursive: true, force: true }));
   const path = file => join(project, file);
-  const advance = (code = 0) => {
-    const run = spawnSync(process.execPath, [join(root, 'scripts/produce.mjs'), project], { encoding: 'utf8' });
+  const advance = (code = 0, ...args) => {
+    const run = spawnSync(process.execPath, [join(root, 'scripts/produce.mjs'), project, ...args], {
+      encoding: 'utf8', env: { ...process.env, CHARACTER_REFS_CONFIG: path('image-config.json') },
+    });
     assert.equal(run.status, code, run.stdout + run.stderr);
     const status = JSON.parse(run.stdout);
     assert.deepEqual(status, JSON.parse(readFileSync(path('progress.json'), 'utf8')));
@@ -95,6 +97,9 @@ test('대본 접수부터 요청 재개와 합본 전달까지', t => {
   assert.equal(afterScript.actor, 'agent');
   assert.equal(afterScript.file, 'staging.json');
   assert.equal(afterScript.announcement, '완료한 작업 · 대본 정리 / 다음 작업 · 장면별 인물 배치와 동선 정리');
+  writeFileSync(path('제작요청.md'), '경로: Google Flow\n제작 범위: 대본만');
+  assert.equal(advance().stage, '대본 완료');
+  writeFileSync(path('제작요청.md'), '경로: 직접 생성(Seedance)');
   copyFileSync(join(root, 'skills/novel-staging/examples/나루터-staging.json'), path('staging.json'));
   const boardStep = advance();
   assert.equal(boardStep.file, 'storyboard.json');
@@ -111,18 +116,22 @@ test('대본 접수부터 요청 재개와 합본 전달까지', t => {
   }
   assert.ok(pending.done.some(file => file.endsWith('seedance.md')));
   assert.equal(pending.route, 'other');
-  assert.ok(pending.next.startsWith('선택한 이미지 도구로 남은 기준 이미지'), '직접 생성 경로는 기준 이미지를 모두 만든다');
-  for (const file of [...ROUTE_FILES.flow, ...ROUTE_FILES.higgsfield]) assert.ok(existsSync(path(file)), `${file} 넘김 자료`);
-  writeFileSync(path('제작요청.md'), '경로: Google Flow\n');
-  const flowImages = advance();
-  assert.match(flowImages.next, /https:\/\/flow\.google\.com.*Image/);
-  assert.equal(flowImages.stage, '참조 이미지');
-  assert.deepEqual(flowImages.images, flowImages.actors);
-  assert.deepEqual(flowImages.handoff, ROUTE_FILES.flow);
-  writeFileSync(path('제작요청.md'), '경로: Higgsfield\n');
-  const higgsfieldHandoff = advance();
-  assert.equal(higgsfieldHandoff.stage, '넘김 자료');
-  assert.deepEqual(higgsfieldHandoff.actors, flowImages.actors, 'Higgsfield에 올릴 누락 배우 사진도 안내한다');
+  assert.equal(pending.actor, 'agent');
+  assert.match(pending.next, /Codex 이미지 생성 도구/);
+  assert.ok(pending.images.some(image => image.kind === '장소'));
+  for (const file of [...ROUTE_FILES.flow, ...ROUTE_FILES.higgsfield]) assert.ok(existsSync(path(file)), file);
+  for (const route of ['Google Flow', 'Higgsfield']) {
+    writeFileSync(path('제작요청.md'), '경로: ' + route);
+    const step = advance();
+    assert.equal(step.stage, '참조 이미지');
+    assert.deepEqual(step.images, pending.images, route + '도 별도 요청 없이 필요한 이미지를 전부 준비한다');
+  }
+  writeFileSync(path('제작요청.md'), '경로: Higgsfield\n참조 이미지: 서비스에서 준비');
+  assert.equal(advance().stage, '영상 생성');
+  for (const [scope, expected] of [['자료만', '넘김 자료'], ['프롬프트만', '넘김 자료'], ['입력만', '화면 입력']]) {
+    writeFileSync(path('제작요청.md'), '경로: Google Flow\r\n- **제작 범위**: ' + scope);
+    assert.equal(advance(0, '--image-model', 'custom:unused').stage, expected, '제한된 요청에서 모델을 호출하지 않는다');
+  }
   writeFileSync(path('제작요청.md'), '# 제작 요청\n\n- 경로: 직접 생성(Seedance)\n');
   assert.ok(pending.actors.every(image => image.kind === '인물') && pending.actors.length <= pending.images.length, '배우 사진만 따로');
   for (const file of ['production/대본과-콘티.txt', 'production/higgsfield/README.md', 'production/flow/flow.md', 'production/higgsfield/script.txt', 'production/higgsfield/cast-world.md', 'production/higgsfield/checklist.md']) {
@@ -133,8 +142,19 @@ test('대본 접수부터 요청 재개와 합본 전달까지', t => {
   ffmpeg(['-f', 'lavfi', '-i', 'color=s=32x32', '-frames:v', '1', path('sample.png')]);
   for (const image of pending.actors) copyFileSync(path('sample.png'), image.file);
   writeFileSync(path('제작요청.md'), '경로: Higgsfield\n');
-  assert.deepEqual(advance().actors, [], '기존 배우 사진이 있으면 새로 만들지 않는다');
-  writeFileSync(path('제작요청.md'), '경로: Google Flow');
+  const remaining = advance();
+  assert.deepEqual(remaining.actors, [], '기존 배우 사진을 재사용한다');
+  const location = remaining.images.find(image => image.kind === '장소');
+  assert.ok(location, '빠진 장소 이미지부터 이어간다');
+  writeFileSync(path('image-config.json'), JSON.stringify({ models: { custom: {
+    fixture: { cmd: 'ffmpeg -v error -f lavfi -i color=red:s=32x32 -frames:v 1 {out}' },
+  } } }));
+  assert.equal(advance(0, '--image-model', 'custom:fixture').stage, '영상 생성');
+  const actorPng = readFileSync(path('sample.png'));
+  assert.ok(pending.actors.every(image => readFileSync(image.file).equals(actorPng)), '생성 명령이 기존 배우 사진을 유지한다');
+  assert.ok(remaining.images.every(image => !readFileSync(image.file).equals(actorPng)), '모델 어댑터가 빠진 장소·소품 PNG를 생성했다');
+  assert.ok(readFileSync(path('production/higgsfield/cast-world.md'), 'utf8').includes(location.file.split(/[\\/]/).pop()));
+  writeFileSync(path('제작요청.md'), '경로: Google Flow\n제작 범위: 참조 이미지까지');
   assert.equal(advance().stage, '넘김 자료');
   ffmpeg(['-f', 'lavfi', '-i', 'color=s=32x32:d=0.25', path('final.mp4')]);
   for (const route of ['Google Flow', 'Higgsfield']) {
@@ -143,7 +163,6 @@ test('대본 접수부터 요청 재개와 합본 전달까지', t => {
   }
   rmSync(path('final.mp4'));
   writeFileSync(path('제작요청.md'), '경로: 직접 생성(Seedance)');
-  for (const image of pending.images) copyFileSync(path('sample.png'), image.file);
   const first = advance();
   assert.equal(first.stage, '영상 생성');
   assert.equal(first.number, 1);
@@ -152,7 +171,7 @@ test('대본 접수부터 요청 재개와 합본 전달까지', t => {
   assert.equal(advance().stage, '영상 수신');
   writeFileSync(path(first.clip), '손상된 클립');
   assert.equal(advance(1).stage, '수정 필요');
-  ffmpeg(['-y', '-f', 'lavfi', '-i', 'color=s=32x32:d=0.25', path(first.clip)]);
+  ffmpeg(['-y', '-f', 'lavfi', '-i', 'color=blue:s=32x32:r=24:d=0.25', path(first.clip)]);
   const second = advance();
   assert.equal(second.number, 2);
   const manifest = JSON.parse(readFileSync(path('production/seedance-manifest.json')));
@@ -164,20 +183,72 @@ test('대본 접수부터 요청 재개와 합본 전달까지', t => {
   assert.match(review.checks.pacing, /pacingCues.*실제 시각/);
   assert.match(review.checks.sound, /자막.*화면 중앙.*지정/);
 
-  // 경로가 Google Flow면 모든 사진이 있어도 Seedance 클립 생성 대신 넘김 자료 단계에서 멈춘다
   writeFileSync(path('제작요청.md'), '# 제작 요청\n\n- **경로**: Google Flow\n');
   rmSync(path('final.mp4'));
   const flow = advance();
-  assert.equal(flow.stage, '넘김 자료');
-  assert.equal(flow.route, 'flow');
-  assert.match(flow.next, /https:\/\/flow\.google\.com.*Video.*01번/);
-  assert.ok(readFileSync(path('production/flow/flow.md'), 'utf8').includes(flow.next));
-  assert.deepEqual(flow.handoff, ['production/대본과-콘티.txt', 'production/flow/flow.md']);
+  assert.equal(flow.stage, '영상 생성');
+  assert.equal(flow.actor, 'agent');
+  assert.equal(flow.skill, 'drama-browser-input');
+  assert.match(flow.destination, /https:\/\/flow\.google\.com.*Video.*01번/);
+  assert.ok(readFileSync(path('production/flow/flow.md'), 'utf8').includes(flow.destination));
+  assert.deepEqual(flow.handoff, ROUTE_FILES.flow);
+  const { cards } = flow;
+  const exported = JSON.parse(readFileSync(path('production/flow/flow-manifest.json')));
+  assert.deepEqual(cards.map(c => c.prompt), exported.map(c => c.prompt));
+  assert.ok(cards.length > 1 && cards.every(c => !c.submitted && c.ingredients.every(img => existsSync(path(img.file)))));
+  assert.equal(new Set(cards.map(c => c.clip)).size, cards.length);
+  writeFileSync(path(cards[1].job), 'Flow 테스트 접수 2');
+  const mixed = advance();
+  assert.equal(mixed.stage, '영상 생성');
+  assert.deepEqual(mixed.cards.filter(c => c.submitted).map(c => c.clip), [cards[1].clip]);
+  copyFileSync(path(first.clip), path(cards[0].clip));
+  for (const card of cards.slice(2)) writeFileSync(path(card.job), 'Flow 테스트 접수 ' + card.number);
+  const receiving = advance();
+  assert.equal(receiving.stage, '영상 수신');
+  assert.deepEqual(receiving.cards.map(c => c.clip), cards.slice(1).map(c => c.clip));
+  ffmpeg(['-f', 'lavfi', '-i', 'color=red:s=32x32:r=24:d=0.25', path('red.mp4')]);
+  for (const [i, card] of cards.entries()) {
+    if (i) copyFileSync(i % 2 ? path('red.mp4') : path(first.clip), path(card.clip));
+  }
+  const joined = advance();
+  assert.equal(joined.stage, '검수 대기');
+  assert.equal(joined.actor, 'agent');
+  assert.equal(joined.file, 'final.mp4');
+  assert.ok(Math.abs(joined.duration - cards.length * 0.25) < 0.05, '모든 카드가 번호순 합본에 들어간다');
+  const notes = {
+    id: joined.id,
+    transitions: cards.slice(1).map((c, i) => ({ label: '단색 카드 ' + c.number, at: (i + 1) * 0.25 })),
+    transitionDifferenceReason: '통합 테스트 영상에는 카드마다 단색 한 컷을 넣었다.',
+  };
+  for (const key of Object.keys(joined.checks)) notes[key] = { status: '확인', note: '테스트 영상의 단색 카드와 무음 트랙' };
+  writeFileSync(path('최종검수.json'), JSON.stringify(notes));
+  notes.확인한전환ID = advance().transitionSetId;
+  assert.ok(notes.확인한전환ID);
+  writeFileSync(path('최종검수.json'), JSON.stringify(notes));
+  assert.equal(advance().stage, '완성');
+
+  const modified = new Date(Date.now() + 5000);
+  utimesSync(path(cards[0].clip), modified, modified);
+  assert.match(advance(1).next, /합본 이후 클립/);
+
+  copyFileSync(path('final.mp4'), path('service-export.mp4'));
+  rmSync(path('final.mp4'));
   writeFileSync(path('제작요청.md'), '경로: 힉스필드\n');
   const hf = advance();
-  assert.equal(hf.route, 'higgsfield', '한글 표기도 알아본다');
-  assert.match(hf.next, /https:\/\/higgsfield\.ai\/short-drama.*Upload your script.*script\.txt/);
-  assert.ok(readFileSync(path('production/higgsfield/README.md'), 'utf8').includes(hf.next));
+  assert.equal(hf.stage, '영상 생성');
+  assert.equal(hf.route, 'higgsfield');
+  assert.equal(hf.skill, 'drama-browser-input');
+  assert.equal(hf.upload, 'production/higgsfield/script.txt');
+  assert.match(hf.destination, /https:\/\/higgsfield\.ai\/short-drama.*Upload your script/);
+  assert.ok(readFileSync(path('production/higgsfield/README.md'), 'utf8').includes(hf.destination));
+  writeFileSync(path(hf.job), 'Higgsfield 테스트 프로젝트');
+  const resumed = advance();
+  assert.equal(resumed.stage, '영상 수신');
+  assert.equal(resumed.job, hf.job);
+  copyFileSync(path('service-export.mp4'), path(hf.file));
+  assert.equal(advance().stage, '검수 대기');
+  rmSync(path(hf.file));
+  rmSync(path(hf.job));
   const uploadPath = path('production/higgsfield/script.txt');
   const upload = readFileSync(uploadPath, 'utf8');
   const script = JSON.parse(readFileSync(path('script.json')));
@@ -195,9 +266,19 @@ test('대본 접수부터 요청 재개와 합본 전달까지', t => {
   assert.ok(!existsSync(path('production/higgsfield/script.generated.txt')));
   const edited = Buffer.from('\uFEFF수강생이 수정한 대본\r\n');
   writeFileSync(uploadPath, edited);
-  assert.match(advance().next, /script\.generated\.txt/);
+  const choose = advance();
+  assert.equal(choose.stage, '대본 선택');
+  assert.match(choose.next, /script\.generated\.txt/);
+  writeFileSync(path('제작요청.md'), '경로: Higgsfield\n업로드 대본: script.generated.txt');
+  assert.equal(advance().upload, 'production/higgsfield/script.generated.txt');
+  writeFileSync(path('제작요청.md'), '경로: Higgsfield\n제작 범위: 입력만');
+  assert.equal(advance().stage, '대본 선택');
+  writeFileSync(path('제작요청.md'), '경로: Higgsfield\n제작 범위: 입력만\n업로드 대본: script.txt');
+  const input = advance();
+  assert.equal(input.stage, '화면 입력');
+  assert.equal(input.upload, hf.upload);
   assert.deepEqual(readFileSync(uploadPath), edited);
   assert.equal(readFileSync(path('production/higgsfield/script.generated.txt'), 'utf8'), upload);
   rmSync(path('outline.json'));
-  assert.equal(advance().destination, hf.next, '경로 선택 직후에도 입력 위치를 미리 안내한다');
+  assert.equal(advance().destination, hf.destination, '경로 선택 직후에도 입력 위치를 미리 안내한다');
 });

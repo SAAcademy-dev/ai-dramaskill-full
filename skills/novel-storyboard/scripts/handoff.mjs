@@ -267,7 +267,7 @@ export function flowHandoff(board, script, { names, ctx = {}, sheetExists = () =
   md.push(`# ${title} · 경로 A / Google Flow`, '', '컷별로 만든 뒤 한 장면으로 잇기. 준비물은 [대본과 콘티](../대본과-콘티.txt)와 배우별 기준 사진입니다.', '');
   md.push('## 1 배우 사진 준비', '');
   md.push(INPUT_GUIDE.flowPhoto, '', INPUT_GUIDE.flow, '');
-  md.push('새 프로젝트를 열고 배우 사진을 한 명씩 추가하세요. 사진이 없으면 이미지 모드에서 배우마다 **영어 프롬프트 블록을 그대로** 붙여 넣어 기준 사진을 만든 뒤, 그 배우가 나올 때마다 같은 사진을 사용하세요.', '');
+  md.push('준비한 배우 사진을 한 명씩 추가하고 같은 배역에 재사용하세요. Codex 제작에서는 빠진 사진을 기본 이미지 도구로 만듭니다. Flow에서 사진을 만들기로 했다면 Image 모드에 배우별 **영어 프롬프트 블록을 그대로** 붙여 넣으세요.', '');
   md.push('한국어 설명은 확인용입니다. 한국어 설명만 넣으면 국적·나이·체형이 빠져 서양인 얼굴이나 다른 옷차림이 나오기 쉽습니다.', '');
   for (const a of actors) {
     const look = lookOf(ctx, a.label);
@@ -312,7 +312,7 @@ export function higgsfieldHandoff(board, script, { names, ctx = {}, sheetExists 
   const artProps = new Map((ctx?.art?.props ?? []).map((p) => [p.id, p]));
 
   const cw = [`# ${title} · Cast & World 입력표`, ''];
-  cw.push('**Cast & World | 배우와 장소 정하기** — Characters에서 배우 사진을 각각 올리거나 얼굴 후보를 고르세요. Locations와 Props에 아래 항목이 들어갔는지 확인하세요.', '');
+  cw.push('**Cast & World | 배우와 장소 정하기** — Characters에 준비한 배우 사진을 올리고 Locations와 Props에서 아래 설정과 참조 이미지를 확인하세요. 서비스에서 얼굴을 정하기로 했다면 얼굴 후보를 선택하세요.', '');
   cw.push('## Characters', '');
   for (const name of people) {
     const c = castEntry(ctx, name);
@@ -320,7 +320,7 @@ export function higgsfieldHandoff(board, script, { names, ctx = {}, sheetExists 
     const look = lookOf(ctx, name);
     cw.push(`### ${name}`, '');
     if (look) cw.push(`- 유지할 모습: ${look}`);
-    cw.push(`- 사진: \`${s.file}\`${s.present ? '' : ' (아직 없음 — 얼굴 후보를 고르거나 아래 프롬프트로 만드세요)'}`);
+    cw.push(`- 사진: \`${s.file}\`${s.present ? '' : ' (아직 없음 — 아래 프롬프트로 기준 사진 생성)'}`);
     if (clean(c?.image?.prompt)) cw.push('', '```text', clean(c.image.prompt), '```');
     cw.push('');
   }
@@ -330,6 +330,8 @@ export function higgsfieldHandoff(board, script, { names, ctx = {}, sheetExists 
     for (const id of ids) {
       const a = map.get(id);
       cw.push(`- **${label(id)}**${a?.summary ? ` — ${clean(a.summary)}` : ''}`);
+      const image = sheet(label(id));
+      cw.push(`  - 참조 이미지: \`${image.file}\`${image.present ? '' : ' (준비 필요)'}`);
       for (const an of a?.anchors ?? []) cw.push(`  - ${clean(an.name)}: ${clean(an.desc)}`);
     }
     cw.push('');
