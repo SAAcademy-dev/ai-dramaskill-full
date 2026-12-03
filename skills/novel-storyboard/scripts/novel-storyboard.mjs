@@ -2255,6 +2255,19 @@ async function main(argv) {
       const wanted = pack.files.filter((f) => protocol === 'handoff' || f.path.includes(`${protocol}/`) || f.path.endsWith('대본과-콘티.txt'));
       for (const f of wanted) {
         mkdirSync(resolve(f.path, '..'), { recursive: true });
+        if (f.path.endsWith('higgsfield/script.txt')) {
+          try {
+            writeFileSync(f.path, f.content, { flag: 'wx' });
+          } catch (error) {
+            if (error.code !== 'EEXIST') throw error;
+            if (readFileSync(f.path, 'utf8') !== f.content) {
+              const candidate = resolve(f.path, '..', 'script.generated.txt');
+              writeFileSync(candidate, f.content);
+              console.log(`기존 업로드 대본을 보존했습니다. 새 자동 생성본: ${candidate}`);
+            }
+          }
+          continue;
+        }
         writeFileSync(resolve(f.path), f.content, 'utf8');
       }
       console.log(`✓ 대본과 콘티(교안 2쪽 형식) → ${resolve(dir, '대본과-콘티.txt')}`);
