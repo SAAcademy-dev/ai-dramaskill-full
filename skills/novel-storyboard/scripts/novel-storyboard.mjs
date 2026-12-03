@@ -233,7 +233,7 @@ export const seedanceCamera = (camera) => SEEDANCE_CAMERA_KO[camera] ?? CAMERA_M
 export const SEEDANCE_FORBIDDEN = [
   [/\d+(?:\.\d+)?\s*(?:[–\-~]\s*\d+(?:\.\d+)?\s*)?초|\d{1,2}:\d{2}/, '시간'],
   [/【숏|(?:숏|샷)\s*\d/, '숏 번호'],
-  [/@\s*\[?(?:图片|이미지)|<Picture|\[(?:Shot|숏)|<\/?d>/i, '이미지 참조 또는 H3 표기'],
+  [/@\s*\[?(?:\u56fe\u7247|이미지)|<Picture|\[(?:Shot|숏)|<\/?d>/i, '이미지 참조 또는 H3 표기'],
   [/[{}<>（）]/, '프로토콜 기호(대사 {} 는 대본에서 가져오고, 효과음 <> 와 음악（）는 프로그램이 씌운다)'],
 ];
 
@@ -245,13 +245,13 @@ export const SEEDANCE_FORBIDDEN = [
 export const SEEDANCE_TEXT = {
   ko: {
     // 이미지를 참조하는 것은 Seedance (i.e. dream) 플랫폼이 인식하는 원래 형식 그대로 유지다 — 뼈대 문구만 한국어
-    refInline: (i) => `@图片${i}`,
+    refInline: (i) => `@이미지${i}`,
     frameLabel: (k) => `콘티 이미지 #${k}`,
     blocking: '【인물 관계와 구도 논리】',
     shotHead: (k) => `【숏${k}】`,
     kv: (k, v) => `${k}: ${v}`,
     keys: { lens: '렌즈', cameraPosition: '카메라 위치', composition: '구도', camera: '카메라 무빙', size: '숏 사이즈', shot: '화면', lighting: '조명', line: '대사', eyeline: '시선', focus: '초점', stability: '안정성', sfx: '효과음' },
-    frameRef: (n) => `（구도 참조 @图片${n}）`,
+    frameRef: (n) => `（구도 참조 @이미지${n}）`,
     vo: '보이스오버로 말한다',
     constraints: '【제약】',
     noSubtitles: '자막 없이 유지하고, 어떤 글자나 자막도 생성하지 않는다',
@@ -1100,7 +1100,7 @@ const EXPORT_TEXT = {
     missing: '(없음)',
     noAttach: '- (첨부 없음)',
     sdTitle: (id) => `# ${id} · Seedance 프롬프트`,
-    sdIntro: '첨부는 @图片 번호 순서대로 올립니다:',
+    sdIntro: '첨부는 @이미지 번호 순서대로 올립니다:',
     sdNote: '시각 스타일(화풍 레이어)은 제출할 때 덧붙이며 이 문서에는 없습니다. 총 길이는 API 파라미터로 정하고, 본문에는 초를 쓰지 않습니다.',
     first: '(**첫 프레임**, 0.00초 고정)',
     pin: (t) => `(${t}초 고정)`,
