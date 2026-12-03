@@ -21,6 +21,10 @@
 
 [사용자용 워크플로우](WORKFLOW.md) · [다른 작품의 캐릭터 재사용](WORKFLOW.md#다른-작품의-캐릭터-재사용) · [이미지 일괄 생성과 모델 연결](MEDIA_MODELS.md)
 
+## 편집 문법
+
+[편집 문법 인수인계](skills/novel-storyboard/references/editing-grammar.md)는 콘티·생성 지시·합본 검수에 공통으로 적용합니다. 40초에 고정하지 않고 정보와 감정이 전달되면 전환하며, 여백 정리와 필요한 배속으로 리듬을 만듭니다. 최종 출력은 전체 프레임과 음성을 확인합니다. 전체 저장소 ZIP과 개별 `novel-storyboard` 스킬 설치에 이 문서가 포함됩니다.
+
 ## 제작 흐름
 
 대본이나 참고 자료를 보내고 **Google Flow 또는 Higgsfield**를 한 번 선택하세요. Codex와 Claude Code는 한 단계를 마칠 때마다 완료한 작업과 다음 작업을 알려주고, 맡긴 범위 안에서 계속 진행합니다.
