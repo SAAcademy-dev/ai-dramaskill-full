@@ -262,6 +262,23 @@ export const SEEDANCE_TEXT = {
 export const SEEDANCE_NO_SUBTITLES = SEEDANCE_TEXT.ko.noSubtitles;
 export const SEEDANCE_NO_TWINS = SEEDANCE_TEXT.ko.noTwins;
 
+export function dialogueDirection(charsPerSecond, lang = 'ko') {
+  const specified = Number.isFinite(charsPerSecond) && charsPerSecond > 0;
+  if (lang === 'en') {
+    const pace = specified ? `${charsPerSecond} Korean syllables per second` : '1.1× normal speaking pace';
+    return `Deliver dialogue at ${pace} unless a line specifies its own pace. Preserve every word, directed pauses, and the timing of actions and camera movement.`;
+  }
+  const pace = specified ? `초당 ${charsPerSecond}음절` : '평소 말속도의 1.1배';
+  return `속도가 따로 지정되지 않은 대사만 ${pace}로 말한다. 대사는 적힌 그대로 한 번씩 말하고 지정된 호흡과 연기를 살린다. 동작과 카메라는 원래 속도를 유지한다.`;
+}
+
+function h3ForGeneration(seg, board, script) {
+  const prompt = seg.h3Prompt ?? '';
+  const direction = dialogueDirection(script?.params?.charsPerSecond, board.promptLang ?? 'en');
+  if (prompt.includes(direction)) return prompt;
+  return prompt.replace(/^.*<d>\[Korean\].*?<\/d>.*$/m, shot => `${shot} ${direction}`);
+}
+
 /**
  * 첨부 파일을 첨부하는 방법은 두 가지가 있습니다. 이 섹션의 각 부분에는 스토리보드 → 스토리보드 경로가 있으며 스토리보드만 걸려 있습니다. 그렇지 않으면 → 참조 사진 경로,
  * 장면, 캐릭터, 소품의 설정그림을 걸어보세요. 뒷면에 기존 스토리보드를 연결하고 해당 카메라에 구성 참조를 표시합니다.
@@ -301,6 +318,7 @@ export function seedancePrompt(seg, { scene = null, names = {}, image = null, co
   const blocking = String(seg?.blocking ?? '').trim();
   if (blocking) out.push(L.blocking, blocking, '');
 
+  let hasDialogue = false;
   cuts.forEach((cut, ci) => {
     // 각 줄은 내용이 있을 때만 나타납니다. 예외는 라인 line입니다. 라인이 없더라도 {}를 작성하여 이 장면이 말하지 않는다는 것을 모델에 알립니다.
     const line = (k, v) => {
@@ -323,6 +341,8 @@ export function seedancePrompt(seg, { scene = null, names = {}, image = null, co
       : [];
     // 해당 줄은 {}에 그대로 입력됩니다. 카메라 본문에 아이덴티티와 어조가 설명되어 있고, 공식 작문 방식에 따라 성우가 {} 밖에 표시되어 있습니다.
     out.push(L.kv(K.line, spoken.length ? spoken.map((b) => `${b.speaker === 'VO' ? L.vo : ''}{${b.text}}`).join(' ') : '{}'));
+    if (spoken.length) hasDialogue = true;
+    spoken.forEach((beat, i) => line(spoken.length > 1 ? `대사 ${i + 1} 연기` : '대사 연기', beat.delivery));
     line(K.eyeline, cut?.eyeline);
     line(K.focus, cut?.focus);
     line(K.stability, L.stability[cut?.stability] ?? cut?.stability);
@@ -330,6 +350,7 @@ export function seedancePrompt(seg, { scene = null, names = {}, image = null, co
     out.push('');
   });
 
+  if (hasDialogue) out.push(dialogueDirection(scene.charsPerSecond), '');
   const soundscape = String(seg?.soundscape ?? '').trim();
   const music = String(seg?.music ?? '').trim();
   if (soundscape) out.push(`<${soundscape}>`);
@@ -354,9 +375,9 @@ export function seedancePrompt(seg, { scene = null, names = {}, image = null, co
  * 매개변수를 읽으면 양쪽이 자연스럽게 일치합니다.
  */
 
-const SCRIPT_DEFAULTS = { charsPerSecond: 6.5, actionSeconds: 2.5 };
+const SCRIPT_DEFAULTS = { actionSeconds: 2.5 };
 /** params가 있으면 그 쪽이 우선입니다.*/
-export const SPEECH_DEFAULTS = { ko: { charsPerSecond: 6.5 }};
+export const SPEECH_DEFAULTS = { ko: { charsPerSecond: 7.15 }};
 const lineChars = (line) => String(line ?? '').replace(/\s+/g, '').length;
 
 
@@ -371,6 +392,7 @@ export function expandScript(script) {
       sceneIndex: i + 1,
       sceneId: sc.sceneId,
       lighting: sc.lighting ?? '',
+      charsPerSecond: script?.params?.charsPerSecond,
       characters: sc.characters ?? [],
       props: sc.props ?? [],
       beats: (sc.flow ?? []).map((b, j) => {
@@ -1150,7 +1172,7 @@ export function exportPack(
       const mapping = (seg.cuts ?? [])
         .map((_, i) => `- Picture ${i + 1} = f${i + 1}.png${i === 0 ? X.first : X.pin(starts[i].toFixed(2))}`)
         .join('\n');
-      const promptMd = `${X.h3Title(seg.id)}\n\n${X.h3Intro}\n\n${mapping}\n\n---\n\n${seg.h3Prompt ?? ''}\n`;
+      const promptMd = `${X.h3Title(seg.id)}\n\n${X.h3Intro}\n\n${mapping}\n\n---\n\n${h3ForGeneration(seg, board, script)}\n`;
       files.push({ path: `${prefix}${seg.id}/prompt.md`, content: promptMd });
       const pictures = (seg.cuts ?? []).map((_, i) => `${prefix}${seg.id}/f${i + 1}.png`);
       const missing = pictures.filter((rel) => !imageExists(rel));
@@ -1457,7 +1479,7 @@ export function renderMarkdown(board, ctx = {}) {
         ]));
       });
       const sd = seedancePrompt(seg, { scene, names: n, image: ctx.image ?? null, constraints: ctx.constraints ?? [], lang: contentLangOf(board) });
-      out.push('', `**${t.h3Section}**`, '', '```text', seg.h3Prompt ?? '', '```', '');
+      out.push('', `**${t.h3Section}**`, '', '```text', h3ForGeneration(seg, board, ctx.script), '```', '');
       out.push(`**${t.seedanceSection}**`, '', '```text', sd.prompt, '```', '');
     }
   }
@@ -1634,6 +1656,7 @@ export function renderHtml(board, ctx = {}) {
             })
             .join('\n');
 
+          const h3 = h3ForGeneration(seg, board, ctx.script);
           return `<article class="segcard" id="seg-${esc(seg.id)}">
   <header class="seg-h">
     <b>${esc(seg.id)}</b>
@@ -1652,9 +1675,9 @@ ${cutRows}
     <div class="ppanel">
       <div class="pp-h">
         <span class="ptabs"><button class="ptab on" data-i="0">${esc(t.h3Prompt)}</button><button class="ptab" data-i="1">${esc(t.seedancePrompt)}</button></span>
-        <button class="copy" data-copy="${esc(seg.h3Prompt ?? '')}">${esc(t.copy)}</button>
+        <button class="copy" data-copy="${esc(h3)}">${esc(t.copy)}</button>
       </div>
-      <pre class="pp on">${esc(seg.h3Prompt ?? '')}</pre>
+      <pre class="pp on">${esc(h3)}</pre>
       <pre class="pp">${esc(seedancePrompt(seg, { scene, names: n, image: ctx.image ?? null, constraints: ctx.constraints ?? [], lang: contentLangOf(board) }).prompt)}</pre>
     </div>
   </div>

@@ -59,8 +59,8 @@ const sc = {
 const KO_PARAMS = paramsOf({});
 const sec = sceneSeconds(sc, KO_PARAMS);
 eq(sec.action, 5, "2개의 액션 비트 × 2.5초");
-eq(sec.dialogue, 1.4, "9자 ÷ 초당 6.5자 = 약 1.4초");
-eq(sec.total, 6.4, "총 기간 = 라인 + 액션");
+eq(sec.dialogue, 1.3, "9자 ÷ 초당 7.15자 = 약 1.3초");
+eq(sec.total, 6.3, "총 기간 = 라인 + 액션");
 eq(sceneSeconds({ flow: [] }).total, 0, "빈 비트 스트림은 0초입니다.");
 
 eq(paramsOf({}).charsPerSecond, DEFAULT_PARAMS.charsPerSecond, "기본 매개변수가 적용됩니다.");
@@ -70,24 +70,23 @@ eq(sceneSeconds(sc, { ...DEFAULT_PARAMS, charsPerSecond: 9 }).dialogue, 1, "말�
 
 /* ---------------- 대사 언어별 낭독 속도(한국어판) ---------------- */
 
-eq(DEFAULT_PARAMS.charsPerSecond, 6.5, '기본 낭독 속도는 한국어 6.5음절/초');
-eq(SPEECH_DEFAULTS.ko.charsPerSecond, 6.5, "안드로이드는 6.5음절/초 그대로");
+eq(DEFAULT_PARAMS.charsPerSecond, 7.15, '기본 낭독 속도는 한국어 7.15자/초');
+eq(SPEECH_DEFAULTS.ko.charsPerSecond, 7.15, "한국어 설정과 공통 기본값이 일치");
 eq(lineChars('안녕, 세상아.'), 7, '한국어도 공백 제외 글자 수(문장부호 포함)');
 {
-  // 13음절 ÷ 6.5 = 2초
   const ko = { flow: [{ action: '안개가 밀려온다.' }, { speaker: 'C01', line: '이 상자는 내가 들고 갈게요 됐죠' }] };
   eq(lineChars(ko.flow[1].line), 13, '한국어 대사 13음절');
-  eq(sceneSeconds(ko).dialogue, 2, '13음절 ÷ 6.5음절/초 = 2초(기본값)');
+  eq(sceneSeconds(ko).dialogue, 1.8, '13자 ÷ 초당 7.15자 ≈ 1.8초');
   const koDoc = { source: '나루터', episodes: [{ ep: 1, scenes: [ko] }] };
   eq(speechLangOf(koDoc), 'ko', '한글 대사는 ko로 감지');
-  eq(paramsOf(koDoc).charsPerSecond, 6.5, '한국어 대본은 6.5');
+  eq(paramsOf(koDoc).charsPerSecond, 7.15, '한국어 대본은 7.15');
   eq(paramsOf(koDoc).maxLineChars, 50, '한국어 대사 한 줄 상한 50자');
-  eq(computeStats(koDoc).episodes[0].dialogueSeconds, 2, 'computeStats도 한국어 속도로 계산');
+  eq(computeStats(koDoc).episodes[0].dialogueSeconds, 1.8, 'computeStats도 한국어 속도로 계산');
   eq(paramsOf({ ...koDoc, params: { charsPerSecond: 5 } }).charsPerSecond, 5, '사용자 덮어쓰기는 언어 기본값보다 우선');
-  eq(paramsOf({ ...koDoc, lang: 'ko' }).charsPerSecond, 6.5, 'JSON lang 명시가 자동 감지보다 우선');
+  eq(paramsOf({ ...koDoc, lang: 'ko' }).charsPerSecond, 7.15, 'JSON lang 명시가 자동 감지보다 우선');
 }
 eq(speechLangOf(FIXTURE), 'ko', 'lang 없는 나루터 중국어 샘플은 한자로 감지 → zh');
-eq(paramsOf(FIXTURE).charsPerSecond, 6.5, "나루터 샘플은 6.5음절/초로 심리학자입니다");
+eq(paramsOf(FIXTURE).charsPerSecond, 6.5, "기존 나루터 예제의 지정 낭독 속도 보존");
 eq(paramsOf(FIXTURE).maxLineChars, 50, "나루터 샘플은 35 단어 상한");
 eq(speechLangOf({}), 'ko', '대사가 없으면 ko');
 eq(speechLangOf({ lang: 'en' }), 'ko', '속도 표에 없는 lang은 자동 감지로(대사 없으면 ko)');

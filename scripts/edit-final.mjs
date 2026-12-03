@@ -1,12 +1,12 @@
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, linkSync, mkdtempSync, rmSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, extname, join, resolve } from 'node:path';
 import { probe } from './join-clips.mjs';
 
 // 자막 필터에는 고정된 상대 경로를 전달해 한글·공백·콜론이 있는 파일명도 처리한다.
 function edit([input, output, ...args]) {
   if (!input || !output || !args.length || !output.toLowerCase().endsWith('.mp4')) {
-    throw new Error('사용법: node scripts/edit-final.mjs 원본.mp4 새파일.mp4 [--fade 경계초 길이초] [--subtitles 실제발화.srt]');
+    throw new Error('사용법: node scripts/edit-final.mjs 원본.mp4 새파일.mp4 [--fade 경계초 길이초] [--subtitles 자막.srt 또는 자막.ass]');
   }
   if (existsSync(output)) throw new Error('출력 파일이 이미 있습니다. 새 파일명을 지정하세요.');
   const { duration, video } = probe(input);
@@ -27,8 +27,12 @@ function edit([input, output, ...args]) {
   const dir = mkdtempSync(join(dirname(resolve(output)), '.edit-'));
   try {
     if (subtitles) {
-      copyFileSync(subtitles, join(dir, 'captions.srt'));
-      filters.push('subtitles=captions.srt');
+      const extension = extname(subtitles).toLowerCase();
+      const styled = extension === '.ass' || extension === '.ssa';
+      const name = styled ? 'captions' + extension : 'captions.srt';
+      copyFileSync(subtitles, join(dir, name));
+      // SRT의 libass 강제 스타일은 SSA 정렬 번호 10을 화면 중앙으로 해석한다.
+      filters.push(styled ? 'subtitles=' + name : "subtitles=captions.srt:force_style='Alignment=10'");
     }
     const temp = join(dir, 'edited.mp4');
     execFileSync('ffmpeg', ['-v', 'error', '-nostdin', '-i', resolve(input), '-map', `0:${video.index}`,

@@ -33,7 +33,9 @@ test('대본 접수부터 요청 재개와 합본 전달까지', t => {
   writeFileSync(path('제작요청.md'), '# 제작 요청\n\n- 경로: 직접 생성(Seedance)\n');
   assert.equal(advance().file, 'source.txt');
   writeFileSync(path('source.txt'), '나루터 두 자리');
-  assert.equal(advance().file, 'outline.json');
+  const outlineStep = advance();
+  assert.equal(outlineStep.file, 'outline.json');
+  assert.match(outlineStep.next, /첫 행동.*갈등/);
   for (const name of ['outline', 'cast', 'art', 'script']) {
     copyFileSync(join(root, 'skills/novel-storyboard/references/test-fixtures/upstream', `나루터-${name}.json`), path(name + '.json'));
   }
@@ -41,11 +43,19 @@ test('대본 접수부터 요청 재개와 합본 전달까지', t => {
   assert.equal(afterScript.actor, 'agent');
   assert.equal(afterScript.file, 'staging.json');
   assert.equal(afterScript.announcement, '완료한 작업 · 대본 정리 / 다음 작업 · 장면별 인물 배치와 동선 정리');
-  for (const name of ['staging', 'storyboard']) {
-    copyFileSync(join(root, `skills/novel-${name}/examples/나루터-${name}.json`), path(name + '.json'));
-  }
+  copyFileSync(join(root, 'skills/novel-staging/examples/나루터-staging.json'), path('staging.json'));
+  const boardStep = advance();
+  assert.equal(boardStep.file, 'storyboard.json');
+  assert.match(boardStep.next, /지정 동작.*설명용 이동.*결과.*말끝.*반응.*editCue/);
+  const board = JSON.parse(readFileSync(join(root, 'skills/novel-storyboard/examples/나루터-storyboard.json'), 'utf8'));
+  const opening = '여행가방을 품에 안는 행동이 읽히면 강가에서 길을 막는 사람에게 연결한다.';
+  board.episodes[0].segments[0].cuts[0].editCue = opening;
+  writeFileSync(path('storyboard.json'), JSON.stringify(board));
   const pending = advance();
   assert.equal(pending.stage, '참조 이미지');
+  for (const file of ['production/flow/flow.md', 'production/higgsfield/script.txt']) {
+    assert.ok(readFileSync(path(file), 'utf8').includes(opening), file + '에 콘티의 전환 지시를 보존한다.');
+  }
   assert.ok(pending.done.some(file => file.endsWith('seedance.md')));
   assert.equal(pending.route, 'other');
   assert.ok(pending.next.startsWith('선택한 이미지 도구로 남은 기준 이미지'), '직접 생성 경로는 기준 이미지를 모두 만든다');
@@ -90,8 +100,12 @@ test('대본 접수부터 요청 재개와 합본 전달까지', t => {
   assert.equal(second.number, 2);
   const manifest = JSON.parse(readFileSync(path('production/seedance-manifest.json')));
   for (const scene of manifest.slice(1)) copyFileSync(path(first.clip), path(`clips/${scene.segment}.mp4`));
-  assert.equal(advance().file, 'final.mp4');
-  assert.equal(advance().stage, '검수 대기');
+  const review = advance();
+  assert.equal(review.file, 'final.mp4');
+  assert.equal(review.stage, '검수 대기');
+  assert.deepEqual(review.pacingCues[0], { episode: 1, cut: 1, editCue: opening });
+  assert.match(review.checks.pacing, /pacingCues.*실제 시각/);
+  assert.match(review.checks.sound, /자막.*화면 중앙.*지정/);
 
   // 경로가 Google Flow면 모든 사진이 있어도 Seedance 클립 생성 대신 넘김 자료 단계에서 멈춘다
   writeFileSync(path('제작요청.md'), '# 제작 요청\n\n- **경로**: Google Flow\n');

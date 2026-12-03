@@ -9,7 +9,7 @@
  * 결정적 변환만 한다(모델 호출 없음). 문장은 콘티의 shot 본문과 대본 대사를 그대로 옮긴다.
  */
 
-import { CAMERA_MOVES_KO, SHOT_SIZES, expandScript, slug } from './novel-storyboard.mjs';
+import { CAMERA_MOVES_KO, SHOT_SIZES, dialogueDirection, expandScript, slug } from './novel-storyboard.mjs';
 
 /** Flow 영상 길이 선택지(초). */
 export const INPUT_GUIDE = {
@@ -220,6 +220,7 @@ export function flowHandoff(board, script, { names, ctx = {}, sheetExists = () =
       return repeatsLine(a, x.lines.length ? x.lines : c.lines) ? '' : a;
     };
     const text = [sentence(c.where), ...segmentAudio(c)].filter(Boolean);
+    if (c.lines.length) text.push(dialogueDirection(script?.params?.charsPerSecond));
     if (c.people.length) text.push('첨부한 얼굴과 옷을 유지한다.');
     for (const shot of c.shots) {
       if (c.shots.length > 1) text.push(`[${shot.cut.seconds}초]`);
@@ -341,10 +342,14 @@ export function higgsfieldHandoff(board, script, { names, ctx = {}, sheetExists 
   const shots = cuts.flatMap(c => c.shots);
   for (const episode of expandScript(script).values()) {
     upload.push(`${title} ${episode.ep}화`, '');
+    if (episode.scenes.some(scene => scene.beats.some(beat => beat.kind === 'line'))) {
+      upload.push(`대사 연기 지시 — ${dialogueDirection(script?.params?.charsPerSecond)}`, '');
+    }
     for (const scene of episode.scenes) {
       upload.push(`장면 ${scene.sceneIndex}. ${whenWhere(scene.lighting, names.scene(scene.sceneId))}`);
       for (const beat of scene.beats) {
         const speaker = beat.speaker === 'VO' ? '내레이션' : beat.speaker && names.char(beat.speaker);
+        if (beat.kind === 'line' && beat.delivery) upload.push(`(연기 지시 · ${speaker} · ${beat.delivery})`);
         upload.push(beat.kind === 'line' ? `${speaker}: ${beat.text}` : beat.text);
       }
       upload.push('');
