@@ -3,7 +3,7 @@
 // Zero dependencies on purpose: the skill must work in any directory
 // without an npm install. Node 18+ (stdlib only).
 
-import { readFileSync, realpathSync } from 'node:fs';
+import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -1041,7 +1041,7 @@ document.querySelector('.expo').addEventListener('click', (e) => {
 
 const USAGE = `novel-script.mjs — novel-script 스킬의 결정적 도구(대본)
 
-  seed <outline.json> [--eps 1-6]           개요로 회차별 뼈대를 미리 채움(stdout 출력)
+  seed <outline.json> [--eps 1-6] [--out 새 파일]    개요로 회차별 뼈대를 미리 채움
        [--lang ko]                       seedNote 언어(기본: 개요의 lang, 없으면 ko)
   validate <script.json> [--outline o.json] 검증; 위반이 있으면 한 줄씩 출력하고 exit 1
            [--art a.json]                   상위 파일을 줘야 대조(인물 / 장면·조명·소품 / 사이다 포인트 지정)
@@ -1057,7 +1057,9 @@ const USAGE = `novel-script.mjs — novel-script 스킬의 결정적 도구(대�
   (script.json의 lang > 대사 문자 자동 감지 > ko; params.charsPerSecond로 덮어쓰기 가능).`;
 
 function readJson(path) {
-  return JSON.parse(readFileSync(resolve(path), 'utf8'));
+  const bytes = readFileSync(resolve(path));
+  const encoding = bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf-16le' : bytes[0] === 0xfe && bytes[1] === 0xff ? 'utf-16be' : 'utf-8';
+  return JSON.parse(new TextDecoder(encoding, { fatal: true }).decode(bytes));
 }
 
 function flag(rest, name, fallback = null) {
@@ -1071,6 +1073,12 @@ function loadCtx(rest) {
     return path ? readJson(path) : null;
   };
   return { outline: get('--outline'), art: get('--art'), cast: get('--cast') };
+}
+
+function output(text, rest) {
+  const file = flag(rest, '--out');
+  if (file) writeFileSync(resolve(file), text + '\n', { flag: 'wx' });
+  else process.stdout.write(text + '\n');
 }
 
 function main(argv) {
@@ -1091,7 +1099,7 @@ function main(argv) {
       if (!m) throw new Error('--eps는 3 또는 1-6 형식');
       epRange = m[2] ? [Number(m[1]), Number(m[2])] : [Number(m[1]), Number(m[1])];
     }
-    console.log(JSON.stringify(seedFromOutline(readJson(path), epRange, flag(rest, '--lang')), null, 2));
+    output(JSON.stringify(seedFromOutline(readJson(path), epRange, flag(rest, '--lang')), null, 2), rest);
     return;
   }
 
@@ -1133,7 +1141,7 @@ function main(argv) {
     const ctx = loadCtx(rest);
     const lang = flag(rest, '--lang');
     if (lang) ctx.lang = lang;
-    process.stdout.write((rest.includes('--html') ? renderHtml(doc, ctx) : renderMarkdown(doc, ctx)) + '\n');
+    output(rest.includes('--html') ? renderHtml(doc, ctx) : renderMarkdown(doc, ctx), rest);
     return;
   }
 

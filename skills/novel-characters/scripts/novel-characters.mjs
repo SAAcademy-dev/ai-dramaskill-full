@@ -3,7 +3,7 @@
 // Zero dependencies on purpose: the skill must work in any directory
 // without an npm install. Node 18+ (stdlib only).
 
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -483,7 +483,7 @@ const normalise = (s) => String(s).replace(/\s+/g, '');
  * @param sourceText 원본 텍스트; null은 축어적 인용 확인을 건너뜁니다.
  * @param lang 보고 언어는 사람이 읽을 수 있는 필드에 어떤 언어를 사용해야 하는지 결정합니다.
  */
-export function validateCast(characters, sourceText, lang = DEFAULT_LANG) {
+export function validateCast(characters, sourceText, lang = DEFAULT_LANG, hasPhoto = () => false) {
   const problems = [];
   const flatSource = sourceText === null ? null : normalise(sourceText);
   const at = (name, msg) => problems.push(`[${name}] ${msg}`);
@@ -555,7 +555,7 @@ export function validateCast(characters, sourceText, lang = DEFAULT_LANG) {
     const image = c?.image;
     if (!image || typeof image !== 'object') {
       at(name, 'image가 없습니다');
-    } else {
+    } else if (!hasPhoto(c)) {
       for (const f of ['prompt', 'negativePrompt']) {
         if (typeof image[f] !== 'string' || !image[f].trim()) at(name, `image.${f}가 없거나 비어 있습니다`);
       }
@@ -737,7 +737,7 @@ export function renderMarkdown(characters, source, summary = '', lang = DEFAULT_
     }
 
     out.push(`### ${t.groups.image}`, '');
-    if (image.tags.length) out.push(`\`${image.tags.join('`, `')}\``, '');
+    if (image.tags?.length) out.push(`\`${image.tags.join('`, `')}\``, '');
     out.push(`**${t.image.prompt}**`, '', '```text', image.prompt, '```', '');
     if (image.promptLocal) out.push(`${image.promptLocal}`, '');
     out.push(`**${t.image.negative}**`, '', '```text', image.negativePrompt, '```', '');
@@ -888,7 +888,7 @@ function renderCharacter(c, index, t) {
       </div>
 
       ${
-        image.tags.length
+        image.tags?.length
           ? `<div class="card"><h4>${esc(t.groups.image)}</h4>
                <ul class="tags">${image.tags.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
              </div>`
@@ -1634,7 +1634,9 @@ render 옵션:
                     <dir>/<slug>-sheet.png 를 찾음. 보고서 안의 이미지 경로는 「보고서가 cast.json 옆에 있다」고 보고 계산`;
 
 function readJson(path) {
-  return JSON.parse(readFileSync(resolve(path), 'utf8'));
+  const bytes = readFileSync(resolve(path));
+  const encoding = bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf-16le' : bytes[0] === 0xfe && bytes[1] === 0xff ? 'utf-16be' : 'utf-8';
+  return JSON.parse(new TextDecoder(encoding, { fatal: true }).decode(bytes));
 }
 
 /** --flag 값을 취하고, 그렇지 않은 경우 fallback을 반환합니다.*/
@@ -1799,7 +1801,8 @@ function main(argv) {
     const lang = flag(rest, '--lang', castLang);
     const source = bookPath ? readFileSync(resolve(bookPath), 'utf8') : null;
     if (!bookPath) console.error('⚠️ 원문이 없어 인용 원문 일치 검사를 건너뜁니다');
-    const problems = validateCast(characters, source, lang);
+    const hasPhoto = c => statSync(resolve(castPath, '..', c.image?.file || join('images', slug(c.name) + '-sheet.png')), { throwIfNoEntry: false })?.isFile();
+    const problems = validateCast(characters, source, lang, hasPhoto);
 
     if (typeof summary !== 'string' || !summary.trim()) {
       problems.unshift('최상위에 summary(줄거리 요약)가 없습니다. 보고서 상단이 비게 됩니다');

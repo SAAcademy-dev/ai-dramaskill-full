@@ -5,9 +5,9 @@ import { isAbsolute, join, relative, sep } from 'node:path';
 import { decode } from '../skills/character-refs/scripts/png.mjs';
 import { flowCardId, flowCardLabel, flowCardMarkdown, flowDestination, INPUT_GUIDE } from '../skills/novel-storyboard/scripts/handoff.mjs';
 import { readReceipt, serviceProjectUrl } from './service-receipt.mjs';
+import { readJson, readText } from './project-files.mjs';
 
 const hash = data => createHash('sha256').update(data).digest('hex');
-const readJson = path => JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
 export const registrationFile = 'image-registration-flow.json';
 
 export function flowOptions(board, field, inputOnly, request = '') {
@@ -140,7 +140,7 @@ function currentGuide(project, prefix, text) {
   const path = join(project, file);
   mkdirSync(join(project, 'production/flow'), { recursive: true });
   if (!existsSync(path)) writeFileSync(path, text, { flag: 'wx' });
-  else if (readFileSync(path, 'utf8') !== text) throw new Error(`직접 수정한 수동 안내를 보관하고 현재 콘티와 대조하세요: ${file}`);
+  else if (readText(path) !== text) throw new Error(`직접 수정한 수동 안내를 보관하고 현재 콘티와 대조하세요: ${file}`);
   return file;
 }
 

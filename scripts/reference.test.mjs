@@ -33,7 +33,7 @@ function fill(ref) {
     { title: '팀장이 휴가 신청서를 내려놓는다', where: '낮의 사무실', action: '한팀장이 서진의 책상에 휴가 신청서를 내려놓는다', camera: '미디엄샷', people: ['R2'], lines: [{ role: 'R2', text: '또 연휴에 붙여서요? 무슨 사정 있어요?' }], sound: '' },
     { title: '서진이 화면 밖 팀장을 바라본다', where: '낮의 사무실', action: '서진이 고개를 들어 화면 밖 팀장을 바라본다', camera: '클로즈업', people: ['R1'], lines: [{ role: 'R1', text: '이유가 어디 있어요? 연차는 제 권리인데요.' }], sound: '' },
   ];
-  ref.cuts = ref.cuts.map((c, i) => ({ ...c, ...content[i] }));
+  ref.cuts = ref.cuts.map((c, i) => ({ ...c, ...content[i], speechStatus: content[i].lines.length ? '발화 확인' : '무언 확인' }));
   return ref;
 }
 

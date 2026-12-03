@@ -37,6 +37,8 @@ metadata:
 
 씬을 여러 세그먼트로 나눠 생성할 때도 인물의 첫 위치와 방향이 일관되도록 배치를 먼저 정합니다. `{baseDir}`은 이 파일이 있는 스킬 폴더입니다.
 
+Windows PowerShell 5.1에서 아래 출력 예시를 사용할 때는 먼저 같은 창에서 `[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)`를 실행해 한글을 보존하세요.
+
 ## 1. 입력과 초안
 
 `script.json`에서 회차, 씬, 장소 ID, 조명, 출연 인물을 읽습니다. `art.json`과 `outline.json`은 각각 장소 이름과 인물 이름을 보완합니다. 장소 설정화는 기본적으로 `images/<장소 slug>-sheet.png`에 둡니다.

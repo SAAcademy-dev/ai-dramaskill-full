@@ -1351,7 +1351,9 @@ const CLI_TEXT = {
 const cliText = (lang) => CLI_TEXT[lang] ?? CLI_TEXT.ko;
 
 function readJson(path) {
-  return JSON.parse(readFileSync(resolve(path), 'utf8'));
+  const bytes = readFileSync(resolve(path));
+  const encoding = bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf-16le' : bytes[0] === 0xfe && bytes[1] === 0xff ? 'utf-16be' : 'utf-8';
+  return JSON.parse(new TextDecoder(encoding, { fatal: true }).decode(bytes));
 }
 
 function flag(rest, name, fallback = null) {

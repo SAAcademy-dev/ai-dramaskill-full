@@ -47,7 +47,7 @@ export const DEFAULT_CONFIG = {
 };
 
 export function loadConfig(path = CONFIG_PATH) {
-  const raw = existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : {};
+  const raw = existsSync(path) ? readJson(path) : {};
   return {
     ...DEFAULT_CONFIG, ...raw,
     models: {
@@ -57,6 +57,11 @@ export function loadConfig(path = CONFIG_PATH) {
       custom: { ...(raw.models?.custom ?? {}) },
     },
   };
+}
+export function readJson(file) {
+  const bytes = readFileSync(resolve(file));
+  const encoding = bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf-16le' : bytes[0] === 0xfe && bytes[1] === 0xff ? 'utf-16be' : 'utf-8';
+  return JSON.parse(new TextDecoder(encoding, { fatal: true }).decode(bytes));
 }
 export const saveConfig = (cfg, path = CONFIG_PATH) => writeFileSync(path, JSON.stringify(cfg, null, 2) + '\n', 'utf8');
 

@@ -24,7 +24,8 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, writeFileSync } from 'node:fs';
+import { readJson } from './project-files.mjs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -593,7 +594,7 @@ function main(argv) {
   if (!title) {
     const first = paths[chosen[0].flag];
     try {
-      title = JSON.parse(readFileSync(first, 'utf8')).source ?? '';
+      title = readJson(first).source ?? '';
     } catch { /* 읽을 수 없으면 파일 이름이 반환됩니다.*/ }
     if (!title) title = basename(first).replace(/[-_](cast|outline|art|script|storyboard)\.json$/i, '').replace(/\.json$/i, '');
   }
