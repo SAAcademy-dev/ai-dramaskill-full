@@ -2,19 +2,20 @@
  * 생성 서비스에 넘길 자료(넘김 패키지). 수업 교안의 두 경로와 같은 순서·형식으로 만든다.
  *
  * - 공통 자료(교안 2쪽): 컷 번호, 컷 제목, 행동 또는 「화자 “대사”」, 컷이 바뀌어도 유지할 모습.
- * - 경로 A, Google Flow(교안 3쪽): 클립 한 번에 담을 콘티 컷을 카드로 묶는다. 소재(Ingredients)에는 그 카드에 나오는 배우 사진만,
+ * - 경로 A, Google Flow(교안 3쪽): 클립 한 번에 담을 콘티 컷과 지정된 참조 사진을 카드로 묶는다.
  *   입력창에는 「때와 장소. 행동. 카메라. 첨부한 얼굴과 옷을 유지한다. 대사 또는 소리」 문장.
  * - 경로 B, Higgsfield Short Drama Studio(교안 4쪽): 대본 파일, Cast & World 입력표, 초안 확인표.
  *
  * 결정적 변환만 한다(모델 호출 없음). 문장은 콘티의 shot 본문과 대본 대사를 그대로 옮긴다.
  */
 
-import { CAMERA_MOVES_KO, SHOT_SIZES, dialogueDirection, expandScript, slug } from './novel-storyboard.mjs';
+import { isAbsolute, relative, resolve, sep } from 'node:path';
+import { CAMERA_MOVES_KO, SHOT_SIZES, dialogueDirection, expandScript, lineSpeech, slug } from './novel-storyboard.mjs';
 
 /** Flow 영상 길이 선택지(초). */
 export const INPUT_GUIDE = {
-  flow: '[Google Flow 열기](https://flow.google.com/) → 프로젝트 → Video. 소재(Ingredients)에 카드에 적힌 배우 사진을 첨부하고, 영상 프롬프트 입력란에 flow.md의 01번 카드 문장을 붙여 넣으세요.',
-  flowPhoto: '[Google Flow 열기](https://flow.google.com/) → 프로젝트 → Image. 이미지 프롬프트 입력란에 flow.md의 해당 배우 영어 프롬프트를 붙여 넣으세요.',
+  flow: '[Google Flow 열기](https://flow.google.com/) → 프로젝트 → Video. 컷별 영상 문장과 참조 사진을 넣을 위치입니다.',
+  flowPhoto: '[Google Flow 열기](https://flow.google.com/) → 같은 프로젝트 → Image → 이미지 프롬프트 입력란',
   higgsfield: '[Higgsfield Short Drama 열기](https://higgsfield.ai/short-drama) → Upload your script에 script.txt 파일을 올리세요.',
 };
 
@@ -37,10 +38,34 @@ export const josa = (word, withFinal, without) => {
   return `${w}${has ? withFinal : without}`;
 };
 
-/** 컷 길이를 담는 가장 짧은 Flow 길이. 8초를 넘으면 null. */
-export function flowLength(seconds) {
-  return FLOW_LENGTHS.find((l) => seconds <= l + 1e-9) ?? null;
+/** Google Flow의 모델·입력 모드별 생성 길이. 콘티의 편집 길이는 변경하지 않는다. */
+export function flowLength(seconds, model = 'Veo 3.1 Lite', mode = 'Text', plan = '') {
+  if (!(seconds > 0) || !['Text', 'Frames', 'Ingredients'].includes(mode)) return null;
+  let lengths;
+  switch (model.trim().toLowerCase().replace(/^gemini\s+/, '')) {
+    case 'veo 3.1 quality':
+      if (mode === 'Ingredients') return null;
+      // falls through
+    case 'veo 3.1 lite':
+    case 'veo 3.1 fast':
+      lengths = mode === 'Ingredients' ? [8] : FLOW_LENGTHS;
+      break;
+    case 'omni flash 1.1':
+      lengths = [4, 6, 8, 10];
+      break;
+    case 'omni flash 1.2': {
+      const max = /^(?:Google AI )?(?:Plus|Pro|Ultra)$/i.test(plan.trim()) ? 15 : 10;
+      return seconds <= max ? Math.max(3, Math.ceil(seconds)) : null;
+    }
+    default: return null;
+  }
+  return lengths.find(length => seconds <= length + 1e-9) ?? null;
 }
+
+export const flowCardId = card => `E${pad2(card.ep)}-${pad2(card.number)}`;
+export const flowCardLabel = card => `${card.ep}화 ${pad2(card.number)}번 카드 · 콘티 컷 ${card.sourceCuts.map(pad2).join(', ')}`;
+export const flowDestination = (card, projectUrl = 'https://flow.google.com/') =>
+  `[Google Flow 열기](${projectUrl}) → 프로젝트 → Video → ${card.mode} → ${flowCardLabel(card)}`;
 
 /** 「낮」 + 「사무실」 → 「낮의 사무실」 */
 export const whenWhere = (lighting, place) => {
@@ -92,6 +117,7 @@ export function flattenCuts(board, script, names) {
             speaker: b.speaker === 'VO' ? '내레이션' : names.char(b.speaker),
             text: clean(b.text),
             delivery: clean(b.delivery),
+            language: b.language,
           })),
         });
       }
@@ -100,20 +126,13 @@ export function flattenCuts(board, script, names) {
   return out;
 }
 
-/** 말하는 행위를 적은 행동 문장(대사가 있는 컷에서는 대사와 겹친다). */
-export const SPEECH = /(말한다|말하고|말하며|말하자|묻는다|묻고|물으며|부탁한다|부탁하고|부탁하며|발표한다|발표하고|외친다|외치며|소리친다|소리치며|소리를 지른다|대답한다|답한다|따진다|요구한다)/;
-
-/** 같은 대사가 행동 문장에 되풀이되는지: 「…제 권리라고 말한다」처럼 대사를 풀어 쓴 행동은 Flow 문장에서 뺀다. */
-const norm = (s) => clean(s).replace(/[\s.,!?…~"'“”‘’「」『』()·-]/g, '');
+/** 원문 대사까지 화면 묘사에 들어가면 해당 컷에서 고친다. 말하면서 하는 동작은 그대로 둔다. */
 export function repeatsLine(action, lines) {
-  const a = norm(action);
-  if (!a || !lines.length) return false;
-  if (SPEECH.test(action)) return true;
-  return lines.some((l) => {
-    const t = norm(l.text);
-    if (t.length < 6) return false;
-    // 대사의 앞 절반이 행동에 그대로 들어 있으면 되풀이로 본다.
-    return a.includes(t) || a.includes(t.slice(0, Math.ceil(t.length / 2)));
+  const normalize = s => clean(s).replace(/[\s.,!?…~"'“”‘’「」『』()·-]/g, '');
+  return lines.some(({ text }) => {
+    const line = normalize(text);
+    return (text.length > 1 && /[.!?…]$/.test(text) && action.includes(text)) || (line.length >= 4 && normalize(action).includes(line)) ||
+      ['“' + text + '”', '"' + text + '"', '「' + text + '」'].some(quote => action.includes(quote));
   });
 }
 
@@ -142,7 +161,8 @@ export function groupCourseCuts(shots, maxSeconds = FLOW_LENGTHS.at(-1)) {
     const g = units.at(-1);
     const speakers = (x) => [...new Set(x.lines.map((l) => l.speaker))];
     const seconds = (s.cut?.seconds ?? 0);
-    const fits = g && g.ep === s.ep && g.segment === s.segment && g.seconds + seconds <= maxSeconds + 1e-9;
+    const fits = g && g.ep === s.ep && g.segment === s.segment && g.seconds + seconds <= maxSeconds + 1e-9 &&
+      !s.cut?.flowFrames?.length && !g.shots[0].cut?.flowFrames?.length;
     // 대사 없는 컷은 이미 그 카드에 나온 인물만 보일 때 붙인다(새 인물이 나오면 소재 사진이 바뀌므로 따로 카드).
     const joinable = fits && (s.lines.length
       ? g.lines.length > 0 && new Set([...speakers(g), ...speakers(s)]).size === 1
@@ -221,83 +241,153 @@ function continuityNotes(cuts, names, ctx) {
   return t;
 }
 
-/** 경로 A — Google Flow 카드(카드 하나에 클립 하나). */
-export function flowHandoff(board, script, { names, ctx = {}, sheetExists = () => false, imagesDir = 'images' } = {}) {
-  const cuts = courseCuts(board, script, names);
-  const photo = (label) => ({ label, file: `${imagesDir}/${slug(label)}-sheet.png`, present: sheetExists(`${slug(label)}-sheet.png`) });
-  const cards = cuts.map((c) => {
-    // 묶인 컷마다 행동 한 문장. 「밤의 사무실. 밤, …」처럼 때가 겹치면 앞의 때를 빼고, 대사를 풀어 쓴 행동은 뺀다.
-    const actionOf = (x) => {
-      const lead = x.action.match(/^([^,，]{1,6})[,，]\s*/);
-      const a = lead && c.where.includes(lead[1]) ? x.action.slice(lead[0].length) : x.action;
-      return repeatsLine(a, x.lines) ? '' : a;
-    };
-    const text = [sentence(c.where), ...segmentAudio(c)].filter(Boolean);
-    if (c.lines.length) text.push(dialogueDirection(script?.params?.charsPerSecond));
-    if (c.people.length) text.push('첨부한 얼굴과 옷을 유지한다.');
-    if (c.shots.length > 1) text.push('표시된 시간에 맞춰 컷을 전환한다.');
-    for (const { shot, label } of shotTimeline(c.shots)) {
-      text.push(`[${label}]`);
-      text.push(...[sentence(actionOf(shot)), sentence(framingOf(shot.cut))].filter(Boolean));
-      if (!shot.lines.length) text.push('대사 없음.');
-      for (const l of shot.lines) text.push(`${josa(l.speaker, '이', '가')} 한국어로 말한다${l.delivery ? `(${l.delivery})` : ''}: “${l.text}”`);
-      text.push(...shotDirections(shot));
+function flowPhotos(shot, options) {
+  const { names, imagesDir, sheetExists, references } = options;
+  const requested = shot.cut.flowReferences ?? [];
+  if (!Array.isArray(requested)) throw new Error(`${shot.ep}화 콘티 컷 ${shot.number}의 flowReferences에 첨부할 장소·소품 ID를 배열로 적으세요.`);
+  const art = [
+    ...(shot.sceneId ? [[shot.sceneId, names.scene(shot.sceneId), '장소']] : []),
+    ...shot.props.map(id => [id, names.prop(id), '소품']),
+  ];
+  for (const id of requested) {
+    if (!art.some(([key, name]) => id === key || id === name)) throw new Error(`${shot.ep}화 콘티 컷 ${shot.number}에서 사용하지 않는 참조 사진입니다: ${id}`);
+  }
+  const wanted = [...requested, ...references];
+  const labels = [...shot.people.map(name => [name, '인물']),
+    ...art.filter(([id, name]) => wanted.includes(id) || wanted.includes(name)).map(([, name, kind]) => [name, kind])];
+  return labels.map(([label, kind]) => {
+    const name = `${slug(label)}-sheet.png`;
+    return { kind, label, file: `${imagesDir}/${name}`, present: sheetExists(name) };
+  });
+}
+
+function flowFrames(shots, fileExists) {
+  if (shots.some(s => s.cut.flowFrames != null && !Array.isArray(s.cut.flowFrames))) throw new Error('flowFrames에는 시작·끝 사진 경로를 배열로 적으세요.');
+  const files = shots.flatMap(s => s.cut.flowFrames ?? []);
+  if (files.length > 2 || files.some(file => typeof file !== 'string' || !/\.png$/i.test(file) || file.includes(':') || isAbsolute(file) || file.split(/[\\/]/).includes('..'))) {
+    throw new Error('flowFrames에 작품 폴더 안의 승인된 시작 사진과 선택한 끝 사진을 순서대로 적으세요.');
+  }
+  return files.map((file, i) => ({ kind: '프레임', label: i ? '끝 프레임' : '시작 프레임', file, present: fileExists(file) }));
+}
+
+function flowPrompt(c, ingredients) {
+  const text = [sentence(c.where), ...segmentAudio(c)].filter(Boolean);
+  if (ingredients.some(p => p.kind === '인물')) text.push('첨부한 배우별 얼굴과 옷을 유지한다.');
+  for (const p of ingredients.filter(p => p.kind === '장소' || p.kind === '소품')) text.push(`${p.label} ${p.kind} 사진의 모습을 유지한다.`);
+  if (c.shots.length > 1) text.push('표시된 시간에 맞춰 컷을 전환한다.');
+  for (const { shot, label } of shotTimeline(c.shots)) {
+    text.push(`[${label}]`);
+    const directions = [...new Set([clean(shot.cut.action), clean(shot.cut.shot)].filter(Boolean))];
+    for (const action of directions) {
+      if (repeatsLine(action, shot.lines)) {
+        throw new Error(`${shot.ep}화 콘티 컷 ${pad2(shot.number)}의 shot/action에 대사가 겹칩니다. 손동작과 연기를 살리고 인용한 대사만 대본에 한 번 남기세요.`);
+      }
+      text.push(sentence(action));
     }
-    const seconds = c.seconds;
+    text.push(sentence(framingOf(shot.cut)));
+    if (!shot.lines.length) text.push('대사 없음.');
+    for (const line of shot.lines) {
+      const speech = lineSpeech({ ...line, line: line.text });
+      text.push(`${josa(line.speaker, '이', '가')} ${speech.label}로 말한다${speech.delivery ? '(' + speech.delivery + ')' : ''}: “${line.text}”`);
+    }
+    text.push(...shotDirections(shot));
+  }
+  return text.join(' ');
+}
+
+function imageLink(photo, directory, project = '.') {
+  const link = relative(directory, resolve(project, photo.file)).split(sep).map(encodeURIComponent).join('/');
+  return photo.present ? `[${photo.label} 사진](<${link}>)` : `${photo.label} 사진 (준비할 자료)`;
+}
+
+/** 학생이 실제로 입력하는 한 카드. 수동 인계와 전체 자료에서 같은 문장·사진·반납 위치를 사용한다. */
+export function flowCardMarkdown(card, { directory, inputOnly = false, projectUrl, project } = {}) {
+  const photos = card.ingredients.map(p => [p.present || !p.assetRef ? imageLink(p, directory ?? '.', project) : p.label,
+    p.assetRef && `같은 프로젝트의 ${p.assetRef}`].filter(Boolean).join(' · '));
+  const label = flowCardLabel(card);
+  const rows = [`### ${label} · ${card.title}`, '', flowDestination(card, projectUrl), '',
+    `${card.model} · ${card.aspectRatio} · ${card.length ? '생성 길이 ' + card.length + '초' : '생성 길이 확인 필요'} · 편집에 쓸 길이 ${card.seconds}초`, ''];
+  if (photos.length) rows.push(`${card.mode}에 넣을 사진 · ${photos.join(' / ')}`, '');
+  if (card.issue) rows.push(`**입력 전 확인** · ${card.issue}`, '');
+  rows.push(`${label} 입력 문장`, '', '```text', card.prompt, '```', '');
+  if (inputOnly) rows.push('사진 미리보기와 입력 문장을 확인하면 마칩니다.');
+  else if (!card.issue) rows.push('기존 접수가 없으면 표시된 설정과 비용을 확인한 뒤 Generate를 누르세요.', '', `결과를 받으면 ${card.ep}화 ${pad2(card.number)}번 카드 MP4를 이 채팅에 첨부하세요. 에이전트가 \`clips/flow/${flowCardId(card)}.mp4\`에 보관합니다.`);
+  return rows.join('\n');
+}
+
+/** 경로 A — Google Flow 카드(카드 하나에 클립 하나). */
+export function flowHandoff(board, script, options = {}) {
+  const { names, ctx = {}, sheetExists = () => false, fileExists = () => false, imagesDir = 'images',
+    references = [], registration, target, model, plan = '', mode, dir = '.', inputOnly = false } = options;
+  if (ctx.art && references.length) {
+    const assets = [...(ctx.art.scenes ?? []), ...(ctx.art.props ?? [])];
+    const unknown = references.filter(key => !assets.some(asset => key === asset.id || key === asset.name));
+    if (unknown.length) throw new Error(`Flow 첨부에 적은 장소·소품을 미술 설정에서 찾을 수 없습니다: ${unknown.join(', ')}`);
+  }
+  let cuts = courseCuts(board, script, names);
+  if (target) {
+    if (target.type === 'card') cuts = cuts.filter(c => c.number === target.number);
+    else cuts = cuts.flatMap(c => {
+      const shot = c.shots.find(s => s.number === target.number);
+      return shot ? [{ ...groupCourseCuts([shot])[0], number: c.number }] : [];
+    });
+    if (cuts.length !== 1) throw new Error('이번 회차에서 요청한 콘티 컷 또는 생성 카드 번호를 찾을 수 없습니다.');
+  }
+  const aspectRatio = board?.aspectRatio ?? '9:16';
+  const cards = cuts.map(c => {
+    let ingredients = c.shots.flatMap(s => flowPhotos(s, { names, imagesDir, sheetExists, references }));
+    ingredients = [...new Map(ingredients.map(p => [p.file, p])).values()];
+    for (const photo of ingredients) {
+      const registered = registration?.images?.find(p => p.name === photo.label && p.file === photo.file);
+      if (registered?.remote) photo.assetRef = registered.remote;
+    }
+    const missingRole = ctx.cast && ingredients.find(p => p.kind === '인물' && !castEntry(ctx, p.label));
+    if (missingRole) throw new Error(`${c.ep}화 ${c.number}번 카드의 ${missingRole.label} 배역을 인물 설정에서 확인하세요.`);
+    const frames = flowFrames(c.shots, fileExists);
+    const inputMode = mode || (frames.length ? 'Frames' : ingredients.length ? 'Ingredients' : 'Text');
+    const selectedModel = model || (c.seconds <= 8 ? 'Veo 3.1 Lite' : 'Omni Flash 1.2');
+    const length = flowLength(c.seconds, selectedModel, inputMode, plan);
+    let issue;
+    if (!length) issue = `${selectedModel}의 ${inputMode}에서 이 컷(${c.seconds}초)과 첨부를 지원하는지 Flow 설정에서 확인하세요.`;
+    if (/^Veo 3\.1 Quality$/i.test(selectedModel) && inputMode === 'Ingredients') {
+      issue = 'Veo 3.1 Quality는 Ingredients 사진 입력을 지원하지 않습니다. 지정 사진을 유지하려면 Veo 3.1 Lite나 Omni Flash 1.2를 선택하세요.';
+    } else if (!length && /Omni Flash 1\.2$/i.test(selectedModel) && c.seconds > 10 && c.seconds <= 15) {
+      issue = `이 ${c.seconds}초 카드는 해당 계정에서 Google AI Plus·Pro·Ultra 길이 옵션을 확인해야 합니다.`;
+    }
+    if (inputMode === 'Ingredients' && !ingredients.length) issue = 'Ingredients에 넣을 사진을 확인하세요.';
+    if ((inputMode === 'Text' && ingredients.length) || (inputMode !== 'Frames' && frames.length)) issue = '선택한 입력 모드로 지정한 사진을 사용할 수 없습니다. 참조 사진을 지원하는 모드를 확인하세요.';
+    if (inputMode === 'Frames') {
+      if (!frames.length || ingredients.some(p => p.kind !== '인물' && !frames.some(f => f.file === p.file))) issue = 'Frames에는 승인된 시작 사진이 필요합니다. 별도 장소·소품 사진을 함께 첨부하려면 Ingredients를 선택하세요.';
+      ingredients = frames;
+    }
+    const prompt = flowPrompt(c, ingredients);
+    const hasKorean = c.lines.some(line => lineSpeech({ ...line, line: line.text }).tag === 'Korean');
     return {
-      ep: c.ep,
-      number: c.number,
-      title: c.title,
-      segment: c.segment,
-      shots: c.shots.length,
-      seconds,
-      length: flowLength(seconds),
-      speakers: [...new Set(c.lines.map((l) => l.speaker))],
-      ingredients: c.people.map(photo),
-      prompt: text.join(' '),
+      ep: c.ep, number: c.number, title: c.title, segment: c.segment, shots: c.shots.length,
+      sourceCuts: c.shots.map(s => s.number), seconds: c.seconds, length, model: selectedModel, mode: inputMode, aspectRatio,
+      speakers: [...new Set(c.lines.map(line => line.speaker))], ingredients,
+      prompt: (hasKorean ? '한국어 대사 연기 · ' + dialogueDirection(script?.params?.charsPerSecond) + ' ' : '') + prompt,
+      ...(issue ? { issue } : {}),
     };
   });
-
+  const directory = resolve(dir, 'flow');
   const title = clean(board?.source) || '작품';
-  const ratio = board?.aspectRatio ?? '9:16';
-  const [w, h] = String(ratio).split(':').map(Number);
-  const orient = w && h ? (w < h ? '세로 ' : w > h ? '가로 ' : '') : '';
-  const actors = [...new Map(cards.flatMap((c) => c.ingredients).map((p) => [p.label, p])).values()];
-  const md = [];
-  md.push(`# ${title} · 경로 A / Google Flow`, '', '컷별로 만든 뒤 한 장면으로 잇기. 준비물은 [대본과 콘티](../대본과-콘티.txt)와 배우별 기준 사진입니다.', '');
-  md.push('## 1 배우 사진 준비', '');
-  md.push(INPUT_GUIDE.flowPhoto, '', INPUT_GUIDE.flow, '');
-  md.push('준비한 배우 사진을 한 명씩 추가하고 같은 배역에 재사용하세요. Codex 제작에서는 빠진 사진을 기본 이미지 도구로 만듭니다. Flow에서 사진을 만들기로 했다면 Image 모드에 배우별 **영어 프롬프트 블록을 그대로** 붙여 넣으세요.', '');
-  md.push('한국어 설명은 확인용입니다. 한국어 설명만 넣으면 국적·나이·체형이 빠져 서양인 얼굴이나 다른 옷차림이 나오기 쉽습니다.', '');
+  const eps = [...new Set(cards.map(c => c.ep))].map(ep => ep + '화').join(', ');
+  const md = [`# ${title} · ${eps} · Google Flow`, '', '[대본과 콘티](../대본과-콘티.txt)', ''];
+  const actors = [...new Map(cards.flatMap(c => c.ingredients.filter(p => p.kind === '인물')).map(p => [p.label, p])).values()];
   for (const a of actors) {
+    const cast = castEntry(ctx, a.label);
+    md.push(`## ${a.label} 사진`, '', a.assetRef ? `같은 프로젝트의 ${a.assetRef}` : imageLink(a, directory), '');
     const look = lookOf(ctx, a.label);
-    const prompt = clean(castEntry(ctx, a.label)?.image?.prompt);
-    const negative = clean(castEntry(ctx, a.label)?.image?.negativePrompt);
-    md.push(`### ${a.label} 사진${a.present ? '' : ' (아직 없음)'}`, '');
-    md.push(`저장할 파일: \`${a.file}\``, '');
-    if (look) md.push(`확인용 설명: ${look}`, '');
-    if (prompt) {
-      md.push('이미지 모드에 붙여 넣기', '', '```text', prompt, '```', '');
-      if (negative) md.push(`피해야 할 것(네거티브 칸이 있으면): ${negative}`, '');
-    } else {
-      md.push('영어 프롬프트가 없습니다. cast.json의 image.prompt를 먼저 채우세요(국적·나이·체형·의상·얼굴 특징을 영어로).', '');
-    }
+    if (look) md.push(`확인할 모습 · ${look}`, '');
+    if (cast?.image?.prompt) md.push(INPUT_GUIDE.flowPhoto, '', '```text', cast.image.prompt.trim(), '```', '');
+    if (cast?.image?.negativePrompt) md.push(`피해야 할 모습 · ${cast.image.negativePrompt}`, '');
   }
-  md.push('', '## 2 첫 컷 생성', '');
-  md.push(`입력창에서 모델 이름 → **Video**를 선택하고 ${orient}${ratio}으로 설정하세요. 소재(Ingredients)에 카드에 적힌 배우 사진을 추가하고 문장을 붙여 넣으세요. 생성 비용을 확인하고 실행하세요.`, '');
-  md.push('## 3 다음 컷으로', '');
-  md.push('다음 카드의 배우 사진으로 바꾸고 문장을 붙여 넣으세요. 한국어로 말할 화자는 문장에 적혀 있습니다. 대사가 끝까지 들리는 클립을 고르세요.', '');
-  for (const c of cards) {
-    md.push(`### ${pad2(c.number)} ${c.title}`, '');
-    md.push(`소재: ${c.ingredients.length ? c.ingredients.map((p) => `${p.label} 사진${p.present ? '' : '(준비 필요)'}`).join(', ') : '없음'} · 생성 길이 ${c.length ? `${c.length}초` : `${c.seconds}초(8초 초과, 컷을 나누세요)`}${c.length && c.seconds < c.length ? ` · 편집에 쓸 길이 ${c.seconds}초` : ''}${c.speakers.length ? ` · 말하는 사람 ${c.speakers.join(', ')}` : ''}`, '');
-    md.push(`${pad2(c.number)}번 카드 입력 문장`, '', '```text', c.prompt, '```', '');
-  }
-  md.push('## 4 완성본 저장', '');
-  md.push('각 클립에서 더보기 → **Add to Scene**을 누르세요. Scenebuilder에서 카드 번호순으로 놓고, 카드에 적힌 마지막 컷이 끝나는 시점까지 사용하세요. 카드 안의 컷도 표시한 시점에 바뀌는지 재생해 확인하고 장면 전체를 다운로드하세요.');
-  // 대사가 있는 컷인데 행동 문장이 말하는 행위를 적은 경우: Flow 문장에서는 뺐으니 action을 보이는 동작으로 고쳐야 한다.
-  const speechActions = flattenCuts(board, script, names).filter((x) => x.lines.length && clean(board && x.cut?.action) && SPEECH.test(x.cut.action)).map((x) => x.number);
-  return { cards, speechActions, markdown: md.join('\n') + '\n' };
+  for (const card of cards) md.push(flowCardMarkdown(card, { directory, inputOnly }), '');
+  if (!inputOnly && cards.length > 1) md.push('Scenebuilder에서 장면 전체를 받은 경우에는 이번 회차 합본 MP4를 이 채팅에 첨부하세요. 에이전트가 작품 폴더의 `final.mp4`로 저장해 검수합니다.', '');
+  return { cards, common: commonSheet(board, cuts, { names, ctx }), markdown: md.join('\n') };
 }
+
 
 /** 경로 B — Higgsfield Short Drama Studio: 올릴 대본, Cast & World 입력표, 초안 확인표. */
 export function higgsfieldHandoff(board, script, { names, ctx = {}, sheetExists = () => false, imagesDir = 'images' } = {}) {
@@ -393,19 +483,19 @@ export function higgsfieldHandoff(board, script, { names, ctx = {}, sheetExists 
 /** 두 경로의 파일 목록(경로는 dir 기준). */
 export function handoffFiles(board, script, opts = {}) {
   const dir = opts.dir && opts.dir !== '.' ? `${opts.dir}/` : '';
-  const flow = flowHandoff(board, script, opts);
-  const hf = higgsfieldHandoff(board, script, opts);
+  const flow = opts.protocol === 'higgsfield' ? null : flowHandoff(board, script, opts);
+  const hf = opts.protocol === 'flow' ? null : higgsfieldHandoff(board, script, opts);
   return {
     flow,
     higgsfield: hf,
     files: [
-      { path: `${dir}대본과-콘티.txt`, content: hf.common },
-      { path: `${dir}flow/flow.md`, content: flow.markdown },
-      { path: `${dir}flow/flow-manifest.json`, content: JSON.stringify(flow.cards, null, 2) + '\n' },
-      { path: `${dir}higgsfield/README.md`, content: hf.guide },
+      { path: `${dir}대본과-콘티.txt`, content: flow?.common ?? hf.common },
+      ...(flow ? [{ path: `${dir}flow/flow.md`, content: flow.markdown },
+      { path: `${dir}flow/flow-manifest.json`, content: JSON.stringify(flow.cards, null, 2) + '\n' }] : []),
+      ...(hf ? [{ path: `${dir}higgsfield/README.md`, content: hf.guide },
       { path: `${dir}higgsfield/script.txt`, content: hf.script },
       { path: `${dir}higgsfield/cast-world.md`, content: hf.castWorld },
-      { path: `${dir}higgsfield/checklist.md`, content: hf.checklist },
+      { path: `${dir}higgsfield/checklist.md`, content: hf.checklist }] : []),
     ],
   };
 }

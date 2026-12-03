@@ -66,7 +66,7 @@ function transitionRecord(project, id, videoIndex, duration, review, cutCount) {
   return { evidence, report, setId, difference, next: missing };
 }
 
-export function reviewFinal(project, request, route) {
+export function reviewFinal(project, request, route, { episode } = {}) {
   const file = 'final.mp4';
   const path = name => join(project, name);
   const { playbackDuration: duration, videoStart, video, audio } = probe(path(file));
@@ -82,11 +82,11 @@ export function reviewFinal(project, request, route) {
     }
   }
   const script = existsSync(path('script.json')) && JSON.parse(readFileSync(path('script.json'), 'utf8').replace(/^\uFEFF/, ''));
-  const dialogue = script && script.episodes?.some(ep => ep.scenes?.some(sc => sc.flow?.some(b => b.line?.trim())));
+  const dialogue = script && script.episodes?.some(ep => (episode == null || ep.ep === episode) && ep.scenes?.some(sc => sc.flow?.some(b => b.line?.trim())));
   const needsSpeech = dialogue || /실제\s*(?:대사|발화)[^\n]*자막/.test(request);
   if (needsSpeech && !audio) return { ...result, stage: '수정 필요', next: '대사 확인이 필요하지만 영상에 오디오 트랙이 없습니다. 대사 음성을 복원하세요.' };
   const board = existsSync(path('storyboard.json')) && JSON.parse(readFileSync(path('storyboard.json'), 'utf8').replace(/^\uFEFF/, ''));
-  const cuts = (board?.episodes ?? []).flatMap((ep, index) => (ep.segments ?? []).flatMap(seg => seg.cuts ?? [])
+  const cuts = (board?.episodes ?? []).filter(ep => episode == null || ep.ep === episode).flatMap((ep, index) => (ep.segments ?? []).flatMap(seg => seg.cuts ?? [])
     .map((cut, i) => ({ episode: ep.ep ?? index + 1, cut: i + 1, seconds: cut?.seconds, editCue: cut?.editCue })));
   if (cuts.length && cuts.every(cut => Number.isFinite(cut.seconds) && cut.seconds > 0)) {
     const frame = frameSeconds(video);
