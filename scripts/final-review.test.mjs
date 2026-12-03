@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { reviewFinal } from './final-review.mjs';
 import { joinClips, probe } from './join-clips.mjs';
+import { inspectFrameSheets } from './test-support/inspect-frame-sheets.mjs';
 
 test('화자 교차 15컷의 40초 콘티와 60초 생성 원본을 구분한다', t => {
   const project = mkdtempSync(join(tmpdir(), 'drama-edit-length-'));
@@ -117,7 +118,16 @@ test('최종 길이·실제 자막 렌더·암전·오디오·재검수', t => {
   notes.pacing = {status:'확인', note:'1초 전환 직후 다시 밝아지는 장면까지 유지'};
   const reviewFile = path('최종검수.json');
   const save = () => writeFileSync(reviewFile, JSON.stringify(notes, null, 2));
+  const inspectFrames = () => {
+    const pending = status();
+    assert.equal(pending.stage, '검수 대기');
+    assert.match(pending.next, /전체 프레임/);
+    assert.equal(pending.frameEvidence.count, 48);
+    notes.frames = inspectFrameSheets(project, pending.frameEvidence);
+    save();
+  };
   save();
+  inspectFrames();
   const missing = status();
   assert.equal(missing.stage, '검수 대기');
   assert.match(missing.next, /화면이 바뀌는 시각/);
@@ -177,6 +187,7 @@ test('최종 길이·실제 자막 렌더·암전·오디오·재검수', t => {
   assert.notEqual(changedRequest.transitionSetId, revised.transitionSetId);
   notes.확인한전환ID = changedRequest.transitionSetId;
   save();
+  inspectFrames();
   assert.equal(status().stage, '완성');
   copyFileSync(path('original.mp4'), path('final.mp4'));
   assert.notEqual(status().id, pending.id);
@@ -195,6 +206,7 @@ test('최종 길이·실제 자막 렌더·암전·오디오·재검수', t => {
   assert.match(status().next, /한 컷/);
   notes.noTransitionReason = '처음부터 끝까지 동일한 흰 화면을 유지하는 단일 컷으로 재생 확인';
   save();
+  inspectFrames();
   const oneShot = status();
   assert.equal(oneShot.stage, '완성');
   assert.equal(oneShot.noTransitionReason, notes.noTransitionReason);
@@ -214,6 +226,7 @@ test('최종 길이·실제 자막 렌더·암전·오디오·재검수', t => {
   assert.match(missingOneShotReason.next, /한 컷/);
   notes.noTransitionReason = '동일 화면이 2초간 끊김 없이 이어진다.';
   save();
+  inspectFrames();
   assert.equal(status().stage, '완성');
 
   const newFinal = filter => ff('-y', '-f', 'lavfi', '-i', 'color=black:s=320x240:r=24:d=2', '-vf', filter, path('final.mp4'));
@@ -238,6 +251,7 @@ test('최종 길이·실제 자막 렌더·암전·오디오·재검수', t => {
   assert.ok(readFileSync(path(combined.transitionReport), 'utf8').includes(notes.transitionDifferenceReason));
   notes.확인한전환ID = combined.transitionSetId;
   save();
+  inspectFrames();
   assert.equal(status().stage, '완성');
 
   delete notes.transitionDifferenceReason;
@@ -258,5 +272,6 @@ test('최종 길이·실제 자막 렌더·암전·오디오·재검수', t => {
   assert.equal(ordered.transitionEvidence.length, 2);
   notes.확인한전환ID = ordered.transitionSetId;
   save();
+  inspectFrames();
   assert.equal(status().stage, '완성');
 });

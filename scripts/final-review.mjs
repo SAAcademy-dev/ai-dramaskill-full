@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { approved, confirmed, fitsFrames, frameSeconds, probe, speechIssue } from './join-clips.mjs';
-import { captureTransitions } from './transition-frames.mjs';
+import { captureFrameSheets, captureTransitions } from './transition-frames.mjs';
 import { bindFinal, cutPlan, projectJson, reviewVersion } from './review-inputs.mjs';
 import { detectCutTimes } from './reference.mjs';
 import { paramsOf } from '../skills/novel-storyboard/scripts/novel-storyboard.mjs';
@@ -10,6 +10,11 @@ import { paramsOf } from '../skills/novel-storyboard/scripts/novel-storyboard.mj
 const secondsText = n => +n.toFixed(3);
 const reviewed = entry => entry?.status === '확인' && confirmed(entry.note);
 const observed = entry => confirmed(entry?.reviewer) && confirmed(entry?.note);
+function frameObservation(note) {
+  return confirmed(note)
+    && !/^(?:(?:전체|모든|프레임|시트|화면|구간|모두|을|를|의|\s)+)?(?:확인|검수|검사|점검|완료|정상|(?:이상|문제)\s*없(?:음|습니다|다))(?:\s*(?:완료|했음|했습니다|함|입니다))?[.!]?$/u.test(note.trim())
+    && !/(?:샘플(?:링)?|자동\s*(?:검출|분석)|(?:두|2)\s*장|(?:전후|대표|일부)\s*프레임)(?:으로|로)?만\s*(?:확인|검수|검사|대조|검토)(?:함|했|$)/u.test(note);
+}
 const absentSpeech = note => typeof note === 'string' && /(?:전체(?:가|는)?\s*무음|(?:대사|발화|음성|목소리)(?:가|는|이)?\s*(?:없(?:다|음|습니다)|안\s*들|들리지\s*않|누락(?:됨|됐)|빠졌)|무음\s*트랙만)/u.test(note);
 
 function shotMapping(review, count, shots) {
@@ -154,6 +159,7 @@ export function reviewFinal(project, request, route, options = {}) {
     pacing: '도입 행동에서 첫 갈등으로 넘어간 시각, 중복 표정이나 설명용 이동을 덜거나 남긴 구간, 결말의 말끝·행동과 반응이 끝난 시각을 가편집과 비교했는지'
       + (cuts.length ? `. 실제 전환을 빠짐없이 기록하고 각 컷이 콘티 상한 ${paramsOf(board).maxCutSeconds}초 안에 드는지` : '')
       + (pacingCues.length ? '. pacingCues의 콘티 지시와 같은 컷을 재생해 실제 시각과 편집 판단을 기록했는지' : ''),
+    frames: '최종 출력의 전체 프레임을 빠짐없이 확인했는지 — 전체 프레임 수·확인 범위·방법·증거 경로, 짧은 이질 화면·검은 프레임·정지·보간 왜곡과 수정 후 전체 재검수 결과를 기록했는지(샘플링·전환 두 장·자동 검출만으로 대체하지 않음)',
   };
   const decisions = [...request.matchAll(/^[ \t]*(?:[-*][ \t]+)?편집 기준[ \t]*[:：][ \t]*(\S[^\r\n]*)$/gmu)].map(m => m[1].trim());
   if (decisions.length) checks.benchmark = `작품의 편집 기준을 적용한 컷과 최종 재생 시각이 어디인지 — ${decisions.join(' / ')}`;
@@ -234,6 +240,7 @@ export function reviewFinal(project, request, route, options = {}) {
   if (badRow) return fix(`final.mp4의 ${badRow.cut}번 컷을 수정하세요. ${badRow.note || ''}`);
   // 들을 수 없다고 남긴 기록은 다른 항목이 비어 있어도 해당 구간으로 먼저 안내한다.
   for (const key of Object.keys(checks)) {
+    if (key === 'frames') continue;
     const entry = review[key];
     const cut = timeline.find(c => c.number === entry?.cut) ?? (key === 'sound' ? timeline.find(c => c.lines.length) : null);
     if (entry && (!reviewed(entry) || (key === 'sound' && cut?.lines.length && absentSpeech(entry.note)))) {
@@ -257,12 +264,31 @@ export function reviewFinal(project, request, route, options = {}) {
   const unknown = cuts.find(c => !c.action && !c.lines.length);
   if (unknown) return wait(`원문 또는 승인된 편집본에서 ${unknown.cut}번 컷에 보여 줄 행동을 확인하세요.`, { comparisonFile: 'storyboard.json' });
   for (const key of Object.keys(checks)) {
-    if (!review[key]) {
+    if (key !== 'frames' && !review[key]) {
       const cut = key === 'sound' ? timeline.find(c => c.lines.length) ?? timeline[0] : timeline[0];
       return play(cut, null, key === 'sound');
     }
   }
-  if (transitions.next) return wait(transitions.next);
+  function checkFrames() {
+    const evidence = captureFrameSheets(project, id, video.index);
+    result.frameEvidence = evidence;
+    const frames = review.frames;
+    const sheets = Array.isArray(frames?.sheets) ? frames.sheets : [];
+    for (const [i, sheet] of evidence.sheets.entries()) {
+      const row = sheets[i];
+      const matches = row?.first === sheet.first && row.last === sheet.last && row.image === sheet.image;
+      if (matches && row.status === '수정 필요') return fix(`final.mp4의 ${sheet.first}–${sheet.last}번 프레임을 수정하세요. ${row.note || ''}`);
+      if (!matches || row.status !== '확인' || !frameObservation(row.note)) {
+        return wait(`${evidence.report}에서 전체 프레임 중 ${sheet.first}–${sheet.last}번을 차례로 보고 화면에서 확인한 결과를 기록하세요.`,
+          { actor: row?.status === '미확인' || frames?.status === '미확인' ? 'user' : 'agent' });
+      }
+    }
+    if (sheets.length !== evidence.sheets.length || frames.count !== evidence.count || frames.method !== '연속 프레임 시트' ||
+        frames.status !== '확인' || !confirmed(frames.reviewer) || !frameObservation(frames.note)) {
+      return wait(`${evidence.report}의 전체 프레임 ${evidence.count}장과 대조해 이번 검수의 범위·방법·검수자와 결과를 기록하세요.`);
+    }
+  }
+  if (transitions.next) return checkFrames() ?? wait(transitions.next);
   if (rows.some(row => !Number.isInteger(row?.cut) || row.cut < 1 || row.cut > cuts.length) ||
       new Set(rows.map(r => r.cut)).size !== rows.length) return wait('같은 컷의 기록이 겹쳤거나 다른 컷의 기록이 섞였습니다. 해당 컷의 재생 결과를 확인하세요.');
   const words = text => typeof text === 'string' ? text.normalize('NFC').replace(/[\s\p{P}]/gu, '') : '';
@@ -298,6 +324,8 @@ export function reviewFinal(project, request, route, options = {}) {
   if (transitions.report && review.확인한전환ID !== transitions.setId) {
     return wait(`${transitions.report}에서 ${transitions.evidence[0].after.timecode} 전후 화면을 확인하세요.`);
   }
+  const pendingFrames = checkFrames();
+  if (pendingFrames) return pendingFrames;
   const currentBoard = projectJson(project, 'storyboard.json');
   const currentScript = projectJson(project, 'script.json');
   const current = reviewVersion(project, request, route, options, currentBoard, currentScript,
