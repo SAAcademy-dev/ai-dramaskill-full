@@ -2,7 +2,6 @@
  * 생성 서비스에 넘길 자료(넘김 패키지). 수업 교안의 두 경로와 같은 순서·형식으로 만든다.
  *
  * - 공통 자료(교안 2쪽): 컷 번호, 컷 제목, 행동 또는 「화자 “대사”」, 컷이 바뀌어도 유지할 모습.
- *   Higgsfield 경로는 이 텍스트를 그대로 파일로 올린다(`higgsfield/script.txt`).
  * - 경로 A, Google Flow(교안 3쪽): 컷 하나에 클립 하나. 소재(Ingredients)에는 그 컷에 나오는 배우 사진만,
  *   입력창에는 「때와 장소. 행동. 카메라. 첨부한 얼굴과 옷을 유지한다. 대사 또는 소리」 문장.
  * - 경로 B, Higgsfield Short Drama Studio(교안 4쪽): 대본 파일, Cast & World 입력표, 초안 확인표.
@@ -171,7 +170,7 @@ export function lookOf(ctx, name) {
 const speakersAndPeople = (cuts) =>
   [...new Set(cuts.flatMap((c) => [...c.people, ...c.lines.map((l) => l.speaker)]))].filter((n) => n !== '내레이션');
 
-/** 교안 2쪽 「공통 자료 / 대본과 콘티」 텍스트. Higgsfield에 올릴 파일과 같다. */
+/** 교안 2쪽 「공통 자료 / 대본과 콘티」 텍스트. */
 export function commonSheet(board, cuts, { names, ctx = {} } = {}) {
   const title = clean(board?.source) || '작품';
   const t = [];
@@ -184,6 +183,12 @@ export function commonSheet(board, cuts, { names, ctx = {} } = {}) {
       t.push('');
     }
   }
+  t.push(...continuityNotes(cuts, names, ctx));
+  return t.join('\n').trim() + '\n';
+}
+
+function continuityNotes(cuts, names, ctx) {
+  const t = [];
   const looks = speakersAndPeople(cuts).map((n) => [n, lookOf(ctx, n)]).filter(([, l]) => l);
   const props = [...new Set(cuts.flatMap((c) => c.props))].map((id) => names?.prop?.(id) ?? id);
   if (looks.length || props.length) {
@@ -191,7 +196,7 @@ export function commonSheet(board, cuts, { names, ctx = {} } = {}) {
     for (const [n, l] of looks) t.push(`${josa(n, '은', '는')} ${l.replace(/[.。]$/, '')}.`);
     if (props.length) t.push(`주요 소품은 ${props.join(', ')}입니다.`);
   }
-  return t.join('\n').trim() + '\n';
+  return t;
 }
 
 /** 경로 A — Google Flow 카드(컷 하나에 클립 하나). */
@@ -324,9 +329,29 @@ export function higgsfieldHandoff(board, script, { names, ctx = {}, sheetExists 
   guide.push('2. **Cast & World | 배우와 장소 정하기** — [cast-world.md](cast-world.md)');
   guide.push('3. **Episodes | 장면 계획 확인 후 생성** — [checklist.md](checklist.md)');
   guide.push('4. **Export | 회차 영상 저장** — 모든 클립이 Ready인지 확인하고 Export → Download ZIP. 압축을 풀어 합본을 재생해 확인하세요.');
+  guide.push('', '기존 script.txt는 다시 실행해도 보존됩니다. 현재 콘티에서 내보낸 내용이 다르면 script.generated.txt에 새 버전이 저장됩니다. 두 파일을 비교해 이번에 올릴 대본을 선택하세요.');
+
+  const upload = [];
+  const shots = cuts.flatMap(c => c.shots);
+  for (const episode of expandScript(script).values()) {
+    upload.push(`${title} ${episode.ep}화`, '');
+    for (const scene of episode.scenes) {
+      upload.push(`장면 ${scene.sceneIndex}. ${whenWhere(scene.lighting, names.scene(scene.sceneId))}`);
+      for (const beat of scene.beats) {
+        const speaker = beat.speaker === 'VO' ? '내레이션' : beat.speaker && names.char(beat.speaker);
+        upload.push(beat.kind === 'line' ? `${speaker}: ${beat.text}` : beat.text);
+      }
+      upload.push('');
+    }
+    upload.push('컷별 연출');
+    for (const shot of shots.filter(s => s.ep === episode.ep)) {
+      upload.push(`${pad2(shot.number)} ${shot.title}`, [shot.action, framingOf(shot.cut)].filter(Boolean).join(' '), '');
+    }
+  }
 
   return {
-    script: commonSheet(board, cuts, { names, ctx }),
+    script: [...upload, ...continuityNotes(cuts, names, ctx)].join('\n').trimEnd() + '\n',
+    common: commonSheet(board, cuts, { names, ctx }),
     guide: guide.join('\n') + '\n',
     castWorld: cw.join('\n').trim() + '\n',
     checklist: ck.join('\n') + '\n',
@@ -344,7 +369,7 @@ export function handoffFiles(board, script, opts = {}) {
     flow,
     higgsfield: hf,
     files: [
-      { path: `${dir}대본과-콘티.txt`, content: hf.script },
+      { path: `${dir}대본과-콘티.txt`, content: hf.common },
       { path: `${dir}flow/flow.md`, content: flow.markdown },
       { path: `${dir}flow/flow-manifest.json`, content: JSON.stringify(flow.cards, null, 2) + '\n' },
       { path: `${dir}higgsfield/README.md`, content: hf.guide },

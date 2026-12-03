@@ -107,6 +107,26 @@ test('대본 접수부터 요청 재개와 합본 전달까지', t => {
   assert.equal(hf.route, 'higgsfield', '한글 표기도 알아본다');
   assert.match(hf.next, /https:\/\/higgsfield\.ai\/short-drama.*Upload your script.*script\.txt/);
   assert.ok(readFileSync(path('production/higgsfield/README.md'), 'utf8').includes(hf.next));
+  const uploadPath = path('production/higgsfield/script.txt');
+  const upload = readFileSync(uploadPath, 'utf8');
+  const script = JSON.parse(readFileSync(path('script.json')));
+  let cursor = 0;
+  for (const episode of script.episodes) {
+    for (const scene of episode.scenes) {
+      for (const beat of scene.flow) {
+        const text = beat.line ?? beat.action;
+        const pos = upload.indexOf(text, cursor);
+        assert.ok(pos >= cursor, `대본 순서대로 포함: ${text}`);
+        cursor = pos + text.length;
+      }
+    }
+  }
+  assert.ok(!existsSync(path('production/higgsfield/script.generated.txt')));
+  const edited = Buffer.from('\uFEFF수강생이 수정한 대본\r\n');
+  writeFileSync(uploadPath, edited);
+  assert.match(advance().next, /script\.generated\.txt/);
+  assert.deepEqual(readFileSync(uploadPath), edited);
+  assert.equal(readFileSync(path('production/higgsfield/script.generated.txt'), 'utf8'), upload);
   rmSync(path('outline.json'));
   assert.equal(advance().destination, hf.next, '경로 선택 직후에도 입력 위치를 미리 안내한다');
 });

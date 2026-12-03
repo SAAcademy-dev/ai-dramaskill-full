@@ -128,7 +128,9 @@ function advance(project, done) {
       handoff: ROUTE_HANDOFF[route],
       next: route === 'flow'
         ? INPUT_GUIDE.flow
-        : INPUT_GUIDE.higgsfield,
+        : handoffLog.includes('script.generated.txt')
+          ? 'production/higgsfield/script.txt(기존 대본)와 script.generated.txt(이번 자동 생성본)를 비교해 올릴 파일을 선택하세요. [Higgsfield Short Drama 열기](https://higgsfield.ai/short-drama) → Upload your script.'
+          : INPUT_GUIDE.higgsfield,
     };
   }
 
