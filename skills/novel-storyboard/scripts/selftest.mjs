@@ -84,6 +84,13 @@ eq(h3CutTime(3), '00:03.000', "포인트컷 시간 형식은 분:초입니다. �
 eq(h3CutTime(6.5), '00:06.500', "0.5초 컷 포인트");
 eq(h3CutTime(65), '01:05.000', "분 후에 수행");
 eq(cutStarts([{ seconds: 3 }, { seconds: 4 }, { seconds: 3 }]).join(','), '0,3,7', "컷팅 포인트 = 이전 촬영의 누적 초");
+{
+  const cuts = [2.51, 2.53, 2.001, 2].map(seconds => ({ seconds }));
+  eq(cutStarts(cuts).join(','), '0,2.51,5.04,7.041', '컷 경계를 밀리초까지 보존한다');
+  ok(h3AlignmentLine(cuts).includes('7.041-second mark'), 'H3 키프레임도 같은 시각을 가리킨다');
+  eq(h3CutTime(7.041), '00:07.041', '밀리초를 H3 컷 시각으로 표시한다');
+  eq(h3CutTime(59.9999), '01:00.000', '다음 분으로 반올림되는 시각을 올바르게 표시한다');
+}
 eq(h3AlignmentLine([{ seconds: 5 }]), H3_I2VA_LINE, "기본 영어: 싱글샷 세그먼트는 공식 I2VA 고정 문장 패턴을 사용합니다.");
 {
   const line = h3AlignmentLine([{ seconds: 3 }, { seconds: 4 }]);
@@ -114,8 +121,8 @@ eq(stats.dialogue.length, 19, "1화의 19줄은 모두 맞습니다.");
 ok(stats.dialogue.every((d) => /^E01-\d{2}$/.test(d.segment) && d.cut >= 1), "단일 밴드 세그먼트 번호 및 절단 순서 정렬");
 eq(stats.episodes[0].withLines, 10, "세그먼트 분할 수 ——이 예는 각 단락에 줄이 있으며 순수한 그림은 스토리보드 수준에서 수집됩니다.");
 eq(paramsOf({}).maxSegmentSeconds, DEFAULT_PARAMS.maxSegmentSeconds, "기본 세그먼트 상한 15초");
-eq(paramsOf({}).maxCutSeconds, 5, "기본 스토리보드 제한은 5초입니다.");
-eq(paramsOf({ params: { maxCutSeconds: 4 } }).maxCutSeconds, 4, "분할 샷의 상한은 조정 가능합니다.");
+eq(paramsOf({}).maxCutSeconds, 4, '편집 컷의 기본 상한은 4초');
+eq(paramsOf(FIXTURE).maxCutSeconds, 5, '기존 예제의 5초 설정을 존중한다');
 
 
 
@@ -165,18 +172,33 @@ eq(gateReport(FIXTURE, CTX).length, 18, "18개의 문");
   ok(!g.ok, "Duan Chao는 15초 후에 중지되었습니다.");
   ok(g.detail.includes('E01-01'), "세그먼트에 대한 롤 호출");
 }
+{
+  const cuts = [4, 4, 4, 3.01].map(seconds => ({ seconds }));
+  const seg = { id: 'E01-01', sceneIndex: 1, cuts };
+  const board = { episodes: [{ ep: 1, segments: [seg] }] };
+  eq(segSeconds(seg), 15.01, '컷 합계를 소수 첫째 자리로 잘라내지 않는다');
+  eq(computeStats(board).totals.seconds, 15.01, '콘티 보고서도 같은 합계를 쓴다');
+  ok(!gate(board, 'segment-cap', {}).ok, '네 컷이 개별 상한을 지켜도 합계 15.01초는 거부한다');
+  cuts[3].seconds = 3;
+  ok(gate(board, 'segment-cap', {}).ok, '정확히 15초인 세그먼트를 허용한다');
+}
 // cut-length
 {
   const doc = clone(FIXTURE);
-  doc.episodes[0].segments[0].cuts[0].seconds = 1;
-  ok(!gate(doc, 'cut-length').ok, "2초 미만의 스토리보드가 차단되었습니다.");
-}
-{
-  const doc = clone(FIXTURE);
-  doc.episodes[0].segments[0].cuts[0].seconds = 6;
+  delete doc.params;
+  const seg = doc.episodes[0].segments[0];
+  doc.episodes[0].segments = [seg];
+  seg.cuts = seg.cuts.slice(0, 2);
+  for (const cut of seg.cuts) cut.seconds = 4;
+  ok(gate(doc, 'cut-length').ok, '4초 컷 두 개를 연속으로 쓸 수 있다');
+  ok(gate(doc, 'segment-cap').ok, '두 컷을 묶은 8초 생성 세그먼트가 통과한다');
+  seg.cuts[0].seconds = 4.01;
   const g = gate(doc, 'cut-length');
-  ok(!g.ok, "5초 초과 후 스토리보드가 막혔습니다. 3초 리듬은 어려운 목표입니다.");
-  ok(g.detail.includes('E01-01#1'), "이름으로 전화");
+  ok(!g.ok && g.detail.includes('E01-01#1'), '4초를 조금이라도 넘으면 해당 컷을 표시한다');
+  seg.cuts[0].seconds = 1;
+  ok(!gate(doc, 'cut-length').ok, '기존 기본 하한은 2초');
+  doc.params = { minCutSeconds: 1 };
+  ok(gate(doc, 'cut-length').ok, '작품에서 지정한 1초 반응 컷을 허용한다');
 }
 {
   const doc = clone(FIXTURE);
@@ -184,6 +206,20 @@ eq(gateReport(FIXTURE, CTX).length, 18, "18개의 문");
   ok(!gate(doc, 'cut-length').ok, "상한을 3초로 강화한 후에는 원본 샘플이 더 이상 표준을 충족하지 않습니다.");
 }
 // dialogue-fit
+{
+  const opening = '그날 마지막 기차가 떠나기 전에 플랫폼으로 달려갔어.';
+  const ending = '그런데 네가 내 손에 쥐여 준 표에는 내일 날짜가 적혀 있었어.';
+  const scene = { flow: [{ speaker: 'C01', line: opening + ' ' + ending }] };
+  const ctx = { script: { episodes: [{ ep: 1, scenes: [scene] }] } };
+  const segment = { id: 'E01-01', sceneIndex: 1, cuts: [{ beats: [1, 1], seconds: 4 }] };
+  const doc = { episodes: [{ ep: 1, segments: [segment] }] };
+  ok(!gate(doc, 'dialogue-fit', ctx).ok, '긴 발화를 4초 컷 하나에 억지로 넣으면 실패한다');
+  scene.flow = [opening, ending].map(line => ({ speaker: 'C01', line }));
+  segment.cuts.push({ beats: [2, 2], seconds: 4 });
+  for (const id of ['coverage', 'dialogue-fit', 'cut-length', 'segment-cap']) {
+    ok(gate(doc, id, ctx).ok, `같은 화자의 긴 대사를 구절 단위로 두 컷에 이어 담는다 (${id})`);
+  }
+}
 {
   const doc = clone(FIXTURE);
   const seg = doc.episodes[0].segments.find((s) => s.id === 'E01-05');
@@ -730,6 +766,8 @@ ok(validateStoryboard({ source: 'x', episodes: [] }).some((p) => p.includes('epi
 const seeded = seedFromScript(SCRIPT);
 eq(seeded.source, '나루터', "드라마 제목의 씨앗");
 eq(seeded.aspectRatio, '16:9', "시드는 기본적으로 공식 가로 화면 형식에 기록됩니다.");
+eq(seeded.params.maxCutSeconds, 4, '새 콘티 초안에 4초 상한이 보인다');
+eq(seedFromScript({ params: { maxCutSeconds: 6 } }).params.maxCutSeconds, 6, '작품에서 따로 정한 상한을 콘티 초안에 전달한다');
 eq(seeded.episodes.length, 6, "Seed의 전 6화");
 eq(seeded.episodes[0].segments.length, 0, "모델이 잘라낼 수 있도록 세그먼트가 비어 있습니다.");
 eq(seeded.episodes[0].seedScenes.length, 2, "두 세션으로 구성된 작업 보고서");

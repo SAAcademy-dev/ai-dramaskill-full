@@ -2,7 +2,7 @@
  * 생성 서비스에 넘길 자료(넘김 패키지). 수업 교안의 두 경로와 같은 순서·형식으로 만든다.
  *
  * - 공통 자료(교안 2쪽): 컷 번호, 컷 제목, 행동 또는 「화자 “대사”」, 컷이 바뀌어도 유지할 모습.
- * - 경로 A, Google Flow(교안 3쪽): 컷 하나에 클립 하나. 소재(Ingredients)에는 그 컷에 나오는 배우 사진만,
+ * - 경로 A, Google Flow(교안 3쪽): 클립 한 번에 담을 콘티 컷을 카드로 묶는다. 소재(Ingredients)에는 그 카드에 나오는 배우 사진만,
  *   입력창에는 「때와 장소. 행동. 카메라. 첨부한 얼굴과 옷을 유지한다. 대사 또는 소리」 문장.
  * - 경로 B, Higgsfield Short Drama Studio(교안 4쪽): 대본 파일, Cast & World 입력표, 초안 확인표.
  *
@@ -117,8 +117,20 @@ export function repeatsLine(action, lines) {
   });
 }
 
+const addSeconds = (a, b) => Number((a + b).toFixed(6));
+
+function shotTimeline(shots) {
+  let start = 0;
+  return shots.map(shot => {
+    const end = addSeconds(start, shot.cut.seconds);
+    const label = `콘티 컷 ${pad2(shot.number)} · ${start}~${end}초`;
+    start = end;
+    return { shot, label };
+  });
+}
+
 /**
- * 교안 컷: 콘티 컷을 Flow 생성 한 번에 맞게 묶는다. 번호는 대본과 콘티·Flow 카드·확인표가 함께 쓴다.
+ * 콘티 컷을 Flow 생성 한 번에 맞게 묶는다. 카드 안에서는 콘티의 컷 번호와 경계를 유지한다.
  * - 같은 세그먼트 안에서만, 합쳐서 8초 이하(Flow 최대 길이)
  * - 말하는 사람은 한 명까지(같은 화자의 대사가 길어 두 컷으로 나뉜 경우는 다시 붙인다)
  * - 대사 없는 컷은 앞 묶음 뒤에 반응·이어지는 동작으로 붙는다. 다음 대사 컷 앞으로는 붙지 않는다(첫 장면 같은 무언 컷은 따로 남는다).
@@ -137,7 +149,7 @@ export function groupCourseCuts(shots, maxSeconds = FLOW_LENGTHS.at(-1)) {
       : s.people.every((p) => g.people.includes(p)));
     if (joinable) {
       g.shots.push(s);
-      g.seconds = Math.round((g.seconds + seconds) * 10) / 10;
+      g.seconds = addSeconds(g.seconds, seconds);
       g.lines.push(...s.lines);
       for (const p of s.people) if (!g.people.includes(p)) g.people.push(p);
       for (const p of s.props) if (!g.props.includes(p)) g.props.push(p);
@@ -182,17 +194,18 @@ function shotDirections(shot) {
 /** 교안 2쪽 「공통 자료 / 대본과 콘티」 텍스트. */
 export function commonSheet(board, cuts, { names, ctx = {} } = {}) {
   const title = clean(board?.source) || '작품';
+  const shots = cuts.flatMap(c => c.shots ?? [c]);
   const t = [];
-  for (const ep of [...new Set(cuts.map((c) => c.ep))]) {
+  for (const ep of [...new Set(shots.map((c) => c.ep))]) {
     t.push(`${title} ${ep}화 — 대본과 콘티`, '');
-    for (const c of cuts.filter((x) => x.ep === ep)) {
-      t.push(`${pad2(c.number)} ${c.title}`);
-      if (c.lines.length) for (const l of c.lines) t.push(`${l.speaker} “${l.text}”`);
-      else t.push(`${[sentence(c.where), sentence(c.action)].filter(Boolean).join(' ')} 대사 없음.`);
-      t.push('');
+    for (const { shot, label } of shotTimeline(shots.filter(c => c.ep === ep))) {
+      const action = [sentence(shot.where), sentence(shot.action)].filter(Boolean).join(' ');
+      const speech = shot.lines.map(l => `${l.speaker} “${l.text}”`).join(' / ') || '대사 없음.';
+      t.push([`${label} (${shot.cut.seconds}초) · ${shot.title}`, action, speech].filter(Boolean).join(' | '));
     }
+    t.push('');
   }
-  t.push(...continuityNotes(cuts, names, ctx));
+  t.push(...continuityNotes(shots, names, ctx));
   return t.join('\n').trim() + '\n';
 }
 
@@ -208,7 +221,7 @@ function continuityNotes(cuts, names, ctx) {
   return t;
 }
 
-/** 경로 A — Google Flow 카드(컷 하나에 클립 하나). */
+/** 경로 A — Google Flow 카드(카드 하나에 클립 하나). */
 export function flowHandoff(board, script, { names, ctx = {}, sheetExists = () => false, imagesDir = 'images' } = {}) {
   const cuts = courseCuts(board, script, names);
   const photo = (label) => ({ label, file: `${imagesDir}/${slug(label)}-sheet.png`, present: sheetExists(`${slug(label)}-sheet.png`) });
@@ -217,13 +230,14 @@ export function flowHandoff(board, script, { names, ctx = {}, sheetExists = () =
     const actionOf = (x) => {
       const lead = x.action.match(/^([^,，]{1,6})[,，]\s*/);
       const a = lead && c.where.includes(lead[1]) ? x.action.slice(lead[0].length) : x.action;
-      return repeatsLine(a, x.lines.length ? x.lines : c.lines) ? '' : a;
+      return repeatsLine(a, x.lines) ? '' : a;
     };
     const text = [sentence(c.where), ...segmentAudio(c)].filter(Boolean);
     if (c.lines.length) text.push(dialogueDirection(script?.params?.charsPerSecond));
     if (c.people.length) text.push('첨부한 얼굴과 옷을 유지한다.');
-    for (const shot of c.shots) {
-      if (c.shots.length > 1) text.push(`[${shot.cut.seconds}초]`);
+    if (c.shots.length > 1) text.push('표시된 시간에 맞춰 컷을 전환한다.');
+    for (const { shot, label } of shotTimeline(c.shots)) {
+      text.push(`[${label}]`);
       text.push(...[sentence(actionOf(shot)), sentence(framingOf(shot.cut))].filter(Boolean));
       if (!shot.lines.length) text.push('대사 없음.');
       for (const l of shot.lines) text.push(`${josa(l.speaker, '이', '가')} 한국어로 말한다${l.delivery ? `(${l.delivery})` : ''}: “${l.text}”`);
@@ -275,11 +289,11 @@ export function flowHandoff(board, script, { names, ctx = {}, sheetExists = () =
   md.push('다음 카드의 배우 사진으로 바꾸고 문장을 붙여 넣으세요. 한국어로 말할 화자는 문장에 적혀 있습니다. 대사가 끝까지 들리는 클립을 고르세요.', '');
   for (const c of cards) {
     md.push(`### ${pad2(c.number)} ${c.title}`, '');
-    md.push(`소재: ${c.ingredients.length ? c.ingredients.map((p) => `${p.label} 사진${p.present ? '' : '(준비 필요)'}`).join(', ') : '없음'} · 권장 길이 ${c.length ? `${c.length}초` : `${c.seconds}초(8초 초과, 컷을 나누세요)`}${c.speakers.length ? ` · 말하는 사람 ${c.speakers.join(', ')}` : ''}`, '');
-    md.push(`${pad2(c.number)}번 컷에 붙여 넣기`, '', '```text', c.prompt, '```', '');
+    md.push(`소재: ${c.ingredients.length ? c.ingredients.map((p) => `${p.label} 사진${p.present ? '' : '(준비 필요)'}`).join(', ') : '없음'} · 생성 길이 ${c.length ? `${c.length}초` : `${c.seconds}초(8초 초과, 컷을 나누세요)`}${c.length && c.seconds < c.length ? ` · 편집에 쓸 길이 ${c.seconds}초` : ''}${c.speakers.length ? ` · 말하는 사람 ${c.speakers.join(', ')}` : ''}`, '');
+    md.push(`${pad2(c.number)}번 카드 입력 문장`, '', '```text', c.prompt, '```', '');
   }
   md.push('## 4 완성본 저장', '');
-  md.push('각 클립에서 더보기 → **Add to Scene**을 누르세요. Scenebuilder에서 번호순으로 놓고 앞뒤 여백을 다듬으세요. 전체 장면을 재생한 다음 장면 전체를 다운로드하세요.');
+  md.push('각 클립에서 더보기 → **Add to Scene**을 누르세요. Scenebuilder에서 카드 번호순으로 놓고, 카드에 적힌 마지막 컷이 끝나는 시점까지 사용하세요. 카드 안의 컷도 표시한 시점에 바뀌는지 재생해 확인하고 장면 전체를 다운로드하세요.');
   // 대사가 있는 컷인데 행동 문장이 말하는 행위를 적은 경우: Flow 문장에서는 뺐으니 action을 보이는 동작으로 고쳐야 한다.
   const speechActions = flattenCuts(board, script, names).filter((x) => x.lines.length && clean(board && x.cut?.action) && SPEECH.test(x.cut.action)).map((x) => x.number);
   return { cards, speechActions, markdown: md.join('\n') + '\n' };
@@ -287,7 +301,7 @@ export function flowHandoff(board, script, { names, ctx = {}, sheetExists = () =
 
 /** 경로 B — Higgsfield Short Drama Studio: 올릴 대본, Cast & World 입력표, 초안 확인표. */
 export function higgsfieldHandoff(board, script, { names, ctx = {}, sheetExists = () => false, imagesDir = 'images' } = {}) {
-  const cuts = courseCuts(board, script, names);
+  const cuts = flattenCuts(board, script, names);
   const title = clean(board?.source) || '작품';
   const sheet = (label) => ({ file: `${imagesDir}/${slug(label)}-sheet.png`, present: sheetExists(`${slug(label)}-sheet.png`) });
 
@@ -327,7 +341,7 @@ export function higgsfieldHandoff(board, script, { names, ctx = {}, sheetExists 
   ck.push('**Episodes | 장면 계획 확인 후 생성** — Plan episode를 누른 뒤 첫 컷부터 화자와 행동을 확인하고 초안을 생성하세요. 버튼에 표시된 비용을 확인하고, 고칠 컷은 해당 컷의 지시를 바꿔 다시 만드세요.', '');
   for (const c of cuts) {
     const say = c.lines.map((l) => `${l.speaker} “${l.text}”`).join(' / ');
-    ck.push(`- [ ] ${pad2(c.number)} ${c.title} — ${say ? `${say}, 이 목소리로 끝까지 들리나요?` : '대사 없이 행동만 나오나요?'}`);
+    ck.push(`- [ ] ${c.ep}화 콘티 컷 ${pad2(c.number)} · ${c.cut.seconds}초 · ${c.title} — ${say ? `${say}, 이 목소리로 끝까지 들리나요?` : '대사 없이 행동만 나오나요?'}`);
   }
   ck.push('', '**Export | 회차 영상 저장** — 모든 클립이 Ready인지 확인하고 Export → Download ZIP을 선택하세요. 압축을 풀어 회차 합본을 재생하고 얼굴과 의상, 대사, 장면 순서를 확인하세요.');
 
@@ -339,7 +353,6 @@ export function higgsfieldHandoff(board, script, { names, ctx = {}, sheetExists 
   guide.push('', '기존 script.txt는 다시 실행해도 보존됩니다. 현재 콘티에서 내보낸 내용이 다르면 script.generated.txt에 새 버전이 저장됩니다. 두 파일을 비교해 이번에 올릴 대본을 선택하세요.');
 
   const upload = [];
-  const shots = cuts.flatMap(c => c.shots);
   for (const episode of expandScript(script).values()) {
     upload.push(`${title} ${episode.ep}화`, '');
     if (episode.scenes.some(scene => scene.beats.some(beat => beat.kind === 'line'))) {
@@ -354,10 +367,10 @@ export function higgsfieldHandoff(board, script, { names, ctx = {}, sheetExists 
       }
       upload.push('');
     }
-    upload.push('컷별 연출');
+    upload.push('컷별 연출', '시간은 회차 시작 기준이다. 각 컷의 시작 시점에 화면을 전환하고 대사는 앞의 대본 순서대로 말한다.');
     let previousSegment;
-    for (const shot of shots.filter(s => s.ep === episode.ep)) {
-      upload.push(`${pad2(shot.number)} ${shot.title} (${shot.cut.seconds}초)`);
+    for (const { shot, label } of shotTimeline(cuts.filter(s => s.ep === episode.ep))) {
+      upload.push(`[${label}] ${shot.title}`, shot.lines.length ? `화자 순서 · ${shot.lines.map(l => l.speaker).join(' → ')}` : '대사 없음.');
       if (shot.segment !== previousSegment) upload.push(...segmentAudio(shot));
       previousSegment = shot.segment;
       upload.push([shot.action, framingOf(shot.cut)].filter(Boolean).join(' '), ...shotDirections(shot), '');

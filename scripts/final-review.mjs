@@ -3,6 +3,7 @@ import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, ren
 import { join, posix } from 'node:path';
 import { probe } from './join-clips.mjs';
 import { captureTransitions } from './transition-frames.mjs';
+import { paramsOf } from '../skills/novel-storyboard/scripts/novel-storyboard.mjs';
 
 function fingerprint(project) {
   const hash = createHash('sha256');
@@ -68,7 +69,7 @@ function transitionRecord(project, id, videoIndex, duration, review, cutCount) {
 export function reviewFinal(project, request, route) {
   const file = 'final.mp4';
   const path = name => join(project, name);
-  const { playbackDuration: duration, video, audio } = probe(path(file));
+  const { playbackDuration: duration, videoStart, video, audio } = probe(path(file));
   const result = { route, file, duration };
   const target = request.match(/^\s*(?:[-*]\s+)?(?:최종 분량|목표 길이)\s*[:：]\s*([^\r\n]*)/mu);
   if (target) {
@@ -86,9 +87,8 @@ export function reviewFinal(project, request, route) {
   const needsSpeech = dialogue || /실제\s*(?:대사|발화)[^\n]*자막/.test(request);
   if (needsSpeech && !audio) return { ...result, stage: '수정 필요', next: '대사 확인이 필요하지만 영상에 오디오 트랙이 없습니다. 대사 음성을 복원하세요.' };
   const id = fingerprint(project);
-  const board = path('storyboard.json');
-  const episodes = existsSync(board) ? JSON.parse(readFileSync(board, 'utf8').replace(/^\uFEFF/, '')).episodes : [];
-  const cuts = (episodes ?? []).flatMap((ep, index) => (ep.segments ?? []).flatMap(seg => seg.cuts ?? [])
+  const board = existsSync(path('storyboard.json')) && JSON.parse(readFileSync(path('storyboard.json'), 'utf8').replace(/^\uFEFF/, ''));
+  const cuts = (board?.episodes ?? []).flatMap((ep, index) => (ep.segments ?? []).flatMap(seg => seg.cuts ?? [])
     .map((cut, i) => ({ episode: ep.ep ?? index + 1, cut: i + 1, editCue: cut?.editCue })));
   const pacingCues = cuts.filter(cut => typeof cut.editCue === 'string' && cut.editCue.trim());
   if (pacingCues.length) result.pacingCues = pacingCues;
@@ -97,6 +97,7 @@ export function reviewFinal(project, request, route) {
     picture: '기준 인물·얼굴, 화자의 입 모양, 지정 전환과 장면 연결이 맞는지',
     sound: '실제 대사·배경음·자막 타이밍이 작품 지시와 맞는지, 대화 자막은 화면 중앙에서 한두 줄로 읽히는지(지정 위치·서체·무자막 지시 우선)',
     pacing: '도입 행동에서 첫 갈등으로 넘어간 시각, 중복 표정이나 설명용 이동을 덜거나 남긴 구간, 결말의 말끝·행동과 반응이 끝난 시각을 가편집과 비교했는지'
+      + (cuts.length ? `. 실제 전환을 빠짐없이 기록하고 각 컷이 콘티 상한 ${paramsOf(board).maxCutSeconds}초 안에 드는지` : '')
       + (pacingCues.length ? '. pacingCues의 콘티 지시와 같은 컷을 재생해 실제 시각과 편집 판단을 기록했는지' : ''),
   };
   const decisions = [...request.matchAll(/^[ \t]*(?:[-*][ \t]+)?편집 기준[ \t]*[:：][ \t]*(\S[^\r\n]*)$/gmu)].map(m => m[1].trim());
@@ -110,6 +111,15 @@ export function reviewFinal(project, request, route) {
   if (transitions.report) {
     result.transitionReport = transitions.report;
     result.transitionSetId = transitions.setId;
+  }
+  if (cuts.length && transitions.evidence && !transitions.next && Number(video.duration) > 0) {
+    const limit = paramsOf(board).maxCutSeconds;
+    const boundaries = [videoStart, ...transitions.evidence.map(pair => pair.after.seconds), videoStart + Number(video.duration)];
+    for (let i = 1; i < boundaries.length; i++) {
+      const seconds = Math.round((boundaries[i] - boundaries[i - 1]) * 1e6) / 1e6;
+      if (seconds > limit) return { ...result, stage: '수정 필요', id, checks,
+        next: `기록한 전환 기준 ${i}번 컷(${boundaries[i - 1].toFixed(3)}–${boundaries[i].toFixed(3)}초)이 ${seconds}초로 콘티 상한 ${limit}초를 넘습니다. 실제 전환이 빠졌으면 기록을 보완하고, 화면이 계속 이어진다면 해당 구간을 다시 편집하세요.` };
+    }
   }
   for (const [key, label] of Object.entries(checks)) {
     const entry = review?.id === id && review[key];

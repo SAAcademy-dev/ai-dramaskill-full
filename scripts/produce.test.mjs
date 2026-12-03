@@ -5,11 +5,58 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
+import { commonSheet, courseCuts, handoffFiles } from '../skills/novel-storyboard/scripts/handoff.mjs';
 
 const ROUTE_FILES = {
   flow: ['production/대본과-콘티.txt', 'production/flow/flow.md'],
   higgsfield: ['production/higgsfield/README.md', 'production/higgsfield/script.txt', 'production/higgsfield/cast-world.md', 'production/higgsfield/checklist.md'],
 };
+
+test('두 서비스에 콘티의 컷 경계와 화자 순서가 전달된다', () => {
+  const flow = [
+    { speaker: 'A', line: '문을 잠그기 전에 장부부터 확인해 주세요.' },
+    { speaker: 'A', line: '어제 빠진 영수증도 그 안에 있을 거예요.' },
+    { speaker: 'B', line: '제가 찾아볼게요.' },
+    { action: '봉투를 뒤집어 영수증을 꺼낸다.' },
+    { speaker: 'A', line: '거기 있었네요.' },
+  ];
+  const script = { episodes: [{ ep: 1, scenes: [{ flow }] }] };
+  const cuts = [4, 4, 2.51, 2.53, 1.5].map((seconds, index) => ({
+    seconds, beats: [index + 1, index + 1], characters: ['A', 'B'],
+    title: `장부 확인 ${index + 1}`, action: flow[index].action || '장부를 본다.',
+  }));
+  cuts[0].editCue = '시선이 내려가면 장부 너머로 화자를 다시 잡는다.';
+  const board = { source: '사라진 영수증', episodes: [{ ep: 1, segments: [{ id: 'E01-01', sceneIndex: 1, cuts }] }] };
+  const names = { char: id => id === 'A' ? '서영' : '정민', scene: () => '가게', prop: id => id };
+  const pack = handoffFiles(board, script, { names });
+  const cards = pack.flow.cards;
+  assert.deepEqual(cards.map(c => [c.shots, c.seconds, c.length]), [[2, 8, 8], [2, 5.04, 6], [1, 1.5, 4]]);
+  assert.match(cards[0].prompt, /콘티 컷 01 · 0~4초.*장부부터 확인해 주세요.*시선이 내려가면.*콘티 컷 02 · 4~8초.*어제 빠진 영수증/);
+  assert.match(cards[1].prompt, /콘티 컷 03 · 0~2.51초.*정민이.*제가 찾아볼게요.*콘티 컷 04 · 2.51~5.04초.*봉투를 뒤집어.*대사 없음/);
+  assert.match(cards[2].prompt, /콘티 컷 05 · 0~1.5초.*서영이.*거기 있었네요/);
+  assert.ok(cards.every(card => pack.flow.markdown.includes(card.prompt)));
+  assert.match(pack.flow.markdown, /생성 길이 6초 · 편집에 쓸 길이 5.04초/);
+  for (const output of [cards.map(c => c.prompt).join(' '), pack.higgsfield.script]) {
+    let cursor = 0;
+    for (const beat of flow) {
+      const text = beat.line ?? beat.action;
+      const pos = output.indexOf(text, cursor);
+      assert.ok(pos >= cursor, text);
+      if (beat.line) assert.equal(output.split(text).length, 2, '대사는 배정한 위치에 한 번만 나온다.');
+      cursor = pos + text.length;
+    }
+  }
+  assert.match(pack.higgsfield.script, /콘티 컷 03 · 8~10.51초[^\n]*\n화자 순서 · 정민/);
+  assert.match(pack.higgsfield.script, /콘티 컷 04 · 10.51~13.04초[^\n]*\n대사 없음/);
+  assert.match(pack.higgsfield.script, /콘티 컷 05 · 13.04~14.54초[^\n]*\n화자 순서 · 서영/);
+  assert.match(pack.higgsfield.checklist, /컷 04 · 2.53초.*대사 없이 행동만/);
+  const common = pack.files.find(file => file.path === '대본과-콘티.txt').content;
+  assert.equal(commonSheet(board, courseCuts(board, script, names), { names }), common);
+  const rows = common.split('\n').filter(row => row.startsWith('콘티 컷 '));
+  assert.equal(rows.length, 5);
+  assert.match(rows[1], /컷 02 · 4~8초 \(4초\).*장부를 본다.*서영 “어제 빠진 영수증/);
+  assert.match(rows[3], /컷 04 · 10.51~13.04초 \(2.53초\).*봉투를 뒤집어.*대사 없음/);
+});
 
 test('대본 접수부터 요청 재개와 합본 전달까지', t => {
   const root = fileURLToPath(new URL('../', import.meta.url));
