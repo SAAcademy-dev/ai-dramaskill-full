@@ -350,7 +350,8 @@ for (const [bad, why] of [
   ["젊은 여성이 3초 동안 달렸다", "초 단위로 기록됨"],
   ["00:03 젊은 여자가 멈춘다", "타임코드를 썼다"],
   ["【숏1】젊은 여자가 멈춘다", "카메라라는 번호를 썼습니다"],
-  ['젊은 여성이 멈춘다（구도 참조 @图片2）', '이미지 참조를 직접 쓴 경우'],
+  ['젊은 여성이 멈춘다（구도 참조 @이미지2）', '이미지 참조를 직접 쓴 경우'],
+  ['젊은 여성이 멈춘다（구도 참조 @\u56fe\u72472）', '이전 이미지 참조 표기를 직접 쓴 경우'],
   ["[샷 2] 멈춰선 젊은 여성", "H3 태그를 작성했습니다."],
   ["그 젊은 여자는 {문제 없어요}라고 말했습니다.", "내가 직접 글을 썼습니다. {}"],
 ]) {
@@ -591,7 +592,7 @@ eq(GATE_LOG, '.gates.jsonl', "로그 파일 이름이 수정되었습니다.");
   // 참고 사진 경로(스토리보드 없음): 장면 → 캐릭터 → 소품, 이름은 첨부 태그입니다.
   const e06 = build('E01-06');
   eq(e06.refs.map((r) => r.label).join(','), '페리 선실,심지유,호 영감,주 노인,낡은 여행가방', "부착 순서 : 장면 → 캐릭터(첫 등장 순서) → 소품");
-  ok(!/^@\[图片\d+\] =/mu.test(e06.prompt), '프롬프트에 첨부 선언 줄이 없습니다.');
+  ok(!/^@\[이미지\d+\] =/mu.test(e06.prompt), '프롬프트에 첨부 선언 줄이 없습니다.');
   ok(e06.refs.every((r) => r.kind === 'sheet' && r.file.endsWith('-sheet.png')), "참조 사진 경로는 설정 사진과 함께 걸려있습니다.");
   ok(e06.prompt.includes(`【인물 관계와 구도 논리】\n${segOf('E01-06').blocking}`), "세그먼트 수준의 이동은 그대로 수행됩니다.");
   eq((e06.prompt.match(/【숏\d+】/g) ?? []).length, 4, "[숏k]가 잘릴 때마다 프로그램에 의해 숫자가 추가됩니다.");
@@ -623,12 +624,12 @@ eq(GATE_LOG, '.gates.jsonl', "로그 파일 이름이 수정되었습니다.");
   {
     const all = build('E01-10', { image: (kind, rel) => (kind === 'frame' ? rel : null) });
     eq(all.refs.map((r) => r.file).join(','), 'E01-10/f1.png,E01-10/f2.png', "스토리보드 경로는 스토리보드만 정지합니다.");
-    ok(all.prompt.includes('（구도 참조 @图片1）') && all.prompt.includes('（구도 참조 @图片2）'), "각 샷에 대해 어떤 샷이 구성의 참조로 사용되었는지 표시합니다.");
+    ok(all.prompt.includes('（구도 참조 @이미지1）') && all.prompt.includes('（구도 참조 @이미지2）'), "각 샷에 대해 어떤 샷이 구성의 참조로 사용되었는지 표시합니다.");
   }
   {
     const part = build('E01-10', { image: (kind, rel) => (rel === 'E01-10/f2.png' ? rel : null) });
     eq(part.refs.map((r) => r.kind).join(','), 'sheet,sheet,sheet,frame', "불완전한 스토리보드: 설정 그림이 앞쪽에 있고 기존 스토리보드가 뒤쪽에 있습니다.");
-    ok(part.prompt.includes('（구도 참조 @图片4）') && !part.prompt.split('【숏2】')[0].includes("구성 참고"), "사진이 포함된 샷만 구도 참조를 나타냅니다.");
+    ok(part.prompt.includes('（구도 참조 @이미지4）') && !part.prompt.split('【숏2】')[0].includes("구성 참고"), "사진이 포함된 샷만 구도 참조를 나타냅니다.");
   }
   // 이름은 첨부문과 위치에만 나오며, 본문에는 카메라가 나오지 않습니다.
   {
@@ -672,8 +673,8 @@ eq(GATE_LOG, '.gates.jsonl', "로그 파일 이름이 수정되었습니다.");
   ok(!pack.files.some((f) => f.path.endsWith('prompt.md')), "Seedance 패키지에는 H3 Prompt.md가 없습니다.");
   const md = pack.files.find((f) => f.path === 'sd/E01-06/seedance.md').content;
   ok(md.startsWith('# E01-06 · Seedance 프롬프트'), "제목이 있는 Seedance.md");
-  ok(md.includes('- @图片2 = 심지유 → ref-2.png'), "헤더에는 각 첨부 파일에 해당하는 패키지의 파일이 나열됩니다.");
-  ok(md.includes('- @图片3 = 호 영감 → ref-3.png(없음)'), "찾을 수 없는 첨부 파일은 \"누락\"으로 표시됩니다.");
+  ok(md.includes('- @이미지2 = 심지유 → ref-2.png'), "헤더에는 각 첨부 파일에 해당하는 패키지의 파일이 나열됩니다.");
+  ok(md.includes('- @이미지3 = 호 영감 → ref-3.png(없음)'), "찾을 수 없는 첨부 파일은 \"누락\"으로 표시됩니다.");
   ok(md.includes('시각 스타일'), "그림의 스타일이 가방에 없다는 것이 분명합니다");
   ok(md.includes('---\n\n【인물 관계와 구도 논리】'), '구분선 바로 아래에서 프롬프트가 시작합니다.');
   const m = pack.manifest.find((x) => x.segment === 'E01-06');
@@ -1083,9 +1084,9 @@ non_diegetic_music: N/A`;
     ok(sd.prompt.includes('대사: {배 떠납니다, 서두르세요.}'), 'ko Seedance: 대사는 {} 에 글자 그대로');
     ok(sd.prompt.includes('안정성: 약간 흔들림'), 'ko Seedance: 안정성 enum 한국어');
     ok(sd.prompt.endsWith(`【제약】\n1. ${SEEDANCE_NO_SUBTITLES}`), 'ko Seedance: 한국어 제약, 1인 컷만 있으면 쌍둥이 금지 없음');
-    ok(!/[一-鿿]/.test(sd.prompt.replace(/@图片\d+/g, '')), 'ko Seedance 뼈대에 한자 없음(플랫폼 토큰 @图片N 제외)');
+    ok(!/[一-鿿]/.test(sd.prompt), 'ko Seedance 프롬프트에 한자 없음');
     const pack = exportPack(KB, KS, { protocol: 'seedance' });
-    ok(pack.manifest[0].attachments[0].ref === '@图片1', 'ko 보드의 Seedance manifest 참조 표기');
+    ok(pack.manifest[0].attachments[0].ref === '@이미지1', 'ko 보드의 Seedance manifest 참조 표기');
     ok(pack.files[0].content.startsWith('# E01-01 · Seedance 프롬프트'), 'export 머리말 기본 한국어');
     const h3pack = exportPack(KB, KS, {});
     ok(h3pack.files[0].content.includes('Picture 1 = f1.png(**첫 프레임**, 0.00초 고정)'), 'H3 prompt.md 머리말 한국어');
