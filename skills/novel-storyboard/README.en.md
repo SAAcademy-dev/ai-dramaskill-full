@@ -2,17 +2,17 @@
 
 # novel-storyboard
 
-Storyboarding for AI short drama: turns novel-script's beat flow into a worklist you can hand straight to a video model. This is the first layer in the pipeline that talks directly to that model, and the premise is baked in: **shots are generated, so one more cut costs almost nothing** — and the short-drama attention span runs on ~3-second cuts. Hence a three-level structure:
+Build the storyboard from the script. Choose what the audience learns in each shot and the action or sound that motivates the next cut. Then group shots into video generation requests. See the [storyboard generation prompt](references/generation-prompt.md).
 
 ```
 segment = one video-generation call, ≤ 15s, never crosses scenes
- ├─ cuts × 3–5 = intra-segment edits, 2–5s each (hard gate), each claiming script beats
+ ├─ cuts      = one or more shots covering consecutive script beats
  ├─ frames    = one keyframe per cut: the master frame pinned at 0.00s,
  │              sub-frames pinned at their own cut marks
  └─ H3 prompt = one per segment; multi-picture alignment + [Shot k] cut times audited verbatim
 ```
 
-- **A dialogue's shot–reverse-shot lives inside one segment, one generation** — wide, close on A, close on B are separate 2–5s cuts, each composition controlled by its own storyboard frame instead of gambling on prose
+- **Dialogue coverage** can stay on one shot. Cut to the listener when their reaction changes what the audience understands.
 - **The alignment instruction is derived, not written** — the multi-picture line (`Picture 2 aligns with the 3.00-second mark…`) and every `[Shot k] At 00:0X.XXX` cut time are computed from cut durations, and validate audits them **character for character**: change a duration without updating the prompt and it blocks
 - **H3 prompts default to English, with one shot per line.** Keep dialogue, lyrics, and on-screen text in their original language. Use `<d>[Korean] …</d>` for Korean dialogue and `promptLang: 'ko'` for a Korean prompt. See [H3 prompt format](references/h3-prompt.md).
 - **Frames are asset composition, not invention** — every frame carries a reference manifest: the scene / character / prop sheets it must be built from. **This skill does not generate the images**; the prompt and that manifest are the deliverable
@@ -28,7 +28,7 @@ Same stance as the other four skills in this repo: **a checklist the model grade
 | --- | --- |
 | **Full beat coverage** | every script beat claimed exactly once, in order, contiguous, cut-level |
 | Segment duration | 0 < Σcuts ≤ 15s (the single-generation cap; tune `params.maxSegmentSeconds`) |
-| **Cut duration** | every cut 2–5s — the ~3s rhythm is a **hard gate**, not advice |
+| **Cut duration** | Each cut fits the project's `minCutSeconds` and `maxCutSeconds`. The validation defaults are 2 and 5 seconds. Adjust them to the planned action and dialogue. |
 | Dialogue fits | dialogue seconds of claimed beats ≤ cut seconds, per cut |
 | Episode total | Σ segments within ±15% of the script's `targetSeconds` |
 | On-screen cap | ≤ 3 characters per cut, more requires a breakdown note |
@@ -111,7 +111,7 @@ node scripts/novel-storyboard.mjs export sb.json --script script.json   # per-se
 - Lip-sync is out of scope for now — that belongs to the generation pipeline
 - Seconds are a **generation order, not an estimate**; tune the segment cap and cut-rhythm range in `params` per your model
 - Report UI ships in Korean (default) and English — pick with `--lang`; the prompt language is controlled separately by `promptLang` (English by default)
-- Generate the first segment's full frame set (3–5 images) for approval before committing — one episode is ~30–40 frames, and a wrong art direction wastes the batch
+- Plan each segment's keyframes from its actual shot count.
 
 ## Selftest
 

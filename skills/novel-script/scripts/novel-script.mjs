@@ -31,7 +31,7 @@ export const DEFAULT_PARAMS = {
   ...SPEECH_DEFAULTS.ko,
   actionSeconds: 2.5,  // 액션 비트 하나의 추정 시간
   tolerance: 0.15,     // 러닝타임 허용 오차 ±15%
-  hookWindow: 3,       // 오프닝 훅은 회차 전체 앞 몇 비트 안에 — 숏드라마는 첫 3초가 승부
+  hookWindow: 3,       // 도입을 확인할 비트 수
 };
 
 
@@ -158,7 +158,7 @@ const DIAG = {
     gDuration: (tol) => `회차별 러닝타임이 목표 ±${tol}% 이내`,
     gLineLength: (max) => `대사 한 줄 ≤ ${max}자`,
     gSpeaker: '화자가 이 씬 인물에 있거나 보이스오버 VO로 명시됨',
-    gHookCliff: '회차마다 오프닝 훅과 엔딩 클리프행어가 문서에 적혀 있음',
+    gHookCliff: '회차마다 도입과 결말에서 전달할 내용이 적혀 있음',
     gHookOpen: (w) => `훅의 구체적 이미지가 회차 전체 앞 ${w}비트 안에 나옴(hookBeat 지정)`,
     gHasAction: '씬마다 액션 비트 최소 1개 — 대사만 있는 씬은 라디오 드라마',
     gActionProse: '액션은 서술체, 대사는 대사 항목에만',
@@ -423,7 +423,7 @@ const GATE_LABELS_EN = {
   'duration': 'Episode duration within ±{0}% of target',
   'line-length': 'Every line ≤ {0} characters',
   'speaker': 'Speaker is in the scene cast, or explicitly marked V.O.',
-  'hook-cliff': 'Hook and cliffhanger on paper for every episode',
+  'hook-cliff': 'Opening and ending described for every episode',
   'hook-open': 'The hook\'s concrete image lands within the first {0} beats (claimed by hookBeat)',
   'has-action': 'At least one action beat per scene — a dialogue-only scene is radio drama',
   'action-prose': 'Action in narrative prose; dialogue only in dialogue entries',
@@ -481,7 +481,7 @@ const I18N = {
     hookLabel: '오프닝 훅',
     hookAt: (sc, b) => `${sc}씬 ${b}비트에서 제시`,
     voiceBtn: '보이스 프롬프트',
-    cliffLabel: '엔딩 클리프행어',
+    cliffLabel: '회차 결말',
     beatsLabel: '지정한 사이다 포인트',
     estLabel: (est, target) => `예상 ${est}초${target ? ` / 목표 ${target}초` : ''}`,
     sceneHead: (i) => `${i}씬`,
@@ -537,7 +537,7 @@ const I18N = {
     hookLabel: 'Cold open hook',
     hookAt: (sc, b) => `lands at scene ${sc}, beat ${b}`,
     voiceBtn: 'Voice prompt',
-    cliffLabel: 'Cliffhanger',
+    cliffLabel: 'Episode ending',
     beatsLabel: 'Beats claimed',
     estLabel: (est, target) => `est. ${est}s${target ? ` / target ${target}s` : ''}`,
     sceneHead: (i) => `Scene ${i}`,

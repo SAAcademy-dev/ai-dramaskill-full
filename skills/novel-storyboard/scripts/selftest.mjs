@@ -735,6 +735,7 @@ eq(seeded.episodes[0].segments.length, 0, "모델이 잘라낼 수 있도록 세
 eq(seeded.episodes[0].seedScenes.length, 2, "두 세션으로 구성된 작업 보고서");
 eq(seeded.episodes[0].seedScenes[0].beats.length, 13, "모든 비트가 포함된 원고");
 ok(seeded.episodes[0].seedScenes[0].beats[0].seconds > 0, "비트당 초");
+eq(seeded.episodes[0].seedScenes[0].beats[2].delivery, SCRIPT.episodes[0].scenes[0].flow[2].delivery, "대본의 연기 지시를 콘티 초안에 전달한다");
 eq(seedFromScript(SCRIPT, [2, 3]).episodes.map((e) => e.ep).join(','), '2,3', "--eps 간격 필터링");
 eq(seedFromScript(SCRIPT, null, '9:16').aspectRatio, '9:16', "--aspect는 공식 수직 화면 형식을 작성합니다.");
 ok((() => { try { seedFromScript(SCRIPT, null, '1:1'); return false; } catch (e) { return /aspectRatio/.test(e.message); } })(), "시드는 지원되지 않는 프레임을 거부합니다.");
