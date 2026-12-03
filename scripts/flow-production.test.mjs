@@ -281,7 +281,7 @@ test('2화만 넘겨 실제로 합치고 1화의 기존 합본과 구별한다',
   const s2 = structuredClone(script.episodes[0]);
   s2.ep = 2;
   s2.scenes[0].flow.length = 1;
-  script.episodes.push(s2);
+  script.episodes = script.episodes.map(ep => ep.ep === s2.ep ? s2 : ep);
   request('제작 회차: 2화\n영상 모델: Omni Flash 1.2');
   save();
   fill();
@@ -297,9 +297,41 @@ test('2화만 넘겨 실제로 합치고 1화의 기존 합본과 구별한다',
   assert.equal(joined.plannedDuration, 4);
   assert.equal(joined.duration, 4);
   assert.equal(joined.stage, '검수 대기');
+  assert.equal(joined.episode, 2);
+  const inputs = json(path('합본기록.json')).inputs;
+  assert.ok(Object.hasOwn(inputs, step.currentCard.clip));
+  assert.ok(!Object.hasOwn(inputs, 'clips/flow/E01-01.mp4'));
+  assert.equal(advance().id, joined.id);
   request('제작 회차: 1화');
   assert.equal(advance().stage, '합본 회차·버전 확인');
   assert.equal(readFileSync(path('clips/flow/E01-01.mp4'), 'utf8'), '다른 회차');
+});
+
+test('F08 · 15초 Flow 콘티에 1초만 돌아오거나 대사 카드가 무음이면 합치기 전에 멈춘다', t => {
+  const { path, fill, advance } = fixture(t);
+  fill();
+  const { cards } = advance();
+  assert.deepEqual(cards.map(c => c.seconds), [3, 3, 4, 5]);
+  const clip = (card, seconds, audio) => ff('-f', 'lavfi', '-i', 'color=blue:s=32x32:r=24',
+    '-f', 'lavfi', '-i', audio, '-t', String(seconds), path(card.clip));
+  for (const card of cards) clip(card, 0.25, 'sine');
+  const short = advance();
+  assert.equal(short.stage, '클립 편집');
+  assert.equal(short.edits.reduce((n, e) => n + e.sourceSeconds, 0), 1);
+  assert.equal(short.edits.reduce((n, e) => n + e.plannedSeconds, 0), 15);
+  assert.ok(!existsSync(path('final.mp4')));
+  const dialogue = cards.find(c => c.sourceCuts.includes(3));
+  for (const card of cards) clip(card, card.seconds + (card === dialogue ? 1 : 0), card === dialogue ? 'sine=duration=0.5,apad' : 'sine');
+  put(path('clips/flow/편집구간.json'), { [dialogue.expected.unit]: { sourceIn: 1, sourceOut: dialogue.seconds + 1 } });
+  const silent = advance();
+  assert.equal(silent.stage, '클립 편집');
+  assert.deepEqual(silent.edits.map(e => e.clip), [dialogue.clip]);
+  assert.match(silent.edits[0].audioIssue, /3번 대사 컷\(1–5초\).*무음/);
+  assert.ok(!existsSync(path('final.mp4')));
+  clip(dialogue, dialogue.seconds + 1, 'sine');
+  const review = advance();
+  assert.deepEqual([review.stage, review.episode, review.plannedDuration, review.duration], ['검수 대기', 1, 15, 15]);
+  assert.equal(advance().id, review.id);
 });
 
 test('대본·참고 링크·참고 영상에서 시작할 때 예정된 Flow 입력 위치를 보여 준다', t => {

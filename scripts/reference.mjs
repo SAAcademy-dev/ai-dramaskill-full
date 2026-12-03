@@ -16,9 +16,10 @@
  */
 
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { readJson, readText } from './project-files.mjs';
 
 export const VIDEO_EXT = /\.(mp4|mov|webm|m4v)$/i;
 export const MODES = ['참고해서 제작', '얼굴만 교체'];
@@ -225,7 +226,7 @@ export function advanceReference(project, { threshold = 0.3 } = {}) {
     };
   }
   let ref;
-  try { ref = JSON.parse(readFileSync(refPath, 'utf8').replace(/^﻿/, '')); }
+  try { ref = readJson(refPath); }
   catch (error) { throw new Error(`reference.json의 JSON 형식을 확인하세요. ${error.message}`); }
   const problems = checkReference(ref);
   if (problems.length) return { stage: '레퍼런스 분석', next: 'reference.json의 빈 칸을 채우세요.', file: 'reference.json', problems };
@@ -236,8 +237,8 @@ export function advanceReference(project, { threshold = 0.3 } = {}) {
   const src = join(project, 'source.txt');
   const generated = sourceText(ref);
   const base = join(project, 'reference-source.base.txt');
-  const previous = existsSync(base) ? readFileSync(base, 'utf8') : null;
-  const current = existsSync(src) ? readFileSync(src, 'utf8') : null;
+  const previous = existsSync(base) ? readText(base) : null;
+  const current = existsSync(src) ? readText(src) : null;
   if (current === null || current === previous || current === generated) {
     if (current !== generated) writeFileSync(src, generated);
     if (previous !== generated) writeFileSync(base, generated);
