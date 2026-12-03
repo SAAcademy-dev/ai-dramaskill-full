@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 function timecode(seconds) {
@@ -22,7 +22,7 @@ export function captureTransitions(project, id, videoIndex, marks) {
     throw new Error('최종 영상의 프레임 표시 시각을 확인할 수 없습니다.');
   }
 
-  const folder = `검수프레임/${id}`;
+  const folder = `검수프레임/${id.slice(0, 16)}`;
   function frameRecord(frame) {
     const seconds = times[frame] / 1e6;
     return { frame, seconds, timecode: timecode(seconds), image: `${folder}/frame-${frame}.png` };
@@ -48,5 +48,6 @@ export function captureTransitions(project, id, videoIndex, marks) {
     if (!indices.every((_, i) => existsSync(join(temp, `${i}.png`)))) throw new Error('요청한 검수 프레임 중 일부를 추출하지 못했습니다.');
     indices.forEach((index, i) => renameSync(join(temp, `${i}.png`), join(dest, `frame-${index}.png`)));
   } finally { rmSync(temp, { recursive: true, force: true }); }
-  return records;
+  return records.map(pair => ({ ...pair, identicalFrames:
+    readFileSync(join(project, pair.before.image)).equals(readFileSync(join(project, pair.after.image))) }));
 }
