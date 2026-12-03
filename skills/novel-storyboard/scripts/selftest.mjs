@@ -1105,4 +1105,32 @@ non_diegetic_music: N/A`;
   ok(GATE_MSG.ko, '한국어 검증 메시지 표');
 }
 
+{
+  const { handoffFiles } = await import('./handoff.mjs');
+  const board = { source: '닫히는 창구', episodes: [{ ep: 1, segments: [{
+    id: 'E01-01', sceneIndex: 1, soundscape: '환풍기 소리', cuts: [
+      { seconds: 3, beats: [1, 1], characters: ['C01'], action: '고개를 든다.', sfx: '종이 넘기는 소리', note: '제작자 내부 메모' },
+      { seconds: 2, beats: [2, 2], characters: ['C01'], action: '창구를 닫는다.', sfx: '걸쇠 소리', editCue: '걸쇠가 잠기는 순간 암전한다.' },
+    ],
+  }] }] };
+  const script = { episodes: [{ ep: 1, scenes: [{ flow: [{ speaker: 'C01', line: '마감입니다.' }, { action: '창구를 닫는다.' }] }] }] };
+  const names = { char: () => '서연', scene: () => '창구', prop: id => id };
+  const { flow, higgsfield } = handoffFiles(board, script, { names });
+  eq(flow.cards.length, 1, '대사와 무언 반응 한 카드');
+  for (const text of [flow.cards[0].prompt, higgsfield.script.split('컷별 연출')[1]]) {
+    const order = ['환풍기 소리', '고개를 든다', '종이 넘기는 소리', '창구를 닫는다', '걸쇠 소리', '걸쇠가 잠기는 순간 암전'];
+    let pos = -1;
+    for (const phrase of order) {
+      const next = text.indexOf(phrase, pos + 1);
+      ok(next > pos, `구간·컷 순서로 전달: ${phrase}`);
+      pos = next;
+    }
+    ok(!text.includes('제작자 내부 메모') && !text.includes('음악:'), '내부 메모와 미지정 음악 제외');
+  }
+  ok(flow.cards[0].prompt.indexOf('마감입니다.') < flow.cards[0].prompt.indexOf('종이 넘기는 소리'), '말하는 컷의 효과음 보존');
+  board.episodes[0].segments[0].music = '승인한 피아노 한 음';
+  const musical = handoffFiles(board, script, { names });
+  ok([musical.flow.cards[0].prompt, musical.higgsfield.script].every(s => s.includes('승인한 피아노 한 음')), '지정된 음악 전달');
+}
+
 console.log(`✓ ${passed}개 자체 테스트 모두 통과`);
