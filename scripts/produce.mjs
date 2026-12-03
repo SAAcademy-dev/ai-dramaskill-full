@@ -14,9 +14,9 @@ const stages = [
   ['outline.json', '작품 개요 정리', '원문의 사건 순서와 결말을 보존하세요. 인물의 처지를 드러낼 첫 행동과 바로 이어질 갈등을 짚고, 사용자가 지정했을 때만 목표 분량을 기록하세요.'],
   ['cast.json', '인물 설정', '배역과 인물별 기준 이미지 프롬프트를 작성하세요.'],
   ['art.json', '장소와 소품 설정', '장소와 소품별 기준 이미지 프롬프트를 작성하세요.'],
-  ['script.json', '대본 정리', '원래 대사와 순서를 유지해 대본을 구조화하세요.'],
+  ['script.json', '대본 정리', { skill: 'novel-script' }],
   ['staging.json', '장면별 인물 배치와 동선 정리', '장면마다 인물 위치와 동선을 정리하세요.'],
-  ['storyboard.json', '컷별 콘티 작성', '첫 행동의 뜻이 읽히면 갈등으로 이어가세요. 확정 대사와 지정 동작을 살리면서 같은 뜻의 표정이나 설명용 이동은 덜고 결과로 연결하세요. 반전이 있으면 말끝을 살리고 상대의 반응이 읽힐 때 마치세요. 이 작품에서 고른 전환 시점과 남길 행동을 해당 컷의 editCue에, 필요한 효과음을 sfx에 적으세요.'],
+  ['storyboard.json', '컷별 콘티 작성', { skill: 'novel-storyboard' }],
 ];
 
 /** 제작요청.md의 「경로: …」 줄 → 'flow' | 'higgsfield' | 'other' | null */
@@ -73,11 +73,15 @@ function advance(project, done) {
   }
   let completed;
   for (const [file, label, instruction] of stages) {
-    if (!existsSync(path(file))) return {
-      stage: '자료 준비', actor: 'agent', route, file, destination: INPUT_GUIDE[route],
-      announcement: completed ? `완료한 작업 · ${completed} / 다음 작업 · ${label}` : `먼저 ${label}부터 진행합니다.`,
-      next: `${instruction} ${file}을 저장한 뒤 같은 작품 폴더에 produce.mjs를 다시 실행해 다음 단계를 진행하세요.`,
-    };
+    if (!existsSync(path(file))) {
+      const task = typeof instruction === 'string' ? instruction
+        : readFileSync(join(root, 'skills', instruction.skill, 'references', 'generation-prompt.md'), 'utf8').trim();
+      return {
+        stage: '자료 준비', actor: 'agent', route, file, destination: INPUT_GUIDE[route],
+        announcement: completed ? `완료한 작업 · ${completed} / 다음 작업 · ${label}` : `먼저 ${label}부터 진행합니다.`,
+        next: `${task}\n\n${file}을 저장한 뒤 같은 작품 폴더에 produce.mjs를 다시 실행해 다음 단계를 진행하세요.`,
+      };
+    }
     if (!read(file).trim()) throw new Error(`${file} 파일이 비어 있습니다.`);
     if (file.endsWith('.json')) {
       try { JSON.parse(read(file)); }

@@ -6,9 +6,9 @@ Screenwriting for AI short drama: turns novel-outline's per-episode synopses int
 
 One line is held firmly though: **dialogue is structured data, not prose.**
 
-- **Beat flow** — every scene is an alternating sequence of action beats and dialogue lines: one event per action beat (narrative prose), every line carrying its speaker and delivery note. Lines feed straight into per-line TTS; action beats are what the picture has to do
-- **Per-episode time budget** — dialogue converts at reading speed (7.15 non-space characters per second by default, equivalent to 1.1× standard speech), action at a fixed per-beat estimate (2.5s). Every episode must land within ±15% of target. **A three-minute episode is three minutes** — overruns are caught here, not in the generation pipeline
-- **Hook + cliffhanger** — on paper for every episode, and **the hook is the first beat, not a label**: `hookBeat` claims its concrete image, gated to the episode's first 3 beats (cold open); beats promised by the outline must be claimed by actual scenes
+- **Beat flow** — record visible actions and dialogue in story order. Put gestures performed during a line in its delivery note.
+- **Running time** — estimate dialogue at 7.15 non-space characters per second by default (1.1× standard speech) and standalone actions at 2.5 seconds per beat. Check the estimate against a target only when the user specifies one.
+- **Opening and ending** — `hookBeat` locates the opening within the first three beats by default. The last beat can resolve the story or leave a question for the next episode.
 - **Voice-over convention** — `VO` marks inner voice and narration, whose voice goes in the delivery note; the line book groups VO separately
 
 Outputs `script.json`, a Markdown script, and a self-contained `script-report.html`:
@@ -23,7 +23,7 @@ Same stance as the other three skills in this repo: **a checklist the model grad
 | **Episode duration** | estimate within ±15% of `targetSeconds` (speed, per-beat seconds and tolerance all tunable via `params`) |
 | Line length | ≤ 50 characters excluding spaces — a line you can't say in one breath can't be generated either |
 | Speaker legality | speaker must be in the scene's cast, or explicitly `VO` |
-| Hook & cliff on paper | `hook` / `cliff` required per episode |
+| Opening and ending | `hook` and `cliff` describe what opens and closes each episode |
 | **Hook lands in the first 3 beats** | `hookBeat` claims where the hook's concrete image appears — the cold open is a gate, not a habit, so the hook and the actual opening can never drift apart |
 | **At least one action beat per scene** | a dialogue-only scene is radio drama — nothing for the picture to do |
 | Narrative action | no quoted dialogue inside action beats — lines only live in dialogue entries |

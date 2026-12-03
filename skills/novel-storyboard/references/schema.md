@@ -46,7 +46,7 @@ H3 프롬프트 언어는 `promptLang`으로 정합니다. 영어가 기본이�
 | 필드 | 타입 | 설명 |
 | --- | --- | --- |
 | `beats` | [int, int] | 그 씬의 몇 번째 비트부터 몇 번째 비트까지 맡는지(양 끝 포함). **모든 비트는 정확히 한 컷이 맡아야 하며**, 순서대로, 연속으로 |
-| `seconds` | number | 컷 길이 2–5초 — 숏드라마의 주의 리듬은 하드 게이트다. 맡은 비트의 대사 초 수가 들어가야 한다 |
+| `seconds` | number | 해당 비트의 대사와 행동을 보여 줄 시간. 콘티의 `params.minCutSeconds`–`params.maxCutSeconds` 범위에서 검증하며 기본값은 2–5초입니다. |
 | `size` | 열거형 | 숏 사이즈: `extreme-wide` 익스트림 와이드샷(익스트림 와이드샷)/ `medium` 미디엄샷(미디엄샷) / `close`(클로즈업) / `extreme-close`Z(익스트림 클로즈업) |
 | `camera` | enum | 카메라 무빙, **H3 공식 어휘표를 그대로 쓴다**(문자열 그대로): `Static Shot` `Push In` `Pull Out` `Zoom In/Out` `Pan Left/Right` `Truck Left/Right` `Tilt Up/Down` `Pedestal Up/Down` `Arc Shot` `Tracking Shot` `Shake Slightly/Strongly` `POV` `Roll Clockwise/Counterclockwise` |
 | `characters` | string[] | 화면 안 인물(C 번호), 대본 해당 씬 인물의 부분집합이어야 함. 빈 화면이면 빈 배열. `maxOnScreen` 을 넘으면 `note` 필수 |

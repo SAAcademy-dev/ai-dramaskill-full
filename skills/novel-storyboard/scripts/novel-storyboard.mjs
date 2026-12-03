@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
  * AI 스킷의 전제는 내 뼈에 새겨져 있으며, 3층 구조는 다음과 같습니다.
  *
  *   세그먼트 = 비디오 생성 호출, 상한은 모델의 단일 세그먼트 길이입니다(기본값 15초).
- *   컷 = 세그먼트 내의 컷, 2~5초 – 촌극 청중의 주의 집중 시간
+ *   컷 = 세그먼트 안에서 한 구도로 보여 주는 단위
  *   스토리보드 = 각 스토리보드에 대해 하나의 키프레임: 첫 번째 스토리보드는 기본 스토리보드입니다(다음에 고정됨).
  *                  0.00초), 나머지는 하위 스토리보드입니다(각각 자체 컷오프 순간이 정해져 있음).
  *
@@ -26,7 +26,7 @@ import { fileURLToPath } from 'node:url';
 export const DEFAULT_PARAMS = {
   maxSegmentSeconds: 15, // 비디오 모델 단일 세그먼트 생성 상한(초)
   minCutSeconds: 2,      // 단일 스토리보드의 하한
-  maxCutSeconds: 5,      // 스토리보드 한 장의 상한 - 약 3초가 짧은 연극의 숨결
+  maxCutSeconds: 5,      // 작품의 편집에 맞게 조정하는 컷 길이 상한(초)
   maxOnScreen: 3,        // 단일 스토리보드에는 동일한 프레임에 참여할 수 있는 최대 인원이 있습니다. 한계를 초과하는 경우 분해 지침을 제공해야 합니다.
   tolerance: 0.15,       // 스크립트 목표에 대한 총 에피소드 길이의 허용 범위
 };
@@ -1090,6 +1090,7 @@ export function seedFromScript(script, epRange = null, aspectRatio = '16:9') {
           kind: b.kind,
           seconds: b.seconds,
           ...(b.speaker ? { speaker: b.speaker } : {}),
+          ...(b.delivery ? { delivery: b.delivery } : {}),
           text: b.text,
         })),
       })),

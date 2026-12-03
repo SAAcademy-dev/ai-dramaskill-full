@@ -11,9 +11,9 @@ node scripts/novel-script.mjs checkup script.json --outline outline.json --art a
 node scripts/novel-script.mjs render script.json --html --outline outline.json --art art.json --cast cast.json > script-report.html
 ```
 
-`seed`가 목표 시간, 훅과 클리프행어, 인물·장소 후보를 가져옵니다. 각 씬에는 화면에서 보이는 행동을 적고, 대사는 화자와 본문을 별도 필드로 저장합니다. 훅이 나타나는 비트는 `hookBeat`로 지정합니다.
+`seed`가 개요에 지정된 목표 시간, 도입과 결말, 인물·장소 후보를 가져옵니다. [대본 생성 프롬프트](references/generation-prompt.md)로 씬별 행동과 대사를 작성합니다. 도입이 나타나는 비트는 `hookBeat`로 지정합니다.
 
-기본 추정치는 공백을 제외한 대사 초당 7.15자(기준 속도의 1.1배)와 행동 비트당 2.5초입니다. 대사 한 줄은 공백 제외 50자 이내, 회차 추정 시간은 목표의 ±15% 이내입니다. 작품에 따라 `params`로 조정할 수 있습니다.
+기본 추정치는 공백을 제외한 대사 초당 7.15자(기준 속도의 1.1배)와 행동 비트당 2.5초입니다. 대사 한 줄은 공백 제외 50자 이내이며, 목표가 있을 때만 회차 추정 시간을 목표의 ±15% 범위와 대조합니다. 작품에 따라 `params`로 조정할 수 있습니다.
 
 보고서에는 회차별 대본, 러닝타임 막대, 씬 목록, 인물별 대사집과 검증 결과가 들어갑니다. `--cast`를 주면 인물별 TTS 프롬프트도 표시합니다. 영어 화면은 `--lang en`으로 고릅니다.
 

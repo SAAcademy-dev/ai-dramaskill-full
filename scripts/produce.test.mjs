@@ -36,9 +36,14 @@ test('대본 접수부터 요청 재개와 합본 전달까지', t => {
   const outlineStep = advance();
   assert.equal(outlineStep.file, 'outline.json');
   assert.match(outlineStep.next, /첫 행동.*갈등/);
-  for (const name of ['outline', 'cast', 'art', 'script']) {
+  for (const name of ['outline', 'cast', 'art']) {
     copyFileSync(join(root, 'skills/novel-storyboard/references/test-fixtures/upstream', `나루터-${name}.json`), path(name + '.json'));
   }
+  const promptFor = skill => readFileSync(join(root, 'skills', skill, 'references/generation-prompt.md'), 'utf8').trim();
+  const scriptStep = advance();
+  assert.equal(scriptStep.file, 'script.json');
+  assert.ok(scriptStep.next.includes(promptFor('novel-script')));
+  copyFileSync(join(root, 'skills/novel-storyboard/references/test-fixtures/upstream/나루터-script.json'), path('script.json'));
   const afterScript = advance();
   assert.equal(afterScript.actor, 'agent');
   assert.equal(afterScript.file, 'staging.json');
@@ -46,7 +51,8 @@ test('대본 접수부터 요청 재개와 합본 전달까지', t => {
   copyFileSync(join(root, 'skills/novel-staging/examples/나루터-staging.json'), path('staging.json'));
   const boardStep = advance();
   assert.equal(boardStep.file, 'storyboard.json');
-  assert.match(boardStep.next, /지정 동작.*설명용 이동.*결과.*말끝.*반응.*editCue/);
+  assert.ok(boardStep.next.includes(promptFor('novel-storyboard')));
+  assert.match(boardStep.next, /editCue/);
   const board = JSON.parse(readFileSync(join(root, 'skills/novel-storyboard/examples/나루터-storyboard.json'), 'utf8'));
   const opening = '여행가방을 품에 안는 행동이 읽히면 강가에서 길을 막는 사람에게 연결한다.';
   board.episodes[0].segments[0].cuts[0].editCue = opening;
