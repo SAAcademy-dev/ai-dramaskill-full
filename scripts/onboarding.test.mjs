@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile, execFileSync, spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
@@ -50,6 +50,90 @@ function confirmed(p) {
   const names = new Map(readJson(p.file('outline.json')).characters.map(c => [c.id, c.name]));
   return script.episodes.flatMap(e => e.scenes.flatMap(s => s.flow.map(b => b.action ?? ((names.get(b.speaker) ?? '?') + ' “' + b.line + '”')))).join('\n');
 }
+
+// 제작 CLI와 그 자식 프로세스에만 OS 오류를 재현하고 실제 폴더 권한은 그대로 둔다.
+function denied(project, method, target, code) {
+  const preload = `
+    import fs from 'node:fs';
+    import { syncBuiltinESMExports } from 'node:module';
+    import { basename, resolve } from 'node:path';
+    const method = ${JSON.stringify(method)}, target = ${JSON.stringify(target)};
+    const original = fs[method];
+    fs[method] = function (...args) {
+      const file = args[method === 'renameSync' ? 1 : 0];
+      if (typeof file === 'string' && (target ? resolve(file) === target : /^\\.progress-\\d+\\.tmp$/.test(basename(file)))) {
+        const syscall = { mkdirSync: 'mkdir', writeFileSync: 'open', openSync: 'open', renameSync: 'rename' }[method];
+        const code = ${JSON.stringify(code)};
+        throw Object.assign(new Error(code + ": permission denied, " + syscall + " '" + file + "'"), {
+          code, syscall, path: args[0], ...(method === 'renameSync' && { dest: file }),
+        });
+      }
+      return original.apply(this, args);
+    };
+    syncBuiltinESMExports();`;
+  const url = 'data:text/javascript;base64,' + Buffer.from(preload).toString('base64');
+  const r = spawnSync(process.execPath, [command, project], { encoding: 'utf8',
+    env: { ...process.env, NODE_OPTIONS: [process.env.NODE_OPTIONS, '--import=' + url].filter(Boolean).join(' ') } });
+  assert.notEqual(r.status, 0);
+  assert.ok(r.stdout, r.stderr);
+  const s = JSON.parse(r.stdout);
+  assert.equal(s.actor, 'user');
+  assert.equal(s.student.actor, 'user');
+  assert.equal(s.code, code);
+  if (target) assert.equal(s.failedPath, target);
+  assert.ok(s.student.announcement.includes(s.failedPath));
+  assert.match(s.student.next, /저장할 수 있는 다른 폴더.*채팅/);
+  assert.doesNotMatch(s.student.next, /관리자|승인 버튼/);
+  return s;
+}
+
+test('운영체제가 작품 폴더나 자료 쓰기를 거부해도 이전 진행을 보존하고 다음 행동을 출력한다', t => {
+  const p = project(t, '경로: Google Flow', '두 자리');
+  const fresh = p.file('새 작품');
+  denied(fresh, 'mkdirSync', fresh, 'EACCES');
+  assert.ok(!existsSync(fresh));
+  const old = p.run();
+  assert.equal(old.file, 'outline.json');
+  const progress = readFileSync(p.file('progress.json'));
+  p.copy('outline');
+  const blocked = denied(p.dir, 'mkdirSync', p.file('읽기자료'), 'EROFS');
+  assert.equal(blocked.student.file, 'source.txt');
+  assert.deepEqual(readFileSync(p.file('progress.json')), progress);
+  assert.equal(p.run().file, 'cast.json');
+});
+
+test('진행 기록의 임시 쓰기와 교체가 거부돼도 실제 대본을 전달하고 이전 기록에서 이어간다', t => {
+  const p = project(t, '제작 범위: 대본만');
+  p.run();
+  const progress = readFileSync(p.file('progress.json'));
+  p.copy('script', 'art', 'outline');
+  const deniedTemp = denied(p.dir, 'openSync', null, 'EACCES');
+  assert.match(basename(deniedTemp.failedPath), /^\.progress-\d+\.tmp$/);
+  assert.deepEqual(readFileSync(p.file('progress.json')), progress);
+  const deniedReplace = denied(p.dir, 'renameSync', p.file('progress.json'), 'EPERM');
+  assert.equal(deniedReplace.student.file, deniedTemp.student.file);
+  assert.match(readText(p.file(deniedReplace.student.file)), /서둘러요/);
+  assert.ok(deniedReplace.done.includes(deniedReplace.student.file));
+  assert.deepEqual(readFileSync(p.file('progress.json')), progress);
+  assert.ok(!readdirSync(p.dir).some(name => name.startsWith('.progress-')));
+  const recovered = p.run();
+  assert.equal(recovered.stage, '대본 완료');
+  assert.equal(recovered.student.file, deniedReplace.student.file);
+});
+
+test('제작 보고서의 자식 명령이 쓰지 못한 파일을 확인하고 같은 폴더에서 복구한다', t => {
+  const p = project(t, '경로: Google Flow\n제작 범위: 콘티만');
+  p.run();
+  const progress = readFileSync(p.file('progress.json'));
+  p.copy(...Object.keys(fixtures));
+  writeFileSync(p.file('source.txt'), confirmed(p));
+  const report = p.file('production-report.html');
+  denied(p.dir, 'writeFileSync', report, 'EACCES');
+  assert.ok(!existsSync(report));
+  assert.deepEqual(readFileSync(p.file('progress.json')), progress);
+  assert.equal(p.run().stage, '넘김 자료');
+  assert.ok(existsSync(report));
+});
 
 test('O01·O09·O10 첫 ZIP에서 대본과 제작 경로를 구별한다', t => {
   const readme = readText(join(root, 'README.md')).split('## 제작 흐름')[0];
@@ -138,6 +222,12 @@ for (const [name, route] of [['Google Flow', 'flow'], ['Higgsfield', 'higgsfield
     assert.ok(existsSync(missing.resultFile));
     assert.deepEqual(readFileSync(p.file('images/' + art.scenes[0].name.replace(/ /g, '-') + '-sheet.png')), png);
     assert.ok(missing.manual.prompt && missing.manual.saveAs && missing.manual.resume && missing.manual.destination);
+    const photo = missing.images[0];
+    assert.ok(missing.student.next.includes(photo.name));
+    assert.match(missing.student.next, /이 채팅에 첨부/);
+    assert.deepEqual([missing.student.prompt, missing.student.ratio], [photo.text, photo.ratio]);
+    assert.equal(missing.student.destination, missing.manual.destination);
+    assert.ok(missing.student.destination.includes(route === 'flow' ? 'https://flow.google.com/' : 'https://higgsfield.ai/ai-image'));
     assert.ok(existsSync(p.file(missing.student.promptFile)));
     assert.match(missing.student.announcement, /4장/);
     assert.ok(!missing.next.includes('Codex'));
