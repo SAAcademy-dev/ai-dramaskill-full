@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { reviewFinal } from './final-review.mjs';
 import { joinClips, probe } from './join-clips.mjs';
+import { inspectFrameSheets } from './test-support/inspect-frame-sheets.mjs';
 
 test('화자 교차 15컷의 40초 콘티와 60초 생성 원본을 구분한다', t => {
   const project = mkdtempSync(join(tmpdir(), 'drama-edit-length-'));
@@ -22,7 +23,7 @@ test('화자 교차 15컷의 40초 콘티와 60초 생성 원본을 구분한다
   const inputs = planned.map(() => raw);
   joinClips(path('final.mp4'), inputs);
   for (const route of ['flow', 'higgsfield']) {
-    const review = reviewFinal(project, '', route);
+    const review = reviewFinal(project, '', route, { freshlyJoined: true });
     assert.equal(review.stage, '수정 필요');
     assert.equal(review.plannedDuration, 40);
     assert.equal(review.duration, 60);
@@ -47,7 +48,7 @@ test('전환 프레임 기준 첫 컷과 마지막 컷의 4초 상한 및 롱테
   const save = (file, value) => writeFileSync(join(project, file), JSON.stringify(value));
   execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=white:s=64x64:r=25:d=4',
     '-f', 'lavfi', '-i', 'color=black:s=64x64:r=25:d=4', '-filter_complex', 'concat=n=2:v=1:a=0', join(project, 'final.mp4')]);
-  const board = { episodes: [{ segments: [{ cuts: [{}, {}] }] }] };
+  const board = { episodes: [{ segments: [{ cuts: [{ seconds: 4, action: '흰 화면' }, { seconds: 4, action: '검은 화면' }] }] }] };
   save('storyboard.json', board);
   const status = () => reviewFinal(project, '', 'Google Flow');
   const review = { id: status().id, transitions: [{ label: '흰 화면에서 검은 화면', at: 4 }] };
@@ -64,7 +65,7 @@ test('전환 프레임 기준 첫 컷과 마지막 컷의 4초 상한 및 롱테
   review.transitions = [];
   save('최종검수.json', review);
   assert.equal(status().stage, '검수 대기', '전환 기록이 빠지면 컷 길이 판정을 보류한다');
-  board.episodes[0].segments[0].cuts = [{}];
+  board.episodes[0].segments[0].cuts = [{ seconds: 8, action: '흰 화면에서 검정으로' }];
   save('storyboard.json', board);
   review.id = status().id;
   review.noTransitionReason = '원테이크로 확인';
@@ -87,6 +88,7 @@ test('최종 길이·실제 자막 렌더·암전·오디오·재검수', t => {
   writeFileSync(path('제작요청.md'), '경로: Google Flow\n최종 분량: 68초');
   ff('-f','lavfi','-i','color=white:s=320x240:r=24:d=2','-f','lavfi','-i','sine=duration=2','-c:v','libx264','-c:a','aac',path('original.mp4'));
   copyFileSync(path('original.mp4'), path('final.mp4'));
+  writeFileSync(path('storyboard.json'), JSON.stringify({ episodes: [{ segments: [{ cuts: [{ seconds: 2, action: '흰 화면' }] }] }] }));
   assert.match(status().next, /목표 68초, 실측 2초/);
   rmSync(path('final.mp4'));
   writeFileSync(path('실제 발화.srt'), '1\n00:00:00,200 --> 00:00:00,700\n실제 발화 테스트\n');
@@ -99,6 +101,9 @@ test('최종 길이·실제 자막 렌더·암전·오디오·재검수', t => {
   const audio = name => ff('-i',path(name),'-map','0:a:0','-c:a','copy','-f','adts','pipe:1');
   assert.deepEqual(audio('original.mp4'), audio('final.mp4'));
   writeFileSync(path('제작요청.md'), '경로: Google Flow\n최종 분량: 2초');
+  const setBoard = seconds => writeFileSync(path('storyboard.json'), JSON.stringify({ episodes: [
+    { segments: [{ cuts: seconds.map((s, i) => ({ seconds: s, action: `색 화면 ${i + 1}` })) }] }] }));
+  setBoard([1, 1]);
   const pending = status();
   assert.equal(pending.stage, '검수 대기');
   const notes = { id: pending.id, scenes:{status:'확인', note:'0–2초 테스트 장면'}, picture:{status:'확인', note:'1초 암전'}, sound:{status:'대기', note:''} };
@@ -109,25 +114,39 @@ test('최종 길이·실제 자막 렌더·암전·오디오·재검수', t => {
   assert.equal(status().stage, '수정 필요');
   notes.sound = {status:'확인', note:'테스트 음원과 0.5초 자막'};
   writeFileSync(path('최종검수.json'), JSON.stringify(notes));
-  assert.match(status().next, /도입/);
+  assert.equal(status().stage, '검수 대기');
   notes.pacing = {status:'확인', note:'1초 전환 직후 다시 밝아지는 장면까지 유지'};
   const reviewFile = path('최종검수.json');
   const save = () => writeFileSync(reviewFile, JSON.stringify(notes, null, 2));
+  const inspectFrames = () => {
+    const pending = status();
+    assert.equal(pending.stage, '검수 대기');
+    assert.match(pending.next, /전체 프레임/);
+    assert.equal(pending.frameEvidence.count, 48);
+    notes.frames = inspectFrameSheets(project, pending.frameEvidence);
+    save();
+  };
   save();
-  assert.equal(status().stage, '검수 대기');
-  assert.match(status().next, /전체 프레임/);
-  notes.frames = {status:'확인', note:'테스트 영상 48프레임, 0–47 전체 디코딩 및 전환 프레임 대조'};
-  save();
+  inspectFrames();
   const missing = status();
   assert.equal(missing.stage, '검수 대기');
-  assert.match(missing.next, /transitions/);
+  assert.match(missing.next, /화면이 바뀌는 시각/);
   notes.transitions = [{label:'암전으로 연결', at:1}];
+  const logCuts = () => status().cutPlan.map(c => ({ cut: c.number, start: c.start, end: c.end, status: '확인',
+    reviewer: '프레임 대조 테스트', note: `${c.start}–${c.end}초의 합성 색 화면과 경계를 대조함`, heard: [] }));
+  notes.cutReviews = logCuts();
+  save();
+  const fade = status();
+  notes.continuousMoments = (fade.sceneChangeCandidates ?? []).map(at => {
+    assert.ok(at >= 0.75 && at <= 1.25, '실제 페이드 안의 밝기 변화를 구분한다');
+    return { at, reviewer: '프레임 대조 테스트', note: '1초 경계를 향해 같은 화면의 밝기가 변함' };
+  });
   save();
   const manual = readFileSync(reviewFile);
   const captured = status();
   assert.deepEqual(readFileSync(reviewFile), manual, '증거 생성 후에도 수동 검수 파일을 그대로 둔다');
   assert.equal(captured.stage, '검수 대기');
-  assert.match(captured.next, /확인한전환ID/);
+  assert.ok(captured.next.includes(captured.transitionReport), captured.next);
   const [{before, after}] = captured.transitionEvidence;
   assert.equal(before.frame, 23);
   assert.equal(before.timecode, '00:00:00.958');
@@ -146,12 +165,12 @@ test('최종 길이·실제 자막 렌더·암전·오디오·재검수', t => {
   notes.확인한전환ID = captured.transitionSetId;
   save();
   assert.equal(status().stage, '완성');
-  notes.transitions[0].at = 1.25;
+  notes.transitions[0].at = 0.999;
   save();
   const revised = status();
   assert.equal(revised.stage, '검수 대기');
   assert.notEqual(revised.transitionSetId, captured.transitionSetId);
-  assert.match(revised.next, /확인한전환ID/);
+  assert.ok(revised.next.includes(revised.transitionReport));
   notes.확인한전환ID = revised.transitionSetId;
   save();
   assert.equal(status().stage, '완성');
@@ -159,62 +178,72 @@ test('최종 길이·실제 자막 렌더·암전·오디오·재검수', t => {
   assert.equal(status().stage, '검수 대기');
   notes.id = status().id;
   writeFileSync(path('최종검수.json'), JSON.stringify(notes));
-  assert.match(status().next, /1초 경계에서 암전/);
-  notes.benchmark = {status:'확인', note:'00:01 암전 후 다음 화면 복원'};
+  assert.ok(status().checks.benchmark.includes('1초 경계에서 암전'));
+  notes.benchmark = {status:'확인', note:'00:01 암전 후 다음 화면 복원',
+    items: [{ criterion: status().benchmarkCriteria[0], cut: 2, at: 1, reviewer: '프레임 대조 테스트', note: '1초 프레임이 검정' }] };
   save();
   const changedRequest = status();
   assert.equal(changedRequest.stage, '검수 대기');
   assert.notEqual(changedRequest.transitionSetId, revised.transitionSetId);
   notes.확인한전환ID = changedRequest.transitionSetId;
   save();
+  inspectFrames();
   assert.equal(status().stage, '완성');
   copyFileSync(path('original.mp4'), path('final.mp4'));
   assert.notEqual(status().id, pending.id);
 
   writeFileSync(path('제작요청.md'), '경로: Google Flow\n최종 분량: 2초');
-  const setCutCount = count => {
-    const cuts = Array.from({length:count}, (_, n) => ({id:n + 1}));
-    writeFileSync(path('storyboard.json'), JSON.stringify({episodes:[{segments:[{cuts}]}]}));
+  const setCutCount = seconds => {
+    setBoard(seconds);
     notes.id = status().id;
+    notes.cutReviews = logCuts();
   };
-  setCutCount(1);
+  setCutCount([2]);
   notes.transitions = [];
   delete notes.확인한전환ID;
   save();
   assert.equal(status().stage, '검수 대기');
-  assert.match(status().next, /noTransitionReason/);
+  assert.match(status().next, /한 컷/);
   notes.noTransitionReason = '처음부터 끝까지 동일한 흰 화면을 유지하는 단일 컷으로 재생 확인';
   save();
+  inspectFrames();
   const oneShot = status();
   assert.equal(oneShot.stage, '완성');
   assert.equal(oneShot.noTransitionReason, notes.noTransitionReason);
   assert.deepEqual(oneShot.transitionEvidence, []);
-  setCutCount(2);
+  setCutCount([1, 1]);
   save();
   const multiple = status();
   assert.equal(multiple.stage, '검수 대기');
-  assert.match(multiple.next, /여러 컷/);
+  assert.match(multiple.next, /콘티 2컷/);
   notes.transitionDifferenceReason = '승인된 콘티 수정에서 두 컷을 한 번에 촬영하기로 했다.';
+  notes.shotMap = [[1, 2]];
+  notes.transitionApprovedBy = '편집 결정 테스트';
   delete notes.noTransitionReason;
   save();
   const missingOneShotReason = status();
   assert.equal(missingOneShotReason.stage, '검수 대기');
-  assert.match(missingOneShotReason.next, /noTransitionReason/);
+  assert.match(missingOneShotReason.next, /한 컷/);
   notes.noTransitionReason = '동일 화면이 2초간 끊김 없이 이어진다.';
   save();
+  inspectFrames();
   assert.equal(status().stage, '완성');
 
-  setCutCount(3);
+  const newFinal = filter => ff('-y', '-f', 'lavfi', '-i', 'color=black:s=320x240:r=24:d=2', '-vf', filter, path('final.mp4'));
+  newFinal("drawbox=c=white:t=fill:enable='gte(t,0.5)'");
+  setCutCount([0.5, 0.5, 1]);
+  delete notes.shotMap;
   delete notes.transitionDifferenceReason;
   delete notes.noTransitionReason;
   notes.transitions = [{label:'첫 경계', at:0.5}];
   save();
   const incomplete = status();
   assert.equal(incomplete.stage, '검수 대기');
-  assert.match(incomplete.next, /transitionDifferenceReason/);
+  assert.match(incomplete.next, /콘티 3컷/);
   assert.equal(incomplete.transitionEvidence.length, 1);
   assert.ok(readFileSync(path(incomplete.transitionReport), 'utf8').includes(incomplete.next));
   notes.transitionDifferenceReason = '승인된 편집에서 마지막 두 컷을 한 화면으로 합쳤다.';
+  notes.shotMap = [[1], [2, 3]];
   save();
   const combined = status();
   assert.equal(combined.stage, '검수 대기');
@@ -222,9 +251,11 @@ test('최종 길이·실제 자막 렌더·암전·오디오·재검수', t => {
   assert.ok(readFileSync(path(combined.transitionReport), 'utf8').includes(notes.transitionDifferenceReason));
   notes.확인한전환ID = combined.transitionSetId;
   save();
+  inspectFrames();
   assert.equal(status().stage, '완성');
 
   delete notes.transitionDifferenceReason;
+  delete notes.shotMap;
   // 0.49초와 0.50초는 24fps 영상의 같은 프레임 쌍을 가리킨다.
   for (const [first, second] of [[0.5, 0.5], [0.49, 0.5], [0.5, 0.25]]) {
     notes.transitions = [{label:'첫 경계', at:first}, {label:'다음 경계', at:second}];
@@ -234,10 +265,13 @@ test('최종 길이·실제 자막 렌더·암전·오디오·재검수', t => {
     assert.match(invalid.next, /재생 순서|같은 프레임/);
   }
   notes.transitions = [{label:'첫 경계', at:0.5}, {label:'다음 경계', at:1}];
+  newFinal("drawbox=c=gray:t=fill:enable='gte(t,0.5)',drawbox=c=white:t=fill:enable='gte(t,1)'");
+  notes.id = status().id;
   save();
   const ordered = status();
   assert.equal(ordered.transitionEvidence.length, 2);
   notes.확인한전환ID = ordered.transitionSetId;
   save();
+  inspectFrames();
   assert.equal(status().stage, '완성');
 });

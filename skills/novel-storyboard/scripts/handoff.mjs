@@ -211,8 +211,12 @@ function shotDirections(shot) {
   return [clean(sfx) && `효과음: ${sentence(sfx)}`, clean(editCue) && `편집: ${sentence(editCue)}`].filter(Boolean);
 }
 
+export function cutActions(cut) {
+  return [...new Set([clean(cut.action), clean(cut.shot)].filter(Boolean))];
+}
+
 function shotActions(shot) {
-  const actions = [...new Set([clean(shot.cut.action), clean(shot.cut.shot)].filter(Boolean))];
+  const actions = cutActions(shot.cut);
   if (actions.some(action => repeatsLine(action, shot.lines))) {
     throw new Error(`${shot.ep}화 콘티 컷 ${pad2(shot.number)}의 shot/action에 대사가 겹칩니다. 손동작과 연기를 살리고 인용한 대사만 대본에 한 번 남기세요.`);
   }

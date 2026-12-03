@@ -175,6 +175,7 @@ test('대본 접수부터 요청 재개와 합본 전달까지', t => {
   assert.equal(advance().stage, '콘티 대조 준비', '외부 합본도 기존 제작 대본과 함께 받으면 콘티를 대조한다');
   writeFileSync(path('storyboard.json'), savedBoard);
   for (const route of ['Google Flow', 'Higgsfield']) {
+    rmSync(path('합본기록.json'), { force: true }); // 두 서비스에서 각각 처음 받은 회차를 대조한다.
     writeFileSync(path('제작요청.md'), '경로: ' + route);
     assert.match(advance().next, /오디오 트랙이 없습니다/);
   }
@@ -232,6 +233,22 @@ test('대본 접수부터 요청 재개와 합본 전달까지', t => {
   const receiving = advance();
   assert.equal(receiving.stage, '영상 수신');
   assert.deepEqual(receiving.cards.map(c => c.clip), cards.slice(1).map(c => c.clip));
+  const short = path('short.mp4');
+  ffmpeg(['-f', 'lavfi', '-i', 'color=red:s=32x32:r=24:d=0.25', short]);
+  for (const card of cards.slice(1)) copyFileSync(short, path(card.clip));
+  const incomplete = advance();
+  assert.equal(incomplete.stage, '클립 편집');
+  assert.equal(incomplete.edits.length, 30);
+  assert.equal(incomplete.edits.filter(edit => edit.audioIssue).length, 19);
+  assert.ok(!existsSync(path('final.mp4')));
+  ffmpeg(['-f', 'lavfi', '-i', 'color=red:s=32x32:r=24:d=10.5', '-f', 'lavfi', '-i', 'anullsrc=d=10.5', path('final.mp4')]);
+  const external = advance();
+  assert.deepEqual([external.plannedDuration, external.duration, external.stage], [119, 10.5, '수정 필요']);
+  writeFileSync(path('최종검수.json'), JSON.stringify({ id: external.id, transitions: [], noTransitionReason: '미확인',
+    ...Object.fromEntries(Object.keys(external.checks).map(key => [key, { status: '확인', note: '미확인' }])) }));
+  assert.equal(advance().stage, '수정 필요');
+  rmSync(path('final.mp4'));
+  rmSync(path('최종검수.json'));
   for (const card of cards.slice(1)) {
     const shots = card.sourceCuts.map(n => {
       const shot = path(`clips/test-cut-${n}.mp4`);
@@ -239,8 +256,22 @@ test('대본 접수부터 요청 재개와 합본 전달까지', t => {
       return shot;
     });
     if (shots.length === 1) copyFileSync(shots[0], path(card.clip));
-    else execFileSync(process.execPath, [join(root, 'scripts/join-clips.mjs'), path(card.clip), ...shots]);
+    else {
+      const grouped = path(`clips/test-card-${card.number}.mp4`);
+      execFileSync(process.execPath, [join(root, 'scripts/join-clips.mjs'), grouped, ...shots]);
+      copyFileSync(grouped, path(card.clip));
+    }
   }
+  const dialogue = cards.find(card => card.sourceCuts.includes(3));
+  const withSound = readFileSync(path(dialogue.clip));
+  ffmpeg(['-y', '-f', 'lavfi', '-i', `color=blue:s=32x32:r=24:d=${dialogue.seconds}`,
+    '-f', 'lavfi', '-i', `anullsrc=d=${dialogue.seconds}`, path(dialogue.clip)]);
+  const silent = advance();
+  assert.equal(silent.stage, '클립 편집');
+  assert.deepEqual(silent.edits.map(edit => edit.card), [dialogue.expected.unit]);
+  assert.match(silent.edits[0].audioIssue, /3번 대사 컷.*무음/);
+  assert.ok(!existsSync(path('final.mp4')));
+  writeFileSync(path(dialogue.clip), withSound);
   const firstCard = cards[0];
   const id = 'E01-01';
   const rangesFile = path('clips/flow/편집구간.json');
@@ -279,19 +310,31 @@ test('대본 접수부터 요청 재개와 합본 전달까지', t => {
     scenes: { status: '확인', note: '각 컷이 콘티 순서대로 파랑·빨강으로 바뀐다.' },
     picture: { status: '확인', note: '색면의 실제 전환 프레임을 확인했다.' },
     pacing: { status: '확인', note: '색면마다 콘티에 지정한 시간 동안 유지된다.' },
-    sound: { status: '대기', note: '합성 시험음만 있고 실제 대사는 들을 수 없다.' },
+    sound: { status: '확인', note: '합성 시험음만 들리고 화자와 발화는 미확인' },
   };
   writeFileSync(path('최종검수.json'), JSON.stringify(notes));
-  notes.확인한전환ID = advance().transitionSetId;
+  const boundaries = advance();
+  assert.deepEqual(boundaries.transitionEvidence.map(pair => pair.after.frame), notes.transitions.map(mark => mark.at * 24));
+  notes.확인한전환ID = boundaries.transitionSetId;
   assert.ok(notes.확인한전환ID);
   writeFileSync(path('최종검수.json'), JSON.stringify(notes));
   const unheard = advance();
   assert.equal(unheard.stage, '검수 대기');
-  assert.match(unheard.next, /대사/);
+  assert.equal(unheard.actor, 'user');
+  assert.ok(unheard.playback.lines.length);
+  assert.match(unheard.next, /배 탑니다/);
 
   const modified = new Date(Date.now() + 5000);
   utimesSync(path(cards[0].clip), modified, modified);
-  assert.match(advance(1).next, /합본 이후 클립/);
+  assert.equal(advance().id, joined.id, '같은 바이트의 수정 시각만 바뀌면 같은 검수 대상이다');
+  sampleClip(longClip, firstCard.seconds, 'green');
+  const oldTime = new Date(0);
+  utimesSync(longClip, oldTime, oldTime);
+  assert.equal(advance().stage, '검수 대상 확인', '과거 수정 시각을 보존한 원본 교체를 찾는다');
+  rmSync(longClip);
+  assert.ok(advance().changed.includes(cards[0].clip), '합본에 쓰인 클립의 유실을 찾는다');
+  sampleClip(longClip, firstCard.seconds);
+  assert.equal(advance().id, joined.id);
 
   sampleClip(path('service-export.mp4'), total, 'yellow');
   rmSync(path('final.mp4'));
