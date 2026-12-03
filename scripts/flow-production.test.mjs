@@ -81,13 +81,22 @@ test('공식 생성 길이와 입력 모드, 조회 가능한 서비스 접수 �
     }
     put(file, { ...expected, projectUrl: 'https://example.invalid', requestId: 'test' });
     assert.equal(readReceipt(file, expected).state, 'unverified');
-    put(file, { ...expected, requestId: 'test' });
-    assert.equal(readReceipt(file, expected).state, 'valid');
+    const record = { ...expected, requestId: 'test' };
+    const jsonWithBom = '\uFEFF' + JSON.stringify(record);
+    const utf16 = Buffer.from(jsonWithBom, 'utf16le');
+    for (const bytes of [Buffer.from(jsonWithBom), utf16, Buffer.from(utf16).swap16()]) {
+      writeFileSync(file, bytes);
+      assert.deepEqual(readReceipt(file, expected), { state: 'valid', record });
+      assert.deepEqual(readReceipt(file, { ...expected, version: '이전' }), { state: 'stale', record });
+      assert.deepEqual(readFileSync(file), bytes);
+    }
     assert.equal(readReceipt(file, { ...expected, projectId: 'fixture' }).state, 'valid');
     assert.equal(readReceipt(file, { ...expected, projectId: 'different-project' }).state, 'unverified');
     for (const change of [{ version: '바뀐 입력' }, { unit: '다른 카드' }, { projectUrl: projectUrl + '-2' }]) {
       assert.equal(readReceipt(file, { ...expected, ...change }).state, 'stale');
     }
+    writeFileSync(file, Buffer.from([0xff, 0xfe, 0x31]));
+    assert.deepEqual(readReceipt(file, expected), { state: 'unverified' });
     rmSync(file);
   }
 });
@@ -252,7 +261,7 @@ test('묶인 카드의 한 컷 입력과 서비스 안에서 준비한 사진의
   const plan = fill();
   const registered = plan.map(p => ({ name: p.name, file: 'images/' + p.file.split(/[\\/]/).at(-1),
     sha256: createHash('sha256').update(readFileSync(p.file)).digest('hex'), remote: 'fixture-' + p.name }));
-  put(path(missing.registrationFile), { route: 'flow', project: url, images: registered });
+  writeFileSync(path(missing.registrationFile), '\uFEFF' + JSON.stringify({ route: 'flow', project: url, images: registered }), 'utf16le');
   const resumed = advance();
   assert.equal(resumed.stage, '영상 생성');
   assert.equal(resumed.serviceProject, url);

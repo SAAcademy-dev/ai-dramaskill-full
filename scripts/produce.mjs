@@ -6,6 +6,7 @@ import { parseArgs } from 'node:util';
 import { editRangeIssue, joinClips, probe } from './join-clips.mjs';
 import { reviewFinal } from './final-review.mjs';
 import { advanceReference, compareToReference, findReferenceVideo, VIDEO_EXT } from './reference.mjs';
+import { advanceHiggsfield, announceHiggsfield, higgsfieldEpisode, higgsfieldFinalStep, higgsfieldHandoffState, higgsfieldInputOnly, higgsfieldReviewFiles } from './higgsfield.mjs';
 import { pendingImages, photoDestination, readRegistration, recordFlowPhotos, registerImages, registrationFile, registrationProject } from './image-step.mjs';
 import { prepareImages } from './generate-images.mjs';
 import { readJson, readingFile, readText, requestField } from './project-files.mjs';
@@ -70,6 +71,21 @@ function briefStage(project, file, title) {
   return readingFile(project, title, ['# ' + (doc.source || '') + ' ' + title, '', ...rows.filter(Boolean)].join('\n\n') + '\n');
 }
 
+function higgsfieldStep(step, browser, status) {
+  if (step.stage === '대본 선택' && step.choices?.length > 1) step = { ...step, resultFile: step.choices[0], compare: step.choices[1] };
+  if (browser || !['화면 입력', '접수 확인', '제출 판본 대조', '회차 준비', '영상 생성', '영상 수신', '준비 상태 확인', '합본 판본 대조'].includes(step.stage)) return announceHiggsfield(step);
+  if (status === '로그인 필요') return { ...step, stage: '로그인', actor: 'user', next: '같은 Higgsfield 탭에서 지정한 계정으로 로그인하세요.' };
+  let next = step.next;
+  if (step.stage === '화면 입력') next = `Upload your script에 ${basename(step.upload)}을 첨부하고 표시된 파일명을 확인하세요.`;
+  if (step.stage === '접수 확인') next = '같은 계정의 My projects에서 작품 주소와 마지막 진행 단계가 보이는 화면을 보내 주세요.';
+  if (step.stage === '제출 판본 대조') next = '기존 프로젝트에서 마지막으로 첨부한 파일명과 회차가 보이는 화면을 보내 주세요.';
+  if (step.stage === '영상 생성') next = '같은 계정의 My projects에서 이 작품이 있는지 확인해 조회 화면을 채팅에 보내 주세요.';
+  if (step.stage === '영상 수신') next = step.missingCuts?.length
+    ? `기존 프로젝트에서 ${step.episode}화 ${step.missingCuts[0]}번 컷의 MP4를 채팅에 첨부해 주세요.`
+    : `기존 프로젝트에서 ${step.episode}화의 모든 컷이 Ready가 되면 받은 ZIP을 채팅에 첨부해 주세요.`;
+  return announceHiggsfield({ ...step, actor: 'user', next });
+}
+
 async function advance(project, done, options) {
   const path = name => join(project, name);
   const read = name => readText(path(name));
@@ -86,19 +102,41 @@ async function advance(project, done, options) {
   const field = label => requestField(request, label);
   const route = routeOf(request);
   const flow = route === 'flow';
+  const higgsfield = route === 'higgsfield';
   const scope = field('제작 범위');
   const fullVideo = !scope || scope === '영상까지';
   const destinationBeforeVideo = flow ? photoDestination.flow + ' 등록한 사진은 이 프로젝트의 Video에서 해당 컷에 사용합니다.' : photoDestination[route];
   const browserStatus = field('브라우저 상태');
   const browserAvailable = options.browser && !['수동', '첨부 불가', '제어 불가', '로그인 필요'].includes(browserStatus);
+  const hasBoard = existsSync(path('storyboard.json'));
+  const target = field('대상');
+  const chosenUpload = field('업로드 대본');
+  const castInput = higgsfield && scope === '입력만' && !chosenUpload && (/(?:Cast\s*&\s*World|배역|배우|장소|소품|사진)/i.test(target || '')
+    || !target && !hasBoard && existsSync(path(registrationFile(route))));
+  const uploadOnly = higgsfield && scope === '입력만' && !castInput;
+  const adapted = higgsfield && ['소재', '소설', '줄거리'].includes(field('원문 유형'));
+  const uploadStep = choice => {
+    const step = higgsfieldInputOnly(project, choice ? '업로드 대본: ' + choice + '\n' + request : request);
+    if (step?.upload && /^https?:\/\/\S+$/i.test(read(step.upload).trim())) return { stage: '대본 받기', actor: 'user', route, next: '첨부할 대본 본문이나 TXT 파일 하나를 보내 주세요.' };
+    return step && higgsfieldStep(step, browserAvailable, browserStatus);
+  };
   if (!fullVideo && !['대본만', '콘티만', '프롬프트만', '자료만', '참조 이미지까지', '입력만'].includes(scope)) {
     return { stage: '범위 확인', actor: 'agent', route, announcement: '맡긴 작업의 끝점을 확인합니다.',
       next: '사용자의 요청에서 마지막 작업을 찾아 제작요청.md의 제작 범위에 기록하세요. 불분명할 때만 한 번 물으세요.' };
+  }
+  if (uploadOnly && chosenUpload) {
+    const step = uploadStep(chosenUpload);
+    if (step) return step;
   }
   const refLink = field('참고 영상') || field('레퍼런스 링크');
   const intake = refLink ? '참고 영상: ' + refLink.replace(/^(["'])(.*)\1$/, '$2') + '\n' + request : request;
   const input = await receiveSource(project, intake, browserAvailable && field('참고 영상 상태') !== '열리지 않음');
   if (input.step) return { route, destination: destinationBeforeVideo, ...input.step };
+  if (uploadOnly && !chosenUpload) {
+    const manuscript = adapted && !existsSync(path('production/higgsfield/script.txt')) ? '회차원문.txt' : undefined;
+    const step = uploadStep(manuscript);
+    if (step) return step;
+  }
   if (!route && (fullVideo || scope === '입력만')) return {
     stage: '경로 선택', actor: 'user',
     announcement: '컷별로 만들려면 Google Flow, 대본을 올려 회차로 만들려면 Higgsfield를 선택하세요.',
@@ -119,21 +157,32 @@ async function advance(project, done, options) {
     }
     done.push('reference.json');
   }
+  const episode = higgsfield && hasBoard && !castInput && !['대본만', '참조 이미지까지'].includes(scope) ? higgsfieldEpisode(project, request) : undefined;
+  if (episode === null) return { stage: '회차 선택', actor: 'user', route, next: '이번에 만들 회차 하나를 알려 주세요.' };
   const sourceIssue = scope !== '참조 이미지까지' && checkSource(project, request, scope);
   if (sourceIssue) return { route, destination: destinationBeforeVideo, ...sourceIssue };
   const final = path('final.mp4');
-  const hasFinal = fullVideo && existsSync(final);
+  let hasFinal = fullVideo && existsSync(final);
   if (hasFinal && ROUTE_HANDOFF[route] && (!flow || stages.some(([name]) => !existsSync(path(name))))) {
-    if (!existsSync(path('storyboard.json')) && ['source.txt', '대본.txt', 'script.json'].some(name => existsSync(path(name)))) {
+    if (!hasBoard && (higgsfield || ['source.txt', '대본.txt', 'script.json'].some(name => existsSync(path(name))))) {
       return { stage: '콘티 대조 준비', actor: 'agent', route, file: 'storyboard.json',
         next: '원문·생성 지시·승인된 편집 기준에서 의도한 컷과 길이를 찾아 storyboard.json에 옮기세요. 편집 계획이 남아 있지 않으면 원문을 바탕으로 비교용 콘티를 작성해 그 사실을 표시하세요. 받은 영상을 보존한 채 제작 명령을 다시 실행하세요.' };
     }
     if (flow && existsSync(path('clips/flow')) && readdirSync(path('clips/flow')).some(name =>
       name === '카드버전.json' || /^E\d+-\d+\.(?:job\.txt|mp4)$/i.test(name))) return { stage: '합본 자료 확인', actor: 'agent', route,
       next: '기존 합본과 연결된 제작 자료를 복원하고 같은 작품의 회차·카드를 대조하세요.' };
-    done.push('final.mp4');
-    const episode = flow && existsSync(path('storyboard.json')) ? flowOptions(JSON.parse(read('storyboard.json')), field, false).episode : undefined;
-    return reviewFinal(project, request, route, { episode });
+    if (flow) {
+      done.push('final.mp4');
+      const selected = hasBoard ? flowOptions(readJson(path('storyboard.json')), field, false).episode : undefined;
+      return reviewFinal(project, request, route, { episode: selected });
+    }
+    const step = higgsfieldFinalStep(project, request, episode);
+    if (!step?.restart) {
+      if (step) return higgsfieldStep(step, browserAvailable, browserStatus);
+      done.push('final.mp4');
+      return reviewFinal(project, request, route, { episode, reviewFiles: higgsfieldReviewFiles(project, request) });
+    }
+    hasFinal = false;
   }
   if (scope === '대본만' && existsSync(path('script.json'))) {
     const script = readJson(path('script.json'));
@@ -152,7 +201,9 @@ async function advance(project, done, options) {
   const serviceProject = photoDestination[route] && (fullVideo || scope === '입력만') ? registrationProject(project, route) : undefined;
   const existingOnly = /기존 (?:사진|이미지)만|장소[·와과 ]+소품 (?:이미지 )?생성 없이/.test(request);
   const imageOptions = { browser: browserAvailable, sessionImages: options.sessionImages && scope !== '입력만' && !existingOnly, imagesInService };
-  const adaptForHiggs = route === 'higgsfield' && ['소재', '소설', '줄거리'].includes(field('원문 유형'));
+  const imageStep = step => browserStatus === '로그인 필요' && (step.stage === '기준 사진 등록' || imagesInService && step.stage === '참조 이미지')
+    ? { stage: '로그인', actor: 'user', route, destination: photoDestination[route], resultFile: step.resultFile,
+      next: '열려 있는 같은 서비스 탭에서 지정한 계정으로 로그인하세요.' } : step;
   const getImages = async (only, generate = true) => {
     const mayGenerate = generate && !hasFinal && (fullVideo || scope === '참조 이미지까지') && !imagesInService && !existingOnly;
     const selected = mayGenerate && (options.imageModel || (!options.sessionImages && loadConfig().anchorModel));
@@ -191,8 +242,7 @@ async function advance(project, done, options) {
     }
     done.push(file);
     completed = label;
-    if (file === 'source.txt' && adaptForHiggs && (fullVideo || scope === '입력만') && !existsSync(path('회차원문.txt'))
-        && (!existsSync(path('storyboard.json')) || existsSync(path(registrationFile(route))))) {
+    if (file === 'source.txt' && adapted && (fullVideo || castInput) && !existsSync(path('회차원문.txt')) && (!hasBoard || castInput)) {
       if (scope === '입력만' && !existsSync(path('script.json'))) return { stage: '원문 접수', actor: 'user', route, file: 'source.txt',
         announcement: '소재를 받았습니다.', next: 'Upload your script에 올릴 확정 대본 한 개를 첨부해 주세요.' };
       return { stage: '자료 준비', actor: 'agent', route, destination: photoDestination[route], file: '회차원문.txt', resultFile: 'source.txt',
@@ -201,8 +251,7 @@ async function advance(project, done, options) {
     }
     const nextFile = neededStages[index + 1]?.[0];
     if (nextFile && !existsSync(path(nextFile))) resultFile = briefStage(project, file, label);
-    const earlyRegistration = photoDestination[route] && (fullVideo || scope === '입력만')
-      && (!existsSync(path('storyboard.json')) || !flow && existsSync(path(registrationFile(route))));
+    const earlyRegistration = photoDestination[route] && (fullVideo || scope === '입력만') && (!hasBoard || castInput) && !uploadOnly;
     if (file === 'art.json' && (earlyRegistration || scope === '참조 이미지까지')) {
       images = await getImages();
       if (flow) recordFlowPhotos(project, images);
@@ -210,17 +259,13 @@ async function advance(project, done, options) {
         next: '이번 작품에 쓸 기존 기준 사진 한 장을 첨부해 주세요.' };
       const needed = existingOnly ? images.filter(i => i.ready) : images;
       const pending = pendingImages(project, needed, route, imageOptions);
-      const login = { stage: '로그인', actor: 'user', route, destination: photoDestination[route],
-        next: '열려 있는 같은 서비스 탭에서 지정한 계정으로 로그인하세요.' };
-      if (pending?.stage === '참조 이미지' && imagesInService && browserStatus === '로그인 필요') return { ...login, resultFile: pending.resultFile };
-      if (pending) return pending;
+      if (pending) return imageStep(pending);
       resultFile = needed[0].file;
       if (scope === '참조 이미지까지') return { stage: '넘김 자료', actor: 'user', route, destination: photoDestination[route], file: resultFile, resultFile, images: needed,
         announcement: `기준 사진 ${needed.length}장을 준비했습니다.`, next: `${needed[0].name} 사진을 열어 확인하세요.` };
-      const registration = registerImages(project, needed, route, browserAvailable, scope === '입력만' && !existsSync(path('storyboard.json')),
-        adaptForHiggs && existsSync(path('회차원문.txt')) ? '회차원문.txt' : 'source.txt');
-      if (registration?.stage === '기준 사진 등록' && browserStatus === '로그인 필요') return { ...login, resultFile };
-      if (registration) return registration;
+      const registration = registerImages(project, needed, route, browserAvailable, scope === '입력만' && (!hasBoard || castInput),
+        adapted && existsSync(path('회차원문.txt')) ? '회차원문.txt' : 'source.txt');
+      if (registration) return imageStep(registration);
       completed = '서비스에서 기준 사진 등록 확인';
     }
   }
@@ -242,28 +287,38 @@ async function advance(project, done, options) {
   const flowConfig = flow && flowOptions(storyboard, field, inputOnly, request);
   const registration = flow && serviceProject ? readRegistration(project, route) : undefined;
   const service = ROUTE_HANDOFF[route] ? route : null;
-  run(board, ['validate', ...context, ...(service ? ['--protocol', service] : []), ...(flow ? ['--episode', String(flowConfig.episode)] : []), '--no-log']);
+  const selectedEpisode = flow ? flowConfig.episode : episode;
+  const serviceArgs = service ? ['--protocol', service, '--episode', String(selectedEpisode)] : [];
+  run(board, ['validate', ...context, ...serviceArgs, '--no-log']);
   if (fromReference) {
-    const referenceBoard = flow ? { ...storyboard, episodes: storyboard.episodes.filter(ep => ep.ep === flowConfig.episode) } : storyboard;
+    const referenceBoard = service ? { ...storyboard, episodes: storyboard.episodes.filter(ep => ep.ep === selectedEpisode) } : storyboard;
     const missing = compareToReference(referenceBoard, JSON.parse(read('reference.json')));
     if (missing.length) throw new Error(`콘티가 레퍼런스 컷 순서를 따르지 않습니다. 콘티 컷의 referenceCut에 원본 컷 번호를 순서대로 지정하세요: ${missing.join(', ')}`);
   }
   const outputDir = flow ? flowConfig.dir : 'production';
   const flowManifest = `${outputDir}/flow/flow-manifest.json`;
+  const settings = flow ? flowConfig.args : [];
+  if (higgsfield) {
+    settings.push('--episode', String(episode));
+    for (const [label, option] of [['(?:영상 스타일|스타일)', '--style'], ['업로드 대본', '--upload'], ['업로드 대본 확인', '--confirm-upload']]) {
+      const value = field(label);
+      if (value) settings.push(option, value);
+    }
+  }
   const exportHandoff = () => run(board, ['export', ...context, '--protocol', service ?? 'handoff', '--out', outputDir, '--images', 'images',
-    ...(flow ? flowConfig.args : []), ...(registration ? ['--registration', registrationFile(route)] : [])]);
+    ...settings, ...(registration ? ['--registration', registrationFile(route)] : [])]);
   const flowConflict = log => {
     const candidate = log.match(/^FLOW_GUIDE_CONFLICT (.+)$/m)?.[1].trim();
     if (!candidate) return null;
     return { stage: '입력 자료 확인', actor: 'agent', route, file: `${outputDir}/flow/flow.md`, compare: candidate, destination: INPUT_GUIDE.flow,
       next: '보존한 기존 입력 자료와 새 비교본을 대조하세요. 연출 수정은 해당 콘티에 옮기고 손으로 쓴 메모를 보관한 뒤 입력 자료를 갱신하세요.' };
   };
-  let handoffLog = flow ? exportHandoff() : '';
+  let handoffLog = service ? exportHandoff() : '';
   const conflict = flow && flowConflict(handoffLog);
   if (conflict) return conflict;
   let flowUnits = flow ? JSON.parse(read(flowManifest)) : [];
   const ingredientNames = cards => [...new Set(cards.flatMap(c => c.ingredients.filter(p => p.kind !== '프레임').map(p => p.label)))];
-  images = materialOnly ? [] : flow ? await getImages(ingredientNames(flowUnits), false) : images ?? await getImages();
+  images = materialOnly || higgsfield ? [] : flow ? await getImages(ingredientNames(flowUnits), false) : images ?? await getImages();
   if (registration) {
     const unknown = flowUnits.flatMap(c => c.ingredients).find(p => /^(?:미확인|미등록|대기|없음|unknown|pending)$/i.test(String(p.assetRef).trim()));
     if (unknown) return { stage: '기준 사진 등록', actor: browserAvailable ? 'agent' : 'user', route, serviceProject,
@@ -274,11 +329,12 @@ async function advance(project, done, options) {
   }
   const report = 'production-report.html';
   const inputs = [...neededStages.map(([file]) => file), ...images.filter(i => i.ready).map(i => i.file)];
+  const episodeHandoff = higgsfield && higgsfieldHandoffState(project);
+  if (episodeHandoff) inputs.push(...episodeHandoff.plan.images.filter(file => existsSync(path(file))));
   if (existsSync(path('제작요청.md'))) inputs.push('제작요청.md');
   if (!existsSync(path(report)) || inputs.some(file => statSync(resolve(project, file)).mtimeMs > statSync(path(report)).mtimeMs)) {
     run('scripts/report.mjs', ['--outline', 'outline.json', '--script', 'script.json', '--cast', 'cast.json',
-      '--art', 'art.json', '--storyboard', 'storyboard.json', '--out', report, ...(service ? ['--protocol', service] : []),
-      ...(flow ? ['--episode', String(flowConfig.episode)] : [])]);
+      '--art', 'art.json', '--storyboard', 'storyboard.json', '--out', report, ...serviceArgs]);
   }
   done.push(report);
   let manifest = [];
@@ -287,7 +343,7 @@ async function advance(project, done, options) {
     manifest = JSON.parse(read('production/seedance-manifest.json'));
     if (!manifest.length) throw new Error('콘티에 영상으로 만들 구간이 없습니다.');
   }
-  if (!flow || flowUnits.some(c => c.ingredients.some(p => p.present !== existsSync(path(p.file))))) {
+  if (!service || flowUnits.some(c => c.ingredients.some(p => p.present !== existsSync(path(p.file))))) {
     handoffLog = exportHandoff();
     const updatedConflict = flow && flowConflict(handoffLog);
     if (updatedConflict) return updatedConflict;
@@ -295,14 +351,15 @@ async function advance(project, done, options) {
   }
   const speech = handoffLog.split('\n').find(line => line.includes('action이 말하는 행위를 적고 있습니다'));
   if (speech) throw new Error(`storyboard.json을 고치세요. ${speech.replace(/^⚠️\s*/, '')}`);
+  const hf = episodeHandoff || !flow && higgsfieldHandoffState(project);
   const handoff = flow ? ROUTE_HANDOFF.flow.map(file => file.replace(/^production/, outputDir)) :
-    ROUTE_HANDOFF[route] ?? manifest.map(scene => scene.prompt);
-  done.push(...(service ? handoff : [...ROUTE_HANDOFF.flow, ...ROUTE_HANDOFF.higgsfield, ...handoff]), ...images.filter(i => i.ready).map(i => i.file));
+    higgsfield ? hf.handoff : manifest.map(scene => scene.prompt);
+  done.push(...(service ? handoff : [...ROUTE_HANDOFF.flow, ...hf.handoff, ...handoff]), ...images.filter(i => i.ready).map(i => i.file));
   const missing = images.filter(i => !i.ready);
   const actors = missing.filter(i => i.kind === '인물');
-  const destination = INPUT_GUIDE[route];
+  const destination = higgsfield ? hf.destination : INPUT_GUIDE[route];
   if (materialOnly) {
-    const file = scope === '프롬프트만' ? (service ? handoff[1] : handoff[0]) : `${outputDir}/대본과-콘티.txt`;
+    const file = scope === '프롬프트만' ? (higgsfield ? 'production/higgsfield/' + (hf.plan.upload || hf.plan.current) : flow ? handoff[1] : handoff[0]) : `${outputDir}/대본과-콘티.txt`;
     return { stage: '넘김 자료', actor: 'user', route, file, handoff, destination, actors,
       next: scope === '프롬프트만' ? '첫 장면의 생성 문장을 열어 확인하세요.' : '완성한 콘티를 열어 첫 컷을 확인하세요.' };
   }
@@ -311,30 +368,38 @@ async function advance(project, done, options) {
     return { handoff, ...pendingImages(project, images, route, imageOptions) };
   }
 
-  const inputStep = { ...browser, stage: '화면 입력', next: '요청한 자료를 화면에 입력하고 첨부 상태를 확인하면 마칩니다.' };
-
-  if (route === 'higgsfield') {
-    mkdirSync(path('clips/higgsfield'), { recursive: true });
-    const job = 'clips/higgsfield/episode.job.txt';
-    const submitted = !inputOnly && existsSync(path(job));
-    const uploadChoice = requestField(request, '업로드 대본');
-    if (uploadChoice && !['script.txt', 'script.generated.txt'].includes(uploadChoice)) {
-      throw new Error('업로드 대본에는 script.txt 또는 script.generated.txt를 지정하세요.');
+  if (higgsfield) {
+    const step = advanceHiggsfield(project, request, browser, hf.plan, episode, inputOnly);
+    if (step.stage === '영상 생성') {
+      // 기존 접수·수신이나 대본 선택이 우선이다. 새로운 작업의 사진만 이번 회차에 맞춰 준비한다.
+      const files = new Set(hf.plan.images);
+      const before = new Set([...files].filter(file => existsSync(path(file))));
+      const art = readJson(path('art.json'));
+      const names = [...readJson(path('cast.json')).characters, ...(art.scenes ?? []), ...(art.props ?? [])]
+        .map(item => item.name).filter(name => files.has('images/' + slug(name) + '-sheet.png'));
+      const photos = await getImages(names, false);
+      const registered = serviceProject && readRegistration(project, route);
+      const needed = photos.filter(photo => photo.ready || !registered?.images?.some(r =>
+        r?.name === photo.name && typeof r.file === 'string' && path(r.file) === photo.file && /^[a-f\d]{64}$/i.test(r.sha256)
+        && typeof r.remote === 'string' && r.remote.trim() && !/^(?:미확인|미등록|대기|없음|unknown|pending)$/i.test(r.remote.trim())));
+      const local = needed.some(photo => !photo.ready) ? await getImages(needed.map(photo => photo.name)) : needed;
+      if (local.some(photo => !photo.ready) && !existingOnly) return { handoff, ...imageStep(pendingImages(project, local, route, imageOptions)) };
+      if (existingOnly && local.length === photos.length && local.length && !local.some(photo => photo.ready)) return {
+        stage: '기준 사진 받기', actor: 'user', route, next: '이번 회차에 쓸 기존 기준 사진 한 장을 첨부해 주세요.' };
+      if ([...files].some(file => !before.has(file) && existsSync(path(file)))) {
+        done.length = 0;
+        return advance(project, done, options);
+      }
+      const ready = local.filter(photo => photo.ready);
+      if (existsSync(path(registrationFile(route))) && ready.length) {
+        const register = registerImages(project, ready, route, browserAvailable, false, step.upload);
+        if (register) return imageStep(register);
+      }
+      done.push(...ready.map(photo => photo.file));
     }
-    if (!submitted && handoffLog.includes('script.generated.txt') && !uploadChoice) return {
-      stage: '대본 선택', actor: 'user', route, handoff, destination,
-      next: 'production/higgsfield/script.txt와 script.generated.txt의 차이를 확인하고 선택한 파일명을 제작요청.md의 「업로드 대본:」 줄에 기록하세요.',
-    };
-    const upload = 'production/higgsfield/' + (uploadChoice ?? 'script.txt');
-    if (!submitted && !existsSync(path(upload))) throw new Error(`업로드할 대본 파일을 확인하세요: ${upload}`);
-    if (inputOnly) return { ...inputStep, upload };
-    return {
-      ...browser, stage: submitted ? '영상 수신' : '영상 생성',
-      upload, job, file: 'final.mp4',
-      next: submitted
-        ? 'job에 기록한 작품을 열어 진행 상태를 확인하고 남은 단계부터 계속하세요. 회차 완성본을 final.mp4로 저장한 뒤 다시 실행하세요.'
-        : '기존 작품의 접수 여부를 확인한 뒤 upload 대본과 Cast & World 자료로 회차를 제작하세요. 프로젝트 주소나 요청 ID를 즉시 job에 기록하고 완성본 수신까지 이어가세요.',
-    };
+    if (!step.received) return higgsfieldStep(step, browserAvailable, browserStatus);
+    done.push('final.mp4');
+    return reviewFinal(project, request, route, { episode, reviewFiles: higgsfieldReviewFiles(project, request), freshlyJoined: true });
   }
 
   const clipDir = flow ? 'clips/flow' : 'clips';
@@ -497,10 +562,16 @@ if (cli?.positionals.length !== 1) {
     '입력 자료 확인': '직접 고친 메모와 새 입력 문장을 대조합니다.', '기준 사진 연결': '제공한 사진을 해당 배역이나 장소·소품에 연결합니다.',
     '검수 대기': '합본을 재생해 콘티와 대조합니다.' };
   const parts = result.announcement.split(' / 다음 작업 · ');
+  const hfAction = result.route === 'higgsfield' && {
+    '화면 입력': '선택한 대본을 첨부해 화면의 파일명을 확인합니다.', '대본 대조': '원문과 선택 대본의 해당 대사를 대조합니다.',
+    '접수 확인': '같은 작품에서 접수된 회차와 마지막 진행 단계를 확인합니다.', '제출 판본 대조': '기존 작품에서 마지막으로 첨부한 대본을 확인합니다.',
+    '회차 대조': '받은 회차 영상을 재생해 콘티와 대조합니다.', '클립 대조': '받은 클립을 재생해 콘티 컷의 순서를 확인합니다.',
+    '클립 편집': '해당 클립을 재생해 대사와 행동을 살릴 구간을 고릅니다.', '합본 판본 대조': '기존 프로젝트의 내보내기 기록과 합본을 대조합니다.',
+  }[result.stage];
   const needsRepair = result.stage === '수정 필요' && actor === 'agent';
   const selection = { '대본 변경 확인': '두 원문 중 이번 작품에 쓸 내용을 골라 주세요.', '대본 선택': '이번에 올릴 대본을 골라 주세요.' };
   result.student = { announcement: needsRepair ? '제작 자료에서 보완할 부분을 찾았습니다.' : parts[0].replace(/^완료한 작업 · /, ''), file, actor,
-    next: needsRepair ? '해당 자료를 보완합니다.' : actor === 'user' ? (selection[result.stage] || result.next) : (parts[1] || agentActions[result.stage] || result.announcement),
+    next: needsRepair ? '해당 자료를 보완합니다.' : actor === 'user' ? (selection[result.stage] || result.next) : (hfAction || parts[1] || agentActions[result.stage] || result.announcement),
     ...(result.compare ? { compare: result.compare } : {}),
     ...(actor === 'user' && result.manual ? { promptFile: result.promptFile, ...result.manual } : {}),
     ...(result.destination ? { destination: result.destination } : {}) };
