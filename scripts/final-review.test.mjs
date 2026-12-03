@@ -114,6 +114,10 @@ test('최종 길이·실제 자막 렌더·암전·오디오·재검수', t => {
   const reviewFile = path('최종검수.json');
   const save = () => writeFileSync(reviewFile, JSON.stringify(notes, null, 2));
   save();
+  assert.equal(status().stage, '검수 대기');
+  assert.match(status().next, /전체 프레임/);
+  notes.frames = {status:'확인', note:'테스트 영상 48프레임, 0–47 전체 디코딩 및 전환 프레임 대조'};
+  save();
   const missing = status();
   assert.equal(missing.stage, '검수 대기');
   assert.match(missing.next, /transitions/);

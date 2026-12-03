@@ -47,6 +47,8 @@ node {baseDir}/scripts/novel-storyboard.mjs seed script.json --eps 1-3 --aspect 
 
 ## 2. 세그먼트와 컷 작성
 
+[편집 문법 인수인계](references/editing-grammar.md)를 먼저 읽습니다. 40초나 특정 배율을 새 작품에 강제하지 않고 정보·감정의 전달, 여백, 말끝과 반응으로 컷을 정합니다. 합본까지 맡으면 문서의 전체 프레임 및 음성 검수를 수행합니다.
+
 [콘티 생성 프롬프트](references/generation-prompt.md)를 읽고 대본에서 각 컷의 시작과 끝을 정합니다. 이어서 [컷 분할](references/storyboard-pass.md)에 따라 생성할 구간을 묶습니다.
 
 - 컷에는 한국어 콘티 이미지 프롬프트 `frame`, 숏 본문 `shot`, 렌즈·카메라 위치·구도·시선·초점·안정성을 적습니다. 녹화·생성 단계에 이미지를 전달할 때 [키프레임 지침](references/frame.md)을 따릅니다.
