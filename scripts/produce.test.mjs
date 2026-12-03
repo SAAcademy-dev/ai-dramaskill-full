@@ -269,11 +269,15 @@ test('대본 접수부터 요청 재개와 합본 전달까지', t => {
   assert.equal(hf.upload, 'production/higgsfield/script.txt');
   assert.match(hf.destination, /https:\/\/higgsfield\.ai\/short-drama.*Upload your script/);
   assert.ok(readFileSync(path('production/higgsfield/README.md'), 'utf8').includes(hf.destination));
-  writeFileSync(path(hf.job), 'Higgsfield 테스트 프로젝트');
+  writeFileSync(path(hf.job), JSON.stringify({ ...hf.receiptExpected, projectUrl: 'https://higgsfield.ai/short-drama/project/test-1',
+    requestId: 'test-1', lastStage: 'ready' }));
   const resumed = advance();
   assert.equal(resumed.stage, '영상 수신');
   assert.equal(resumed.job, hf.job);
-  copyFileSync(path('service-export.mp4'), path(hf.file));
+  writeFileSync(path('제작요청.md'), '경로: 힉스필드\n받은 영상: service-export.mp4');
+  const delivery = advance();
+  assert.equal(delivery.stage, '회차 대조');
+  writeFileSync(path(delivery.file), JSON.stringify(delivery.confirmation));
   assert.equal(advance().stage, '검수 대기');
   rmSync(path(hf.file));
   rmSync(path(hf.job));
@@ -281,7 +285,7 @@ test('대본 접수부터 요청 재개와 합본 전달까지', t => {
   const upload = readFileSync(uploadPath, 'utf8');
   const script = JSON.parse(readFileSync(path('script.json')));
   let cursor = 0;
-  for (const episode of script.episodes) {
+  for (const episode of script.episodes.filter(e => e.ep === hf.episode)) {
     for (const scene of episode.scenes) {
       for (const beat of scene.flow) {
         const text = beat.line ?? beat.action;

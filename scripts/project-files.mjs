@@ -1,0 +1,49 @@
+import { createHash } from 'node:crypto';
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+
+export const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
+export function fileSha256(file) {
+  const hash = createHash('sha256');
+  const bytes = Buffer.alloc(1024 * 1024);
+  const fd = openSync(file, 'r');
+  try {
+    let n;
+    while ((n = readSync(fd, bytes)) > 0) hash.update(bytes.subarray(0, n));
+  } finally { closeSync(fd); }
+  return hash.digest('hex');
+}
+export function decodeText(bytes) {
+  const encoding = bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf-16le'
+    : bytes[0] === 0xfe && bytes[1] === 0xff ? 'utf-16be' : 'utf-8';
+  return new TextDecoder(encoding, { fatal: true }).decode(bytes);
+}
+export const readText = file => decodeText(readFileSync(file));
+export const readJson = file => JSON.parse(readText(file));
+export function saveState(file, value) {
+  const tmp = file + '.' + process.pid + '.tmp';
+  writeFileSync(tmp, JSON.stringify(value, null, 2) + '\n');
+  renameSync(tmp, file);
+}
+
+// 같은 내용은 재사용하고 수강생이 고친 읽기 자료는 그대로 둔다.
+export function readingFile(project, title, content) {
+  const stem = '읽기자료/' + title + '-' + sha256(content).slice(0, 10);
+  mkdirSync(dirname(join(project, stem)), { recursive: true });
+  for (let n = 1; ; n++) {
+    const name = stem + (n === 1 ? '' : '-' + n) + '.md';
+    const file = join(project, name);
+    if (existsSync(file) && readFileSync(file).equals(Buffer.from(content))) return name;
+    try {
+      writeFileSync(file, content, { flag: 'wx' });
+      return name;
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw error;
+    }
+  }
+}
+
+export function requestField(text, label) {
+  const pattern = new RegExp(`^[\\t >*-]*${label}\\**[\\t ]*[:：]\\**[\\t ]*([^\\r\\n]*)`, 'm');
+  return String(text ?? '').match(pattern)?.[1].trim().replace(/^\*\*(.*)\*\*$/, '$1').trim();
+}

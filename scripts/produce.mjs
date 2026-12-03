@@ -5,6 +5,8 @@ import { fileURLToPath } from 'node:url';
 import { editRangeIssue, joinClips, probe } from './join-clips.mjs';
 import { reviewFinal } from './final-review.mjs';
 import { advanceReference, compareToReference, findReferenceVideo } from './reference.mjs';
+import { advanceHiggsfield, announceHiggsfield, higgsfieldEpisode, higgsfieldFinalStep, higgsfieldHandoffState, higgsfieldInputOnly, higgsfieldReviewFiles } from './higgsfield.mjs';
+import { readText, requestField } from './project-files.mjs';
 
 import { INPUT_GUIDE } from '../skills/novel-storyboard/scripts/handoff.mjs';
 
@@ -18,11 +20,6 @@ const stages = [
   ['staging.json', '장면별 인물 배치와 동선 정리', '장면마다 인물 위치와 동선을 정리하세요.'],
   ['storyboard.json', '컷별 콘티 작성', { skill: 'novel-storyboard' }],
 ];
-
-function requestField(text, label) {
-  const pattern = new RegExp(`^[\\t >*-]*${label}\\**[\\t ]*[:：]\\**[\\t ]*([^\\r\\n]*)`, 'm');
-  return String(text ?? '').match(pattern)?.[1].trim().replace(/^\*\*(.*)\*\*$/, '$1').trim();
-}
 
 /** 제작요청.md의 「경로: …」 줄 → 'flow' | 'higgsfield' | 'other' | null */
 export function routeOf(text) {
@@ -51,7 +48,7 @@ function checkFinalClips(final, clips) {
 
 function advance(project, done, imageModel) {
   const path = name => join(project, name);
-  const read = name => readFileSync(path(name), 'utf8').replace(/^\uFEFF/, '');
+  const read = name => readText(path(name));
   const run = (script, args) => {
     try {
       return execFileSync(process.execPath, [join(root, script), ...args], {
@@ -74,6 +71,22 @@ function advance(project, done, imageModel) {
   };
   const fullVideo = !scope || scope === '영상까지';
   const final = path('final.mp4');
+  if (route === 'higgsfield' && scope === '입력만') {
+    const step = higgsfieldInputOnly(project, request);
+    if (step) return step;
+  }
+  // 참고 대사를 고친 작품은 이미 합본이 있어도 승인된 원문부터 대조한다.
+  const fromReference = existsSync(path('reference.json')) || findReferenceVideo(project);
+  if (fromReference) {
+    const step = advanceReference(project);
+    if (step.stage !== '레퍼런스 완료') {
+      const { ref, ...rest } = step;
+      return { actor: step.stage === '레퍼런스 분석' ? 'agent' : 'user', ...rest };
+    }
+    done.push('reference.json');
+  }
+  const episode = route === 'higgsfield' && existsSync(path('storyboard.json')) ? higgsfieldEpisode(project, request) : undefined;
+  if (episode === null) return { stage: '회차 선택', actor: 'user', route, next: '이번에 만들 회차 하나를 알려 주세요.' };
   if (fullVideo && ROUTE_HANDOFF[route] && existsSync(final)) {
     if (!existsSync(path('storyboard.json')) && ['source.txt', '대본.txt', 'script.json'].some(name => existsSync(path(name)))) {
       return { stage: '콘티 대조 준비', actor: 'agent', route, file: 'storyboard.json',
@@ -83,18 +96,12 @@ function advance(project, done, imageModel) {
       const cards = JSON.parse(read(flowManifest));
       checkFinalClips(final, [...cards.map(card => path(`clips/flow/${flowCardId(card)}.mp4`)), path('clips/flow/편집구간.json')]);
     }
-    done.push('final.mp4');
-    return reviewFinal(project, request, route);
-  }
-  // 레퍼런스 영상으로 만들기: 레퍼런스가 있으면 source.txt를 레퍼런스에서 만든다.
-  const fromReference = existsSync(path('reference.json')) || findReferenceVideo(project);
-  if (fromReference) {
-    const step = advanceReference(project);
-    if (step.stage !== '레퍼런스 완료') {
-      const { ref, ...rest } = step;
-      return { actor: step.stage === '레퍼런스 분석' ? 'agent' : 'user', ...rest };
+    const step = route === 'higgsfield' && higgsfieldFinalStep(project, request, episode);
+    if (!step?.restart) {
+      if (step) return announceHiggsfield(step);
+      done.push('final.mp4');
+      return reviewFinal(project, request, route, route === 'higgsfield' ? { episode, reviewFiles: higgsfieldReviewFiles(project, request) } : {});
     }
-    done.push('reference.json');
   }
   let completed;
   for (const [file, label, instruction] of stages) {
@@ -138,18 +145,27 @@ function advance(project, done, imageModel) {
   done.push(report);
   run(board, ['export', ...context, '--protocol', 'seedance', '--out', 'production', '--images', 'images']);
   // 사용자가 Google Flow나 Higgsfield에서 직접 만들 때 붙여넣을 넘김 자료
-  const handoffLog = run(board, ['export', ...context, '--protocol', 'handoff', '--out', 'production', '--images', 'images']);
+  const settings = [];
+  if (route === 'higgsfield') {
+    settings.push('--episode', String(episode));
+    for (const [field, option] of [['(?:영상 스타일|스타일)', '--style'], ['업로드 대본', '--upload'], ['업로드 대본 확인', '--confirm-upload']]) {
+      const value = requestField(request, field);
+      if (value) settings.push(option, value);
+    }
+  }
+  const handoffLog = run(board, ['export', ...context, '--protocol', 'handoff', '--out', 'production', '--images', 'images', ...settings]);
   // 대사가 있는 컷의 action에 말하는 행위가 적혀 있으면 넘김 자료가 대사를 되풀이하거나 동작을 잃는다. 고칠 때까지 멈춘다.
   const speech = handoffLog.split('\n').find(line => line.includes('action이 말하는 행위를 적고 있습니다'));
   if (speech) throw new Error(`storyboard.json을 고치세요. ${speech.replace(/^⚠️\s*/, '')}`);
   const manifest = JSON.parse(read('production/seedance-manifest.json'));
   if (!manifest.length) throw new Error('콘티에 영상으로 만들 구간이 없습니다.');
-  done.push('production/대본과-콘티.txt', 'production/flow/flow.md', 'production/higgsfield/README.md', 'production/higgsfield/script.txt', 'production/higgsfield/cast-world.md', 'production/higgsfield/checklist.md');
+  const hf = higgsfieldHandoffState(project);
+  done.push(...ROUTE_HANDOFF.flow, ...hf.handoff);
   done.push(...manifest.map(scene => scene.prompt), ...images.filter(i => i.ready).map(i => i.file));
   const missing = images.filter(i => !i.ready);
   const actors = missing.filter(i => i.kind === '인물');
-  const handoff = ROUTE_HANDOFF[route] ?? manifest.map(scene => scene.prompt);
-  const destination = INPUT_GUIDE[route];
+  const handoff = route === 'higgsfield' ? hf.handoff : ROUTE_HANDOFF[route] ?? manifest.map(scene => scene.prompt);
+  const destination = route === 'higgsfield' ? hf.destination : INPUT_GUIDE[route];
   if (['콘티만', '프롬프트만', '자료만'].includes(scope)) return {
     stage: '넘김 자료', actor: 'user', route, file: 'storyboard.json', handoff, destination, actors, next: '완성한 콘티와 제작 자료를 열어 확인하세요.',
   };
@@ -159,7 +175,7 @@ function advance(project, done, imageModel) {
     stage: '범위 확인', route, next: '원래 요청에서 마칠 단계를 확인하고 제작요청.md의 제작 범위를 정리하세요.',
   };
   if (!inputOnly && missing.length && (!imagesInService || !fullVideo)) return {
-    stage: '참조 이미지', actor: 'agent', route, handoff: ROUTE_HANDOFF[route] ?? [], actors, images: missing,
+    stage: '참조 이미지', actor: 'agent', route, handoff: route === 'higgsfield' ? hf.handoff : ROUTE_HANDOFF[route] ?? [], actors, images: missing,
     announcement: '완료한 작업 · 컷별 콘티 / 다음 작업 · 필요한 참조 이미지 생성',
     next: 'images의 프롬프트와 비율로 각 PNG를 file 경로에 저장하고 같은 명령을 다시 실행하세요. '
       + (imagesInService ? '선택한 영상 서비스의 이미지 도구를 사용하세요.'
@@ -173,27 +189,10 @@ function advance(project, done, imageModel) {
   if (inputOnly && route === 'flow') return inputStep;
 
   if (route === 'higgsfield') {
-    mkdirSync(path('clips/higgsfield'), { recursive: true });
-    const job = 'clips/higgsfield/episode.job.txt';
-    const submitted = !inputOnly && existsSync(path(job));
-    const uploadChoice = requestField(request, '업로드 대본');
-    if (uploadChoice && !['script.txt', 'script.generated.txt'].includes(uploadChoice)) {
-      throw new Error('업로드 대본에는 script.txt 또는 script.generated.txt를 지정하세요.');
-    }
-    if (!submitted && handoffLog.includes('script.generated.txt') && !uploadChoice) return {
-      stage: '대본 선택', actor: 'user', route, handoff, destination,
-      next: 'production/higgsfield/script.txt와 script.generated.txt의 차이를 확인하고 선택한 파일명을 제작요청.md의 「업로드 대본:」 줄에 기록하세요.',
-    };
-    const upload = 'production/higgsfield/' + (uploadChoice ?? 'script.txt');
-    if (!submitted && !existsSync(path(upload))) throw new Error(`업로드할 대본 파일을 확인하세요: ${upload}`);
-    if (inputOnly) return { ...inputStep, upload };
-    return {
-      ...browser, stage: submitted ? '영상 수신' : '영상 생성',
-      upload, job, file: 'final.mp4',
-      next: submitted
-        ? 'job에 기록한 작품을 열어 진행 상태를 확인하고 남은 단계부터 계속하세요. 회차 완성본을 final.mp4로 저장한 뒤 다시 실행하세요.'
-        : '기존 작품의 접수 여부를 확인한 뒤 upload 대본과 Cast & World 자료로 회차를 제작하세요. 프로젝트 주소나 요청 ID를 즉시 job에 기록하고 완성본 수신까지 이어가세요.',
-    };
+    const step = advanceHiggsfield(project, request, browser, hf.plan, episode, inputOnly);
+    if (!step.received) return announceHiggsfield(step);
+    done.push('final.mp4');
+    return reviewFinal(project, request, route, { episode, reviewFiles: higgsfieldReviewFiles(project, request), freshlyJoined: true });
   }
 
   const flow = route === 'flow';

@@ -1,0 +1,369 @@
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import test from 'node:test';
+import { fileHash, receiveHiggsfield } from './higgsfield-media.mjs';
+import { higgsfieldReviewFiles } from './higgsfield.mjs';
+
+const root = fileURLToPath(new URL('..', import.meta.url));
+const readJson = file => JSON.parse(readFileSync(file, 'utf8'));
+const saveJson = (file, value) => writeFileSync(file, JSON.stringify(value));
+const dir = 'production/higgsfield/';
+const inbox = 'clips/higgsfield/';
+const projectUrl = 'https://higgsfield.ai/short-drama/project/local-test';
+const job = inbox + 'episode.job.txt';
+const readme = dir + 'README.md';
+const upstream = join(root, 'skills/novel-storyboard/references/test-fixtures/upstream');
+
+function project(t, { full = false, ref = false, bare = false } = {}) {
+  const folder = mkdtempSync(join(tmpdir(), 'hf-'));
+  t.after(() => rmSync(folder, { force: true, recursive: true }));
+  const path = name => join(folder, name);
+  const text = name => readFileSync(path(name), 'utf8');
+  const write = (name, data) => writeFileSync(path(name), data);
+  const json = (name, data) => saveJson(path(name), data);
+  const request = (...fields) => write('제작요청.md', ['경로: Higgsfield', '참조 이미지: 서비스에서 준비', ...fields].join('\n'));
+  const advance = (code = 0) => {
+    const run = spawnSync(process.execPath, [join(root, 'scripts/produce.mjs'), folder], { encoding: 'utf8' });
+    assert.equal(run.status, code, run.stdout + run.stderr);
+    const step = JSON.parse(run.stdout);
+    assert.deepEqual(step, readJson(path('progress.json')));
+    return step;
+  };
+  request();
+  const helpers = { folder, path, text, write, json, request, advance };
+  if (bare) return helpers;
+  for (const name of ['outline', 'cast', 'art']) copyFileSync(join(upstream, `나루터-${name}.json`), path(name + '.json'));
+  const script = readJson(join(upstream, '나루터-script.json'));
+  const board = readJson(join(root, 'skills/novel-storyboard/examples/나루터-storyboard.json'));
+  if (!full) {
+    script.episodes = script.episodes.slice(0, 1);
+    script.episodes[0].scenes = script.episodes[0].scenes.slice(0, 1);
+    const scene = script.episodes[0].scenes[0];
+    scene.flow = scene.flow.slice(0, 5);
+    script.episodes[0].targetSeconds = 15;
+    board.episodes[0].segments = board.episodes[0].segments.slice(0, 1);
+    if (ref) {
+      const cuts = board.episodes[0].segments[0].cuts.map((cut, i) => {
+        cut.referenceCut = i + 1;
+        return { number: i + 1, seconds: cut.seconds, title: cut.title || `장면 ${i + 1}`, where: '나루터', action: cut.shot,
+          people: ['R1'], lines: scene.flow.slice(cut.beats[0] - 1, cut.beats[1]).filter(b => b.line).map(b => ({ role: 'R1', text: b.line })) };
+      });
+      json('reference.json', { source: '나루터', mode: '참고해서 제작', roles: [{ id: 'R1', name: '선원', inReference: '배역', look: '시험 의상' }], cuts });
+    } else write('source.txt', scene.flow.map(b => b.line || b.action).join('\n'));
+  } else write('source.txt', '나루터 두 자리');
+  json('script.json', script);
+  json('staging.json', {});
+  json('storyboard.json', board);
+  return { ...helpers, script, board };
+}
+
+function receipt(p, step, changes = {}) {
+  p.json(job, { ...step.receiptExpected, projectUrl, requestId: 'local-episode-1', lastStage: 'ready', ...changes });
+}
+
+test('H01 · 원문과 참고 대사를 각각 수정하면 선택 TXT와 현재 확인표까지 대조한다', t => {
+  for (const ref of [false, true]) {
+    const p = project(t, { ref });
+    const first = p.advance();
+    assert.equal(first.stage, '영상 생성');
+    const from = '배 탑니다!';
+    const to = '배 멈춰요!';
+    const source = ref ? 'reference.json' : 'source.txt';
+    p.write(source, p.text(source).replace(from, to));
+    const stale = p.advance();
+    assert.equal(stale.stage, '대본 대조');
+    assert.ok(p.text('source.txt').includes(to));
+    p.write('script.json', p.text('script.json').replaceAll(from, to));
+    p.write('storyboard.json', p.text('storyboard.json').replaceAll(from, to));
+    assert.equal(p.advance().stage, '대본 선택');
+    p.request('업로드 대본: script.generated.txt');
+    const fresh = p.advance();
+    assert.equal(fresh.stage, '영상 생성');
+    assert.ok(p.text(fresh.upload).includes(to));
+    assert.ok(p.text(fresh.handoff.at(-1)).includes(to));
+    assert.ok(p.text(first.upload).includes(from));
+    p.request('업로드 대본: script.txt');
+    const held = p.advance();
+    p.request('업로드 대본: script.txt', '업로드 대본 확인: ' + held.comparisonId);
+    assert.equal(p.advance().stage, '대본 대조', '판본 선택만으로 승인된 대사가 빠진 옛 파일을 제출할 수 없다');
+  }
+});
+
+test('H02·H07 · 콘티 A→B→A와 직접 수정한 후보·배역 메모·컷 체크를 보존한다', t => {
+  const p = project(t);
+  const a = p.advance();
+  const primary = p.text(a.upload);
+  const originalBoard = p.text('storyboard.json');
+  const cast = dir + 'cast-world.md';
+  const list = dir + 'checklist.md';
+  p.write(cast, p.text(cast) + '\n배역 메모\n');
+  p.write(list, p.text(list).replace('- [ ] 1화 콘티 컷 02', '- [x] 1화 콘티 컷 02') + '\n2번 확인 기록\n');
+  for (let i = 0; i < 2; i++) {
+    const info = p.advance();
+    assert.ok(p.text(info.handoff.at(-2)).includes('배역 메모'));
+    assert.match(p.text(info.handoff.at(-1)), /\[x\] 1화 콘티 컷 02/);
+  }
+  p.board.episodes[0].segments[0].cuts[0].title = '두 번째 판본의 장면';
+  p.json('storyboard.json', p.board);
+  assert.equal(p.advance().stage, '대본 선택');
+  const choice = '업로드 대본: script.generated.txt';
+  p.request(choice);
+  const b = p.advance();
+  assert.equal(b.stage, '영상 생성');
+  assert.ok(p.text(b.upload).includes('두 번째 판본의 장면'));
+  assert.ok(b.handoff.includes(b.upload));
+  assert.ok(p.text(readme).includes(b.destination));
+  assert.match(b.destination, /script\.generated\.txt/);
+  assert.match(p.text(list), /2번 확인 기록/);
+  assert.ok(p.text(b.handoff.at(-1)).includes('두 번째 판본의 장면'));
+  p.write('storyboard.json', originalBoard);
+  const old = p.advance();
+  assert.equal(old.stage, '대본 선택');
+  assert.ok(old.comparisonId);
+  p.request(choice, '업로드 대본 확인: ' + old.comparisonId);
+  assert.equal(p.advance().upload, b.upload, '같은 대사의 연출 차이를 확인해 지난 판본을 새로 선택할 수 있다');
+  const manual = Buffer.from('\uFEFF' + p.text(b.upload).replaceAll('\n', '\r\n') + '직접 고친 후보\r\n');
+  p.write(b.upload, manual);
+  assert.equal(p.advance().stage, '대본 선택');
+  p.board.episodes[0].segments[0].cuts[0].title = '세 번째 판본의 장면';
+  p.json('storyboard.json', p.board);
+  const c = p.advance();
+  const current = c.choices.find(f => p.text(f).includes('세 번째 판본의 장면'));
+  assert.ok(current && current !== b.upload);
+  assert.deepEqual(readFileSync(p.path(b.upload)), manual);
+  assert.equal(p.text(a.upload), primary);
+});
+
+test('H05·H08·H09 · 여섯 화 입력 중 콘티 회차만 내보내고 작품의 비율·스타일·유료 단계를 안내한다', t => {
+  const p = project(t, { full: true });
+  p.request('회차: 1화', '스타일: K-Drama');
+  for (const ratio of ['16:9', '9:16']) {
+    p.board.aspectRatio = ratio;
+    p.json('storyboard.json', p.board);
+    const result = p.advance();
+    assert.equal(result.episode, 1);
+    assert.equal(result.receiptExpected.unit, 'E01');
+    assert.deepEqual([...p.text(result.upload).matchAll(/^나루터 (\d+)화$/gm)].map(m => m[1]), ['1']);
+    assert.doesNotMatch(p.text(result.handoff.at(-1)), /\[ \] [2-6]화/);
+    const guide = p.text(readme);
+    for (const term of [ratio, 'K-Drama', '입력만', 'Analyze script', '분석', '참조 시트', 'Continue to episodes', 'Plan episode', '초안', 'History', '재생성 비용']) assert.ok(guide.includes(term), term);
+  }
+  p.write(dir + '지난 대본.txt', p.text(dir + 'script.txt') + '\n나루터 2화\n');
+  p.request('업로드 대본: 지난 대본.txt');
+  const picked = p.advance();
+  p.request('업로드 대본: 지난 대본.txt', '업로드 대본 확인: ' + picked.comparisonId);
+  assert.match(p.advance().next, /1화만/);
+});
+
+test('H10 · 처음 받은 원문과 지정 TXT를 첨부만 한다', t => {
+  const p = project(t, { bare: true });
+  p.request('제작 범위: 입력만');
+  p.write('source.txt', '안개가 걷힌다.');
+  assert.equal(p.advance().upload, 'source.txt');
+  mkdirSync(p.path('자료'));
+  p.write('자료/수정 대본.txt', '기다려요!');
+  p.request('제작 범위: 입력만', '업로드 대본: 자료/수정 대본.txt');
+  const result = p.advance();
+  assert.equal(result.stage, '화면 입력');
+  assert.equal(result.upload, '자료/수정 대본.txt');
+  assert.equal(result.job, undefined);
+  assert.match(result.destination, /Upload your script.*수정 대본/);
+  assert.ok(!existsSync(p.path('outline.json')));
+  const utf16 = Buffer.from('\uFEFF첫 대사입니다.\r\n', 'utf16le');
+  p.write('자료/수정 대본.txt', utf16);
+  assert.equal(p.advance().stage, '화면 입력');
+  assert.deepEqual(readFileSync(p.path('자료/수정 대본.txt')), utf16);
+  p.write('자료/수정 대본.txt', Buffer.from([255, 0, 128, 51]));
+  assert.equal(p.advance().stage, '대본 받기');
+  p.request('제작 범위: 입력만', '업로드 대본: ../외부.txt');
+  assert.equal(p.advance(1).stage, '수정 필요');
+});
+
+test('H03 · 빈/끊긴/구접수·등록한 프로젝트·유실 기록과 준비/접수 단계를 구분한다', t => {
+  const p = project(t);
+  p.json('image-registration-higgsfield.json', { route: 'higgsfield', project: projectUrl, sourceSha256: fileHash(p.path('source.txt')), images: [] });
+  const initial = p.advance();
+  assert.equal(initial.stage, '제출 판본 대조');
+  assert.equal(initial.upload, dir + 'script.txt');
+  for (const raw of ['', '세션 만료', '{', projectUrl, JSON.stringify({ projectUrl, requestId: 'abc' })]) {
+    p.write(job, raw);
+    const invalid = p.advance();
+    assert.equal(invalid.stage, '접수 확인');
+    assert.ok(!invalid.destination.includes('Upload your script'));
+    assert.equal(p.text(job), raw);
+  }
+  receipt(p, initial, { uploadSha256: 'older-hash' });
+  assert.equal(p.advance().stage, '제출 판본 대조');
+  receipt(p, initial, { projectUrl: projectUrl + '-other' });
+  assert.equal(p.advance().receiptStatus, 'stale');
+  receipt(p, initial, { lastStage: 'planned' });
+  assert.equal(p.advance().stage, '회차 준비');
+  receipt(p, initial);
+  p.write(job, Buffer.from('\uFEFF' + p.text(job), 'utf16le'));
+  assert.equal(p.advance().stage, '영상 수신');
+  rmSync(p.path(job));
+  const lost = p.advance();
+  assert.equal(lost.stage, '접수 확인');
+  assert.ok(lost.destination.includes(projectUrl));
+  receipt(p, initial);
+  p.request('스타일: Anime');
+  assert.equal(p.advance().receiptStatus, 'stale');
+});
+
+function video(file, color, seconds) {
+  execFileSync('ffmpeg', ['-v', 'error', '-nostdin', '-f', 'lavfi', '-i', `color=${color}:s=32x32:r=24:d=${seconds}`,
+    '-f', 'lavfi', '-i', `sine=frequency=440:duration=${seconds}`, '-c:v', 'libx264', '-c:a', 'aac', file]);
+}
+
+function zip(folder, out, names) {
+  if (process.platform === 'win32' || process.platform === 'darwin') execFileSync('tar', ['-acf', out, ...names], { cwd: folder });
+  else execFileSync('zip', ['-qr', out, ...names], { cwd: folder });
+}
+
+test('H06·E08 · ZIP·폴더·개별 클립에서 회차와 컷을 식별하고 순서 확인·편집 후 실제 합본 검수에 들어간다', t => {
+  const p = project(t);
+  const initial = p.advance();
+  receipt(p, initial);
+  const src = p.path('서비스 자료');
+  for (const group of ['Episodes', 'Episode clips', 'Cast & World']) mkdirSync(join(src, group), { recursive: true });
+  const numbers = [3, 3, 4, 5];
+  const clips = numbers.map((n, i) => {
+    const file = join(src, 'Episode clips', '컷 0' + (i + 1) + '.mp4');
+    video(file, ['black', 'white', 'red', 'blue'][i], n);
+    return file;
+  });
+  execFileSync(process.execPath, [join(root, 'scripts/join-clips.mjs'), join(src, 'Episodes/01.mp4'), ...clips]);
+  copyFileSync(clips[0], join(src, 'Cast & World/01.mp4'));
+  copyFileSync(clips[0], join(src, 'Episodes/02.mp4'));
+  const archive = p.path('download.zip');
+  zip(src, archive, ['Episodes', 'Episode clips', 'Cast & World']);
+  const original = fileHash(archive);
+  receipt(p, initial, { lastStage: 'submitted' });
+  const whole = p.advance();
+  assert.equal(whole.stage, '회차 대조');
+  assert.equal(whole.media.length, 5);
+  assert.equal(whole.confirmation.files.length, 1);
+  p.json(whole.file, whole.confirmation);
+  assert.equal(p.advance().stage, '준비 상태 확인');
+  receipt(p, initial);
+  const review = p.advance();
+  assert.equal(review.stage, '검수 대기');
+  assert.equal(fileHash(p.path('final.mp4')), fileHash(join(src, 'Episodes/01.mp4')));
+  assert.equal(fileHash(archive), original);
+  assert.equal(p.advance().id, review.id);
+  assert.ok(higgsfieldReviewFiles(p.folder, p.text('제작요청.md')).includes('download.zip'));
+  rmSync(p.path('final.mp4'));
+  p.request('받은 영상: 서비스 자료');
+  const expanded = p.advance();
+  assert.equal(expanded.stage, '회차 대조');
+  assert.match(expanded.confirmation.files[0], /Episodes\/01\.mp4$/);
+  p.request('받은 영상: 클립.zip');
+  zip(src, p.path('클립.zip'), ['Episode clips/컷 04.mp4', 'Episode clips/컷 01.mp4', 'Episode clips/컷 03.mp4']);
+  const incomplete = p.advance();
+  assert.deepEqual(incomplete.missingCuts, [2]);
+  copyFileSync(clips[1], p.path(incomplete.supplementDir + '/02.mp4'));
+  const ordered = p.advance();
+  assert.equal(ordered.stage, '클립 대조');
+  const expected = ordered.confirmation.files;
+  assert.deepEqual(expected.map(f => fileHash(p.path(f))), clips.map(fileHash));
+  p.json(ordered.file, { ...ordered.confirmation, files: [...expected].reverse() });
+  assert.equal(p.advance().stage, '클립 대조');
+  p.json(ordered.file, ordered.confirmation);
+  assert.equal(p.advance().stage, '검수 대기');
+  assert.ok(Math.abs(p.advance().duration - 15) < 0.05);
+  rmSync(p.path('final.mp4'));
+  p.request('받은 영상: clips/higgsfield');
+  for (const [i, file] of clips.entries()) copyFileSync(file, p.path(inbox + '0' + (i + 1) + '.mp4'));
+  rmSync(p.path(inbox + '01.mp4'));
+  video(p.path(inbox + '01.mp4'), 'black', 4);
+  const edit = p.advance();
+  p.json(edit.file, edit.confirmation);
+  const range = p.advance();
+  assert.equal(range.stage, '클립 편집');
+  assert.equal(range.edits[0].card, '01');
+  p.json(range.file, { '01': { sourceIn: 1, sourceOut: 4 } });
+  const done = p.advance();
+  assert.equal(done.stage, '검수 대기');
+  assert.ok(Math.abs(done.duration - 15) < 0.05);
+  // 같은 콘티를 서비스가 두 클립으로 돌려준 경우도 순서와 구간을 실제 재생해 대응시킬 수 있다.
+  const grouped = '두 클립';
+  mkdirSync(p.path(grouped));
+  for (const [i, pair] of [clips.slice(0, 2), clips.slice(2)].entries()) {
+    execFileSync(process.execPath, [join(root, 'scripts/join-clips.mjs'), p.path(grouped + '/0' + (i + 1) + '.mp4'), ...pair]);
+  }
+  p.request('받은 영상: ' + grouped);
+  const nextSource = p.advance();
+  assert.ok(nextSource.stage !== '검수 대기', '새로 지정한 수신 폴더를 이전 합본보다 먼저 대조한다');
+  const sourceFiles = [grouped + '/01.mp4', grouped + '/02.mp4'];
+  p.json(nextSource.file, { ...nextSource.confirmation, kind: 'clips', files: sourceFiles, cutGroups: [[1, 2], [3, 4]] });
+  assert.equal(p.advance().stage, '기존 합본 보관');
+  rmSync(p.path('final.mp4'));
+  rmSync(p.path(range.file));
+  const regrouped = p.advance();
+  assert.equal(regrouped.stage, '검수 대기');
+  assert.ok(Math.abs(regrouped.duration - 15) < 0.05);
+  const finalHash = fileHash(p.path('final.mp4'));
+  p.request('받은 영상: ' + grouped, '업로드 대본: script.txt');
+  p.write(initial.upload, p.text(initial.upload) + '\n푸른 배경으로 변경');
+  assert.equal(p.advance().stage, '제출 판본 대조');
+  assert.equal(fileHash(p.path('final.mp4')), finalHash);
+});
+
+test('H04 · 외부 합본과 실제 선택 대본을 함께 식별하고 다른 제작 경로의 합본을 보존한다', t => {
+  const p = project(t, { bare: true });
+  mkdirSync(p.path(dir), { recursive: true });
+  const selected = dir + 'script.generated.txt';
+  p.write(selected, '검정 화면');
+  p.write('source.txt', '검정 화면');
+  p.json('script.json', { episodes: [{ ep: 1, scenes: [{ flow: [{ action: '검정 화면' }] }] }] });
+  p.json('storyboard.json', { episodes: [{ ep: 1, segments: [{ cuts: [{ seconds: 1 }] }] }] });
+  video(p.path('final.mp4'), 'black', 1);
+  p.request('업로드 대본: script.generated.txt');
+  const old = p.advance();
+  assert.equal(old.stage, '합본 판본 대조');
+  p.request('업로드 대본: script.generated.txt', '합본 출처 확인: ' + old.comparisonId);
+  const review = p.advance();
+  assert.equal(review.stage, '검수 대기');
+  assert.equal(p.advance().id, review.id);
+  assert.ok(higgsfieldReviewFiles(p.folder, p.text('제작요청.md')).includes(selected));
+  const original = fileHash(p.path('final.mp4'));
+  p.write(selected, '파랑 화면');
+  assert.equal(p.advance().stage, '합본 판본 대조');
+  p.request('이전 제출과 별개로 Higgsfield에서 새로 제작한다.');
+  assert.equal(p.advance().stage, '자료 준비');
+  assert.equal(fileHash(p.path('final.mp4')), original);
+});
+
+test('H06 · 손상 ZIP과 잘못된 ZIP 경로를 작품 밖에 풀지 않는다', t => {
+  const p = project(t, { bare: true });
+  mkdirSync(p.path(inbox), { recursive: true });
+  const args = { source: 'download.zip', episode: 1, version: 'local', receipt: 'local', shots: [{ cut: 1 }], ready: true };
+  p.write('download.zip', '중단된 다운로드');
+  assert.throws(() => receiveHiggsfield(p.folder, args), /ZIP으로 열 수 없습니다/);
+  mkdirSync(p.path('aa'));
+  p.write('aa/01.mp4', '의미 없는 시험 데이터');
+  rmSync(p.path('download.zip'));
+  zip(p.folder, p.path('download.zip'), ['aa/01.mp4']);
+  const bytes = readFileSync(p.path('download.zip'));
+  const before = Buffer.from('aa/01.mp4');
+  for (let i = bytes.indexOf(before); i >= 0; i = bytes.indexOf(before, i + before.length)) Buffer.from('../01.mp4').copy(bytes, i);
+  p.write('download.zip', bytes);
+  assert.throws(() => receiveHiggsfield(p.folder, args), /경로|ZIP을.*확인|다시 내려받/u);
+  assert.ok(!existsSync(p.path('01.mp4')));
+  rmSync(p.path('download.zip'));
+  const source = inbox + '01.mp4';
+  p.write(source, '손상된 영상');
+  const loose = { ...args, source: 'clips/higgsfield', shots: [{ cut: 1, seconds: 1, lines: [] }] };
+  assert.throws(() => receiveHiggsfield(p.folder, loose), /01\.mp4.*다시 내려받/);
+  assert.equal(p.text(source), '손상된 영상');
+  assert.ok(!existsSync(p.path('final.mp4')));
+  rmSync(p.path(source));
+  video(p.path(source), 'blue', 1);
+  const ordered = receiveHiggsfield(p.folder, loose);
+  p.json(ordered.file, ordered.confirmation);
+  assert.ok(receiveHiggsfield(p.folder, loose).received);
+});

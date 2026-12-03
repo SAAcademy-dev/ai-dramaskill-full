@@ -55,14 +55,14 @@ flowchart TD
     subgraph higgs["Higgsfield Short Drama · 회차 제작"]
     hfKit["Codex / Claude Code · 업로드 대본과 설정표 준비<br/>script.txt · cast-world.md · checklist.md"]
     hfKit --> upload["Upload your script · 사용할 대본 첨부<br/>기존 편집본과 새 생성본이 있으면 비교 후 선택"]
-    upload --> analyze["Analyze script · 회차와 장면 분석<br/>원문 대사·행동·순서 대조"]
-    analyze --> hfCast["Cast & World · 준비한 배우 사진 첨부<br/>Higgsfield 얼굴 후보는 사용자가 지정한 경우 선택"]
-    hfCast --> plan["Plan episode · 첫 컷부터 화자와 행동 확인"]
+    upload --> analyze["Analyze script · 표시된 분석 비용 확인<br/>작품 비율·스타일로 회차 분석"]
+    analyze --> hfCast["Cast & World · 배우 사진과 참조 시트 준비 비용 확인<br/>준비가 끝나면 Continue to episodes"]
+    hfCast --> plan["Plan episode · 계획 비용 확인<br/>첫 컷부터 대사와 행동 대조"]
     plan --> gen["생성 비용 확인 후 초안 생성"]
     gen --> check{"확인표의 대사·행동·목소리와 맞나요?"}
-    check -->|수정 필요| fix["해당 컷의 지시를 고치고 다시 생성"]
+    check -->|수정 필요| fix["History · 해당 컷 결과와 재생성 비용 확인"]
     fix --> check
-    check -->|모든 클립 Ready| exportZip["Export → Download ZIP · 압축 풀기"]
+    check -->|모든 클립 Ready| exportZip["Export → Download ZIP · 받은 ZIP을 채팅에 넣기"]
     end
     pack -->|Google Flow| kit
     pack -->|Higgsfield| hfKit
