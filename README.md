@@ -4,7 +4,7 @@
 
 ## 바로 시작하기
 
-1. **이미지까지 만들려면 Codex**에서 저장소 폴더를 여세요. **Claude Code**에서도 대본·콘티·이미지 프롬프트를 만들 수 있습니다. 사용 중인 이미지 서비스에서 만든 PNG를 가져와 제작을 이어갈 수 있습니다.
+1. **Codex 또는 Claude Code**에서 저장소 폴더를 여세요. 두 환경에서 대본·콘티와 이미지 프롬프트를 준비할 수 있습니다. Codex에서 이미지나 영상 제작까지 맡기면 별도 지정이 없는 경우 Codex 이미지 생성 도구로 필요한 참조 이미지를 만듭니다.
 2. **대본을 보내고 제작 경로를 선택하세요.** Google Flow 또는 Higgsfield를 대본과 함께 지정하면 바로 진행합니다. 참조 영상으로 제작하거나 모델·캐릭터를 지정하려면 [공용 프롬프트](WORKFLOW.md#복사해서-쓰는-프롬프트)를 이용하세요.
 3. 모델을 골라야 하거나 직접 만든 파일이 필요할 때 안내된 **다음에 할 일** 한 가지만 따라 하세요. 제작 도중 채팅을 바꿨다면 같은 폴더에서 **“이 작품 이어서 만들어줘”**라고 하세요. 모든 클립이 준비되면 번호순으로 합친 `final.mp4`를 받습니다.
 
@@ -37,7 +37,7 @@ flowchart TD
     subgraph flow["Google Flow · 컷별 제작"]
     kit["Codex / Claude Code · 대본과 콘티, flow.md 열기"] --> photo{"배우 기준 사진이 있나요?"}
     photo -->|있음| use["기존 캐릭터 사진 불러오기"]
-    photo -->|없음| make["Flow Image · 배우별 프롬프트로 사진 생성"]
+    photo -->|없음| make["배우 사진 생성 · Codex가 기본<br/>사용자가 지정하면 Flow Image에서 생성"]
     use --> video["Flow Video · 01번 카드부터 입력<br/>배우 사진 첨부, 영상 모델·화면 비율 확인"]
     make --> video
     video --> render["컷별 생성 · 독립 컷은 동시 작업 한도 안에서 제출<br/>앞 컷 결과가 필요한 컷은 해당 결과를 받은 뒤 제출"]
@@ -51,7 +51,7 @@ flowchart TD
     hfKit["Codex / Claude Code · 업로드 대본과 설정표 준비<br/>script.txt · cast-world.md · checklist.md"]
     hfKit --> upload["Upload your script · 사용할 대본 첨부<br/>기존 편집본과 새 생성본이 있으면 비교 후 선택"]
     upload --> analyze["Analyze script · 회차와 장면 분석<br/>원문 대사·행동·순서 대조"]
-    analyze --> hfCast["Cast & World · 배우 사진 업로드 또는 얼굴 후보 선택<br/>설정표로 장소와 주요 소품 확인"]
+    analyze --> hfCast["Cast & World · 준비한 배우 사진 첨부<br/>Higgsfield 얼굴 후보는 사용자가 지정한 경우 선택"]
     hfCast --> plan["Plan episode · 첫 컷부터 화자와 행동 확인"]
     plan --> gen["생성 비용 확인 후 초안 생성"]
     gen --> check{"확인표의 대사·행동·목소리와 맞나요?"}
