@@ -44,7 +44,10 @@ export function reviewFinal(project, request, route) {
     scenes: '콘티 순서대로 모든 장면과 지정한 교체 샷이 있는지',
     picture: '기준 인물·얼굴, 화자의 입 모양, 지정 전환과 장면 연결이 맞는지',
     sound: '실제 대사·배경음·자막이 이번 작품의 요청과 맞는지',
+    pacing: '도입에서 갈등이 읽히는 시점, 같은 정보를 반복하는 화면, 마지막 대사 뒤 여백을 가편집과 비교해 무엇을 줄이거나 의도적으로 남겼는지',
   };
+  const decisions = [...request.matchAll(/^[ \t]*(?:[-*][ \t]+)?편집 기준[ \t]*[:：][ \t]*(\S[^\r\n]*)$/gmu)].map(m => m[1].trim());
+  if (decisions.length) checks.benchmark = `작품의 편집 기준을 적용한 컷과 최종 재생 시각이 어디인지 — ${decisions.join(' / ')}`;
   const report = path('최종검수.json');
   const review = existsSync(report) && JSON.parse(readFileSync(report, 'utf8').replace(/^\uFEFF/, ''));
   for (const [key, label] of Object.entries(checks)) {

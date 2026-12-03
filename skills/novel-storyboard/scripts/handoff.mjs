@@ -84,7 +84,8 @@ export function flattenCuts(board, script, names) {
           action: clean(cut?.action) || clean(cut?.shot),
           where: whenWhere(scene?.lighting, scene?.sceneId ? names.scene(scene.sceneId) : ''),
           cut,
-          sound: clean(cut?.sfx) || clean(seg?.soundscape),
+          soundscape: clean(seg?.soundscape),
+          music: clean(seg?.music),
           people: [...new Set(cut?.characters ?? [])].filter((id) => id !== 'VO').map((id) => names.char(id)),
           props: [...new Set(cut?.props ?? [])],
           lines: lines.map((b) => ({
@@ -140,7 +141,6 @@ export function groupCourseCuts(shots, maxSeconds = FLOW_LENGTHS.at(-1)) {
       g.lines.push(...s.lines);
       for (const p of s.people) if (!g.people.includes(p)) g.people.push(p);
       for (const p of s.props) if (!g.props.includes(p)) g.props.push(p);
-      if (!g.sound) g.sound = s.sound;
     } else {
       units.push({ ...s, shots: [s], seconds, lines: [...s.lines], people: [...s.people], props: [...s.props] });
     }
@@ -169,6 +169,15 @@ export function lookOf(ctx, name) {
 
 const speakersAndPeople = (cuts) =>
   [...new Set(cuts.flatMap((c) => [...c.people, ...c.lines.map((l) => l.speaker)]))].filter((n) => n !== '내레이션');
+
+function segmentAudio(shot) {
+  return [shot.soundscape && `현장음: ${sentence(shot.soundscape)}`, shot.music && `음악: ${sentence(shot.music)}`].filter(Boolean);
+}
+
+function shotDirections(shot) {
+  const { sfx, editCue } = shot.cut;
+  return [clean(sfx) && `효과음: ${sentence(sfx)}`, clean(editCue) && `편집: ${sentence(editCue)}`].filter(Boolean);
+}
 
 /** 교안 2쪽 「공통 자료 / 대본과 콘티」 텍스트. */
 export function commonSheet(board, cuts, { names, ctx = {} } = {}) {
@@ -210,18 +219,15 @@ export function flowHandoff(board, script, { names, ctx = {}, sheetExists = () =
       const a = lead && c.where.includes(lead[1]) ? x.action.slice(lead[0].length) : x.action;
       return repeatsLine(a, x.lines.length ? x.lines : c.lines) ? '' : a;
     };
-    // 교안 순서: 때와 장소 → 행동 → 카메라 → 얼굴 유지 → 대사(또는 소리) → 이어지는 반응.
-    const mainAt = c.lines.length ? c.shots.findIndex((x) => x.lines.length) : c.shots.length - 1;
-    const before = c.shots.slice(0, mainAt + 1).map(actionOf).filter(Boolean);
-    const after = c.shots.slice(mainAt + 1).map(actionOf).filter(Boolean);
-    const text = [sentence(c.where), ...before.map((a, i) => sentence(i ? `이어서 ${a}` : a)), sentence(framingOf(c.cut))].filter(Boolean);
+    const text = [sentence(c.where), ...segmentAudio(c)].filter(Boolean);
     if (c.people.length) text.push('첨부한 얼굴과 옷을 유지한다.');
-    if (c.lines.length) {
-      for (const l of c.lines) text.push(`${josa(l.speaker, '이', '가')} 한국어로 말한다${l.delivery ? `(${l.delivery})` : ''}: “${l.text}”`);
-    } else if (!c.sound) text.push('대사 없음.');
-    else if (c.sound.length <= 30 && !/[.。!?]\s*\S/.test(c.sound)) text.push(`대사 없이 ${c.sound.replace(/[.。]$/, '')}만 들린다.`);
-    else text.push(`대사 없음. 소리: ${sentence(c.sound)}`);
-    for (const a of after) text.push(sentence(`이어서 ${a}`));
+    for (const shot of c.shots) {
+      if (c.shots.length > 1) text.push(`[${shot.cut.seconds}초]`);
+      text.push(...[sentence(actionOf(shot)), sentence(framingOf(shot.cut))].filter(Boolean));
+      if (!shot.lines.length) text.push('대사 없음.');
+      for (const l of shot.lines) text.push(`${josa(l.speaker, '이', '가')} 한국어로 말한다${l.delivery ? `(${l.delivery})` : ''}: “${l.text}”`);
+      text.push(...shotDirections(shot));
+    }
     const seconds = c.seconds;
     return {
       ep: c.ep,
@@ -344,8 +350,12 @@ export function higgsfieldHandoff(board, script, { names, ctx = {}, sheetExists 
       upload.push('');
     }
     upload.push('컷별 연출');
+    let previousSegment;
     for (const shot of shots.filter(s => s.ep === episode.ep)) {
-      upload.push(`${pad2(shot.number)} ${shot.title}`, [shot.action, framingOf(shot.cut)].filter(Boolean).join(' '), '');
+      upload.push(`${pad2(shot.number)} ${shot.title} (${shot.cut.seconds}초)`);
+      if (shot.segment !== previousSegment) upload.push(...segmentAudio(shot));
+      previousSegment = shot.segment;
+      upload.push([shot.action, framingOf(shot.cut)].filter(Boolean).join(' '), ...shotDirections(shot), '');
     }
   }
 

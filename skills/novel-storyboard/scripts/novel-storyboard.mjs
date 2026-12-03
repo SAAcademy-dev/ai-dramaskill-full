@@ -1032,6 +1032,7 @@ export function validateStoryboard(board, ctx = {}) {
         if (typeof cut?.seconds !== 'number') p(V.noSeconds(cid));
         if (!Array.isArray(cut?.characters)) p(V.noChars(cid));
         if (typeof cut?.frame !== 'string') p(V.noFrame(cid));
+        if (cut?.editCue != null && typeof cut.editCue !== 'string') p(`${cid}의 editCue에 실제 컷의 편집 지시를 문장으로 적으세요.`);
       });
     }
   }

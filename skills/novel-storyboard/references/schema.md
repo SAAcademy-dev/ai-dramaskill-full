@@ -60,6 +60,7 @@ H3 프롬프트 언어는 `promptLang`으로 정합니다. 영어가 기본이�
 | `focus` | string | 초점을 무엇에 고정하나: `강석 상반신에 고정` |
 | `stability` | enum | `stable` 안정 / `slight-shake` 약간 흔들림 / `handheld` 핸드헬드 |
 | `sfx` | string | 이 숏만의 효과음, 세그먼트 사운드스케이프 외, 선택 |
+| `editCue` | string | 선택한 편집 방식을 이 컷에 적용할 구체적인 지시. 예: “대답의 끝음절에 암전한다.” Flow와 Higgsfield에 그대로 전달되므로 출처, 검토 메모, 추정은 제외합니다. |
 | `lighting` | string | 이 숏만의 조명, 장소 단위 외, 선택 |
 | `recipe` | string | 숏 레시피 카드 id, 선택. `--shots <카드 디렉터리>` 를 붙였을 때만 검사(`shot-recipe` 게이트). **cut 단위이지 segment 단위가 아니다** — 세그먼트 하나가 여러 레시피에 걸칠 수 있다. **여러 컷 레시피는 같은 id 를 단 컷을 연달아 놓아 표현하며**, 배열이 아니다 |
 | `note` | string | 메모, 선택 |
