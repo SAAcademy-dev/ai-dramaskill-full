@@ -12,12 +12,11 @@
 
 ## 제작 흐름
 
-### 대본에서 콘티까지 · Codex 또는 Claude Code
-
 대본이나 참고 자료를 보내고 **Google Flow 또는 Higgsfield**를 한 번 선택하세요. Codex와 Claude Code는 한 단계를 마칠 때마다 완료한 작업과 다음 작업을 알려주고, 맡긴 범위 안에서 계속 진행합니다.
 
 ```mermaid
 flowchart TD
+    subgraph prep["Codex 또는 Claude Code · 공통 준비"]
     start["작품 폴더 열기 · 제작 경로 선택"] --> input{"시작 자료"}
     input -->|소설 또는 줄거리| adapt["각색 개요 · 사건과 결말 정리"]
     input -->|확정 대본| keep["대사·사건 순서·결말 보존"]
@@ -34,12 +33,8 @@ flowchart TD
     staging --> board["컷별 콘티 · 구도·카메라·행동·대사"]
     refs -.-> board
     board --> pack["원문 대사와 컷 순서 검증<br/>선택한 서비스의 제작 자료 전달"]
-```
-
-### Google Flow · 배우 사진과 컷별 프롬프트로 제작
-
-```mermaid
-flowchart TD
+    end
+    subgraph flow["Google Flow · 컷별 제작"]
     kit["Codex / Claude Code · 대본과 콘티, flow.md 열기"] --> photo{"배우 기준 사진이 있나요?"}
     photo -->|있음| use["기존 캐릭터 사진 불러오기"]
     photo -->|없음| make["Flow Image · 배우별 프롬프트로 사진 생성"]
@@ -50,29 +45,30 @@ flowchart TD
     review -->|수정 필요| retry["해당 컷의 사진·프롬프트를 조정해 재생성"]
     retry --> review
     review -->|확인 완료| edit["Add to Scene → Scenebuilder<br/>번호순으로 배치하고 앞뒤 여백 정리"]
-    edit --> save["전체 장면 다운로드 → 작품 폴더에 final.mp4 저장<br/>재생하며 장면 순서와 대사 확인"]
-```
-
-[Google Flow 열기](https://flow.google.com/)
-
-### Higgsfield Short Drama · 대본 파일로 회차 제작
-
-```mermaid
-flowchart TD
-    kit["Codex / Claude Code · 업로드 대본과 설정표 준비<br/>script.txt · cast-world.md · checklist.md"]
-    kit --> upload["Upload your script · 사용할 대본 첨부<br/>기존 편집본과 새 생성본이 있으면 비교 후 선택"]
+    edit --> download["전체 장면 다운로드"]
+    end
+    subgraph higgs["Higgsfield Short Drama · 회차 제작"]
+    hfKit["Codex / Claude Code · 업로드 대본과 설정표 준비<br/>script.txt · cast-world.md · checklist.md"]
+    hfKit --> upload["Upload your script · 사용할 대본 첨부<br/>기존 편집본과 새 생성본이 있으면 비교 후 선택"]
     upload --> analyze["Analyze script · 회차와 장면 분석<br/>원문 대사·행동·순서 대조"]
-    analyze --> cast["Cast & World · 배우 사진 업로드 또는 얼굴 후보 선택<br/>설정표로 장소와 주요 소품 확인"]
-    cast --> plan["Plan episode · 첫 컷부터 화자와 행동 확인"]
+    analyze --> hfCast["Cast & World · 배우 사진 업로드 또는 얼굴 후보 선택<br/>설정표로 장소와 주요 소품 확인"]
+    hfCast --> plan["Plan episode · 첫 컷부터 화자와 행동 확인"]
     plan --> gen["생성 비용 확인 후 초안 생성"]
     gen --> check{"확인표의 대사·행동·목소리와 맞나요?"}
     check -->|수정 필요| fix["해당 컷의 지시를 고치고 다시 생성"]
     fix --> check
     check -->|모든 클립 Ready| exportZip["Export → Download ZIP · 압축 풀기"]
-    exportZip --> save["회차 합본을 작품 폴더에 final.mp4로 저장<br/>재생하며 장면 순서와 대사 확인"]
+    end
+    pack -->|Google Flow| kit
+    pack -->|Higgsfield| hfKit
+    download --> finalVideo["작품 폴더에 final.mp4 저장<br/>재생하며 장면 순서와 대사 확인"]
+    exportZip --> finalVideo
+    style prep fill:#f3f6fd,stroke:#537198,color:#14283e
+    style flow fill:#ecf7ef,stroke:#397146,color:#183b20
+    style higgs fill:#faf1fd,stroke:#81578f,color:#42264c
 ```
 
-[Higgsfield Short Drama 열기](https://higgsfield.ai/short-drama)
+[Google Flow 열기](https://flow.google.com/) · [Higgsfield Short Drama 열기](https://higgsfield.ai/short-drama)
 
 서비스에서 개별 클립만 내려받았다면 Codex 또는 Claude Code에 합본을 요청하세요. FFmpeg로 클립을 번호순으로 합쳐 `final.mp4`를 만듭니다.
 
