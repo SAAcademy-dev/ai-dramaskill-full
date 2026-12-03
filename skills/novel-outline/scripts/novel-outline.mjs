@@ -1702,7 +1702,9 @@ chunk 옵션:
   --per-volume <n>   권당 장 수, 기본 ${DEFAULT_PER_VOLUME}`;
 
 function readJson(path) {
-  return JSON.parse(readFileSync(resolve(path), 'utf8'));
+  const bytes = readFileSync(resolve(path));
+  const encoding = bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf-16le' : bytes[0] === 0xfe && bytes[1] === 0xff ? 'utf-16be' : 'utf-8';
+  return JSON.parse(new TextDecoder(encoding, { fatal: true }).decode(bytes));
 }
 
 function flag(rest, name, fallback = null) {
@@ -1722,7 +1724,12 @@ function main(argv) {
     const [book, workdir] = rest;
     if (!book || !workdir) throw new Error('사용법: chunk <book.txt> <workdir>');
     const perVolume = Number(flag(rest, '--per-volume', DEFAULT_PER_VOLUME));
-    const text = readFileSync(resolve(book), 'utf8');
+    const bytes = readFileSync(resolve(book));
+    if (/\.docx$/i.test(book) || bytes.subarray(0, 4).equals(Buffer.from('PK\x03\x04'))) {
+      throw new Error('워드 문서는 본문을 추출한 TXT 파일로 분권하세요. 작품 제작을 맡길 때는 DOCX를 채팅에 첨부할 수 있습니다.');
+    }
+    const encoding = bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf-16le' : bytes[0] === 0xfe && bytes[1] === 0xff ? 'utf-16be' : 'utf-8';
+    const text = new TextDecoder(encoding, { fatal: true }).decode(bytes);
     const { volumes, chapters, truncated, mode } = chunkVolumes(text, perVolume);
     mkdirSync(resolve(workdir), { recursive: true });
     volumes.forEach((v, i) => {

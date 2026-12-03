@@ -31,6 +31,8 @@ metadata:
 
 `{baseDir}`은 이 파일이 있는 폴더입니다. 각색 설명, 인물표, 사이다 포인트, 회차별 시놉시스와 에셋 목록을 만듭니다.
 
+Windows PowerShell 5.1에서 아래 출력 예시를 사용할 때는 먼저 같은 창에서 `[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)`를 실행해 한글을 보존하세요.
+
 ## 1. 입력과 목표
 
 총 회차 수와 장르를 확인합니다. 회당 러닝타임은 사용자가 지정했을 때만 기록합니다. 기본 각색 방식은 `core`입니다. 원작 충실형은 `faithful`, 설정 차용은 `borrow`입니다. 남기고 싶은 인물·장면이 있으면 `params.preferences`에 기록합니다.

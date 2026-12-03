@@ -3,7 +3,7 @@
 // Zero dependencies on purpose: the skill must work in any directory
 // without an npm install. Node 18+ (stdlib only).
 
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -162,7 +162,7 @@ const GATE_TEXT = {
   },
 };
 
-export function gateReport(doc, castNames = null, lang = 'ko') {
+export function gateReport(doc, castNames = null, lang = 'ko', hasPhoto = () => false) {
   const G = GATE_TEXT[lang] ?? GATE_TEXT.ko;
   const gates = [];
   const add = (id, ok, detail = '') => {
@@ -190,7 +190,7 @@ export function gateReport(doc, castNames = null, lang = 'ko') {
 
     // 무인: 네거티브 프롬프트에서 사람을 금지해야 한다
     const neg = s?.image?.negativePrompt ?? '';
-    if (!PEOPLE_BAN.test(neg)) bad.people.push(label);
+    if (!hasPhoto(s) && !PEOPLE_BAN.test(neg)) bad.people.push(label);
 
     // 기계용 필드는 항상 영어(장면 조명 + 소품 상태를 함께 검사)
     const machine = [
@@ -235,15 +235,15 @@ export function gateReport(doc, castNames = null, lang = 'ko') {
     const scaleEn = scalePhrase(pr?.scale);
     if (!scaleEn) {
       bad.scale.push(G.scaleEnum(label, Object.keys(PROP_SCALES).join('/')));
-    } else if (![pr?.image?.prompt, pr?.image?.sheet].every((v) => typeof v === 'string' && v.includes(scaleEn))) {
+    } else if (!hasPhoto(pr) && ![pr?.image?.prompt, pr?.image?.sheet].every((v) => typeof v === 'string' && v.includes(scaleEn))) {
       bad.scale.push(G.scaleMissing(label, scaleEn));
     }
 
     // 손 없음: 소품을 든 손이 가장 흔한 오염, 네거티브에서 반드시 금지
-    if (!HANDS_BAN.test(pr?.image?.negativePrompt ?? '')) bad.hands.push(label);
+    if (!hasPhoto(pr) && !HANDS_BAN.test(pr?.image?.negativePrompt ?? '')) bad.hands.push(label);
 
     // 흰 배경: 소품 참조 이미지는 여러 숏에 합성되므로 순백 배경으로 누끼가 가능해야 함
-    if (!/white background/i.test(pr?.image?.sheet ?? '')) bad.whitebg.push(label);
+    if (!hasPhoto(pr) && !/white background/i.test(pr?.image?.sheet ?? '')) bad.whitebg.push(label);
   }
 
   const j = (arr) => arr.join(G.sep);
@@ -266,7 +266,7 @@ export function gateReport(doc, castNames = null, lang = 'ko') {
 /* ------------------------------------------------------------------ */
 /* 구조 검사 메시지는 한국어(CLI 기본 언어). */
 
-export function validateArt(doc, castNames = null) {
+export function validateArt(doc, castNames = null, hasPhoto = () => false) {
   const problems = [];
   const p = (msg) => problems.push(msg);
   if (!doc || typeof doc !== 'object') return ['art.json이 객체가 아닙니다'];
@@ -290,12 +290,12 @@ export function validateArt(doc, castNames = null) {
     }
     for (const st of pr?.states ?? []) {
       if (!thText(st?.state)) p(`[${label}] 상태에 state가 없습니다(닫힘/열림……)`);
-      if (!thText(st?.prompt)) p(`[${label}] 상태 「${st?.state ?? '?'}」에 prompt(영어)가 없습니다`);
+      if (!hasPhoto(pr) && !thText(st?.prompt)) p(`[${label}] 상태 「${st?.state ?? '?'}」에 prompt(영어)가 없습니다`);
     }
     const img = pr?.image;
     if (!img || typeof img !== 'object') {
       p(`[${label}] image가 없습니다`);
-    } else {
+    } else if (!hasPhoto(pr)) {
       for (const f of ['prompt', 'negativePrompt', 'sheet']) {
         if (!thText(img[f])) p(`[${label}] image.${f}가 없거나 비어 있습니다`);
       }
@@ -332,13 +332,13 @@ export function validateArt(doc, castNames = null) {
     }
     for (const l of s?.lighting ?? []) {
       if (!thText(l?.state)) p(`[${label}] 조명 상태에 state가 없습니다(새벽 안개/밤 장면/황혼……)`);
-      if (!thText(l?.prompt)) p(`[${label}] 조명 「${l?.state ?? '?'}」에 prompt(영어)가 없습니다`);
+      if (!hasPhoto(s) && !thText(l?.prompt)) p(`[${label}] 조명 「${l?.state ?? '?'}」에 prompt(영어)가 없습니다`);
     }
 
     const img = s?.image;
     if (!img || typeof img !== 'object') {
       p(`[${label}] image가 없습니다`);
-    } else {
+    } else if (!hasPhoto(s)) {
       for (const f of ['prompt', 'negativePrompt', 'sheet']) {
         if (!thText(img[f])) p(`[${label}] image.${f}가 없거나 비어 있습니다`);
       }
@@ -352,7 +352,7 @@ export function validateArt(doc, castNames = null) {
   }
 
   // 품질 게이트 실패를 위반 목록에 합친다
-  for (const g of gateReport(doc, castNames, 'ko')) {
+  for (const g of gateReport(doc, castNames, 'ko', hasPhoto)) {
     if (!g.ok) p(`품질 게이트 미통과: ${g.label}${g.detail ? ` (${g.detail})` : ''}`);
   }
 
@@ -539,7 +539,7 @@ export function renderMarkdown(doc, lang = null) {
     out.push(`**${t.promptMaster}**`, '', '```text', s.image.prompt, '```', '');
     out.push(`**${t.promptNegative}**`, '', '```text', s.image.negativePrompt, '```', '');
     out.push(`**${t.promptSheet}**`, '', '```text', s.image.sheet, '```', '');
-    if (s.image.tags.length) out.push(`\`${s.image.tags.join('`, `')}\``, '');
+    if (s.image.tags?.length) out.push(`\`${s.image.tags.join('`, `')}\``, '');
   }
 
   if (props.length) {
@@ -585,7 +585,7 @@ function embedDoc(doc) {
 export function renderHtml(doc, lang = null) {
   const t = tOf(lang ?? doc?.lang);
   const code = t.langCode;
-  const gates = gateReport(doc, null, code);
+  const gates = gateReport(doc, null, code, i => Boolean(i.sheetImage));
   const failed = gates.filter((g) => !g.ok);
   const scenes = doc.scenes;
   const props = doc.props ?? [];
@@ -978,7 +978,9 @@ const USAGE = `novel-art.mjs — novel-art 스킬의 결정적 도구(장면 + �
   slug <name>                            장면 이름을 안전한 파일 이름으로 변환`;
 
 function readJson(path) {
-  return JSON.parse(readFileSync(resolve(path), 'utf8'));
+  const bytes = readFileSync(resolve(path));
+  const encoding = bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf-16le' : bytes[0] === 0xfe && bytes[1] === 0xff ? 'utf-16be' : 'utf-8';
+  return JSON.parse(new TextDecoder(encoding, { fatal: true }).decode(bytes));
 }
 
 function flag(rest, name, fallback = null) {
@@ -1006,11 +1008,12 @@ function main(argv) {
     if (!path) throw new Error(`사용법: ${cmd} <art.json> [--cast cast.json]`);
     const doc = readJson(path);
     const castPath = flag(rest, '--cast');
+    const hasPhoto = i => statSync(resolve(path, '..', i.image?.file || join('images', slug(i.name) + '-sheet.png')), { throwIfNoEntry: false })?.isFile();
     const names = castPath ? castNamesOf(readJson(castPath)) : null;
     if (!castPath) console.error('⚠️ --cast가 없어 「프롬프트에 캐릭터 이름 없음」 검사를 건너뜁니다');
 
     if (cmd === 'checkup') {
-      const gates = gateReport(doc, names);
+      const gates = gateReport(doc, names, 'ko', hasPhoto);
       for (const g of gates) console.log(`${g.ok ? '✓' : '✗'} ${g.label}${!g.ok && g.detail ? ` — ${g.detail}` : ''}`);
       const failedN = gates.filter((g) => !g.ok).length;
       console.log(failedN ? `\n✗ ${failedN}개 미통과` : '\n✓ 모두 통과');
@@ -1018,7 +1021,7 @@ function main(argv) {
       return;
     }
 
-    const problems = validateArt(doc, names);
+    const problems = validateArt(doc, names, hasPhoto);
     if (problems.length) {
       console.error(`✗ 위반 ${problems.length}건:\n`);
       for (const x of problems) console.error('  ' + x);

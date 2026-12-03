@@ -1,12 +1,21 @@
 import { execFileSync } from 'node:child_process';
-import { constants, copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
-import { extname, join, resolve } from 'node:path';
+import { constants, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { basename, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 import { editRangeIssue, joinClips, probe } from './join-clips.mjs';
 import { reviewFinal } from './final-review.mjs';
 import { advanceReference, compareToReference, findReferenceVideo, VIDEO_EXT } from './reference.mjs';
+import { pendingImages, photoDestination, readRegistration, recordFlowPhotos, registerImages, registrationFile, registrationProject } from './image-step.mjs';
+import { prepareImages } from './generate-images.mjs';
+import { readJson, readingFile, readText, requestField } from './project-files.mjs';
+import { receiveSource } from './source-input.mjs';
+import { checkSource } from './source-check.mjs';
+import { loadConfig } from '../skills/character-refs/scripts/models.mjs';
+import { slug } from '../skills/novel-art/scripts/novel-art.mjs';
+import { renderMarkdown, validateScript } from '../skills/novel-script/scripts/novel-script.mjs';
 
-import { flowOptions, flowRegistration, flowStep, inspectFlowCards, rememberFlowPlan, registrationFile, serviceImageStep } from './flow-production.mjs';
+import { flowOptions, flowStep, inspectFlowCards, rememberFlowPlan, serviceImageStep } from './flow-production.mjs';
 import { flowDestination, INPUT_GUIDE } from '../skills/novel-storyboard/scripts/handoff.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -19,11 +28,6 @@ const stages = [
   ['staging.json', '장면별 인물 배치와 동선 정리', '장면마다 인물 위치와 동선을 정리하세요.'],
   ['storyboard.json', '컷별 콘티 작성', { skill: 'novel-storyboard' }],
 ];
-
-function requestField(text, label) {
-  const pattern = new RegExp(`^[\\t >*-]*${label}\\**[\\t ]*[:：]\\**[\\t ]*([^\\r\\n]*)`, 'm');
-  return String(text ?? '').match(pattern)?.[1].trim().replace(/^\*\*(.*)\*\*$/, '$1').trim();
-}
 
 /** 제작요청.md의 「경로: …」 줄 → 'flow' | 'higgsfield' | 'other' | null */
 export function routeOf(text) {
@@ -48,9 +52,27 @@ function checkFinalClips(final, clips) {
   }
 }
 
-function advance(project, done, imageModel) {
+function briefStage(project, file, title) {
+  if (file === 'source.txt') return file;
+  const doc = readJson(join(project, file));
+  let rows;
+  switch (file) {
+    case 'outline.json': rows = [doc.summary || doc.adaptation?.core, ...(doc.episodes ?? []).map(e => e.synopsis || e.summary || e.title)]; break;
+    case 'cast.json': rows = (doc.characters ?? []).map(c => [c.name, c.oneLiner].filter(Boolean).join(' · ')); break;
+    case 'art.json': rows = [...(doc.scenes ?? []), ...(doc.props ?? [])].map(i => [i.name, i.summary].filter(Boolean).join(' · ')); break;
+    case 'script.json': {
+      const ctx = { outline: readJson(join(project, 'outline.json')), art: readJson(join(project, 'art.json')) };
+      return readingFile(project, '촬영-대본', renderMarkdown(doc, ctx));
+    }
+    case 'staging.json': rows = (doc.locations ?? []).map(l => l.name + ' · ' + (l.items ?? []).map(i => i.name).join(', ')); break;
+    default: return;
+  }
+  return readingFile(project, title, ['# ' + (doc.source || '') + ' ' + title, '', ...rows.filter(Boolean)].join('\n\n') + '\n');
+}
+
+async function advance(project, done, options) {
   const path = name => join(project, name);
-  const read = name => readFileSync(path(name), 'utf8').replace(/^\uFEFF/, '');
+  const read = name => readText(path(name));
   const run = (script, args) => {
     try {
       return execFileSync(process.execPath, [join(root, script), ...args], {
@@ -60,67 +82,106 @@ function advance(project, done, imageModel) {
       throw new Error(error.stderr?.trim() || error.message);
     }
   };
-  // 작업 전에 경로부터: 수업 교안의 두 경로(Google Flow / Higgsfield) 중 무엇으로 만들지 사용자에게 한 번 묻는다.
-  const request = existsSync(path('제작요청.md')) ? read('제작요청.md') : '';
+  let request = existsSync(path('제작요청.md')) ? read('제작요청.md') : '';
+  const field = label => requestField(request, label);
   const route = routeOf(request);
-  const scope = requestField(request, '제작 범위');
-  if (!route) return {
+  const flow = route === 'flow';
+  const scope = field('제작 범위');
+  const fullVideo = !scope || scope === '영상까지';
+  const destinationBeforeVideo = flow ? photoDestination.flow + ' 등록한 사진은 이 프로젝트의 Video에서 해당 컷에 사용합니다.' : photoDestination[route];
+  const browserStatus = field('브라우저 상태');
+  const browserAvailable = options.browser && !['수동', '첨부 불가', '제어 불가', '로그인 필요'].includes(browserStatus);
+  if (!fullVideo && !['대본만', '콘티만', '프롬프트만', '자료만', '참조 이미지까지', '입력만'].includes(scope)) {
+    return { stage: '범위 확인', actor: 'agent', route, announcement: '맡긴 작업의 끝점을 확인합니다.',
+      next: '사용자의 요청에서 마지막 작업을 찾아 제작요청.md의 제작 범위에 기록하세요. 불분명할 때만 한 번 물으세요.' };
+  }
+  const refLink = field('참고 영상') || field('레퍼런스 링크');
+  const intake = refLink ? '참고 영상: ' + refLink.replace(/^(["'])(.*)\1$/, '$2') + '\n' + request : request;
+  const input = await receiveSource(project, intake, browserAvailable && field('참고 영상 상태') !== '열리지 않음');
+  if (input.step) return { route, destination: destinationBeforeVideo, ...input.step };
+  if (!route && (fullVideo || scope === '입력만')) return {
     stage: '경로 선택', actor: 'user',
-    next: '작업을 시작하기 전에 사용자에게 한 번 물으세요: 「Google Flow로 만들까요, Higgsfield로 만들까요?」 '
-      + '답을 제작요청.md에 「경로: Google Flow」 또는 「경로: Higgsfield」로 적고 다시 실행하세요. '
-      + 'Seedance 등 다른 도구로 직접 생성하면 「경로: 직접 생성(도구 이름)」으로 적습니다.',
+    announcement: '컷별로 만들려면 Google Flow, 대본을 올려 회차로 만들려면 Higgsfield를 선택하세요.',
+    resultFile: existsSync(path('source.txt')) ? 'source.txt' : input.video,
+    next: 'Google Flow로 만들까요, Higgsfield로 만들까요?',
     file: '제작요청.md',
   };
-  const fullVideo = !scope || scope === '영상까지';
+  if (flow && input.video && refLink && VIDEO_EXT.test(refLink.replace(/["']$/, '')) && !input.link && !existsSync(path('reference.json'))) {
+    const copy = path('reference' + extname(input.video).toLowerCase());
+    if (!existsSync(copy)) copyFileSync(input.video, copy, constants.COPYFILE_EXCL);
+  }
+  const fromReference = existsSync(path('reference.json')) || input.video || findReferenceVideo(project);
+  if (fromReference) {
+    const step = advanceReference(project, input);
+    if (step.stage !== '레퍼런스 완료') {
+      const { ref, ...rest } = step;
+      return { route, destination: destinationBeforeVideo, actor: step.stage === '레퍼런스 분석' ? 'agent' : 'user', ...rest };
+    }
+    done.push('reference.json');
+  }
+  const sourceIssue = scope !== '참조 이미지까지' && checkSource(project, request, scope);
+  if (sourceIssue) return { route, destination: destinationBeforeVideo, ...sourceIssue };
   const final = path('final.mp4');
-  const flow = route === 'flow';
   const hasFinal = fullVideo && existsSync(final);
-  const field = label => requestField(request, label);
   if (hasFinal && ROUTE_HANDOFF[route] && (!flow || stages.some(([name]) => !existsSync(path(name))))) {
     if (!existsSync(path('storyboard.json')) && ['source.txt', '대본.txt', 'script.json'].some(name => existsSync(path(name)))) {
       return { stage: '콘티 대조 준비', actor: 'agent', route, file: 'storyboard.json',
         next: '원문·생성 지시·승인된 편집 기준에서 의도한 컷과 길이를 찾아 storyboard.json에 옮기세요. 편집 계획이 남아 있지 않으면 원문을 바탕으로 비교용 콘티를 작성해 그 사실을 표시하세요. 받은 영상을 보존한 채 제작 명령을 다시 실행하세요.' };
     }
-    if (flow && existsSync(path('clips/flow/카드버전.json'))) return { stage: '합본 자료 확인', actor: 'agent', route,
+    if (flow && existsSync(path('clips/flow')) && readdirSync(path('clips/flow')).some(name =>
+      name === '카드버전.json' || /^E\d+-\d+\.(?:job\.txt|mp4)$/i.test(name))) return { stage: '합본 자료 확인', actor: 'agent', route,
       next: '기존 합본과 연결된 제작 자료를 복원하고 같은 작품의 회차·카드를 대조하세요.' };
     done.push('final.mp4');
     const episode = flow && existsSync(path('storyboard.json')) ? flowOptions(JSON.parse(read('storyboard.json')), field, false).episode : undefined;
     return reviewFinal(project, request, route, { episode });
   }
-  // 레퍼런스 영상으로 만들기: 레퍼런스가 있으면 source.txt를 레퍼런스에서 만든다.
-  let fromReference = existsSync(path('reference.json')) || findReferenceVideo(project);
-  const refLink = field('참고 영상') || field('레퍼런스 링크');
-  if (flow && !fromReference && refLink && !/^https?:\/\//i.test(refLink)) {
-    const source = resolve(project, refLink.replace(/^(["'])(.*)\1$/, '$2'));
-    if (!VIDEO_EXT.test(source) || !existsSync(source) || !statSync(source).isFile()) return {
-      stage: '참고 영상 받기', actor: 'user', route, destination: INPUT_GUIDE.flow, next: '참고할 동영상 파일을 이 채팅에 첨부하세요.' };
-    const copy = path('reference' + extname(source).toLowerCase());
-    copyFileSync(source, copy, constants.COPYFILE_EXCL);
-    fromReference = copy;
+  if (scope === '대본만' && existsSync(path('script.json'))) {
+    const script = readJson(path('script.json'));
+    const ctx = {};
+    for (const key of ['outline', 'art', 'cast']) if (existsSync(path(key + '.json'))) ctx[key] = readJson(path(key + '.json'));
+    const problems = validateScript(script, ctx);
+    if (problems.length) return { stage: '대본 보완', actor: 'agent', route, file: 'script.json', problems,
+      resultFile: existsSync(path('source.txt')) ? 'source.txt' : undefined,
+      announcement: '촬영 대본에서 보완할 부분을 찾았습니다.', next: problems.join('\n') };
+    const file = readingFile(project, '촬영-대본', renderMarkdown(script, ctx));
+    done.push('script.json', file);
+    return { stage: '대본 완료', actor: 'user', route, file, resultFile: file,
+      announcement: '대본의 행동과 대사를 검증하고 읽기용 대본을 저장했습니다.', next: '촬영 대본을 열어 첫 장면의 대사를 읽어 보세요.' };
   }
-  if (flow && !fromReference && /^https?:\/\//i.test(refLink ?? '')) {
-    const unavailable = field('참고 영상 상태') === '열리지 않음';
-    return { stage: unavailable ? '참고 영상 받기' : '레퍼런스 열기', actor: unavailable ? 'user' : 'agent', route,
-      destination: INPUT_GUIDE.flow, referenceUrl: refLink,
-      next: unavailable ? '참고할 동영상 파일을 이 채팅에 첨부하세요.' : '참고 링크를 열어 보이는 컷과 실제로 들은 대사를 확인하세요. 열리지 않으면 참고 영상 상태를 기록하고 파일 한 개를 요청하세요.' };
-  }
-  if (fromReference) {
-    const step = advanceReference(project);
-    if (step.stage !== '레퍼런스 완료') {
-      const { ref, ...rest } = step;
-      return { actor: step.stage === '레퍼런스 분석' ? 'agent' : 'user', route, destination: INPUT_GUIDE[route], ...rest };
+  const imagesInService = ROUTE_HANDOFF[route] && field('참조 이미지') === '서비스에서 준비';
+  const serviceProject = photoDestination[route] && (fullVideo || scope === '입력만') ? registrationProject(project, route) : undefined;
+  const existingOnly = /기존 (?:사진|이미지)만|장소[·와과 ]+소품 (?:이미지 )?생성 없이/.test(request);
+  const imageOptions = { browser: browserAvailable, sessionImages: options.sessionImages && scope !== '입력만' && !existingOnly, imagesInService };
+  const adaptForHiggs = route === 'higgsfield' && ['소재', '소설', '줄거리'].includes(field('원문 유형'));
+  const getImages = async (only, generate = true) => {
+    const mayGenerate = generate && !hasFinal && (fullVideo || scope === '참조 이미지까지') && !imagesInService && !existingOnly;
+    const selected = mayGenerate && (options.imageModel || (!options.sessionImages && loadConfig().anchorModel));
+    try { return await prepareImages(project, { selected, only, reuseOnly: !selected }); }
+    catch (error) {
+      if (!error.modelFailure) throw error;
+      imageOptions.sessionImages = false;
+      return prepareImages(project, { only, reuseOnly: true });
     }
-    done.push('reference.json');
-  }
+  };
+  let images;
+  let resultFile;
   let completed;
-  for (const [file, label, instruction] of stages) {
+  const materialOnly = ['콘티만', '프롬프트만', '자료만'].includes(scope);
+  const cardInput = flow && scope === '입력만' && field('대상');
+  if (cardInput && !existsSync(path('storyboard.json'))) return { stage: '콘티 받기', actor: 'user', route, destination: INPUT_GUIDE.flow,
+    announcement: `${cardInput} 입력을 준비합니다.`, next: '입력할 컷이 들어 있는 기존 콘티를 이 채팅에 첨부해 주세요.' };
+  const reuseScript = (materialOnly || cardInput) && existsSync(path('script.json')) && !existsSync(path('source.txt'));
+  const neededStages = reuseScript ? stages.slice(1) : stages;
+  for (const [index, [file, label, instruction]] of neededStages.entries()) {
     if (!existsSync(path(file))) {
       const task = typeof instruction === 'string' ? instruction
         : readFileSync(join(root, 'skills', instruction.skill, 'references', 'generation-prompt.md'), 'utf8').trim();
       return {
-        stage: '자료 준비', actor: 'agent', route, file, destination: INPUT_GUIDE[route],
+        stage: '자료 준비', actor: file === 'source.txt' ? 'user' : 'agent', route, file, resultFile, serviceProject,
+        destination: destinationBeforeVideo,
         announcement: completed ? `완료한 작업 · ${completed} / 다음 작업 · ${label}` : `먼저 ${label}부터 진행합니다.`,
-        next: `${task}\n\n${file}을 저장한 뒤 같은 작품 폴더에 produce.mjs를 다시 실행해 다음 단계를 진행하세요.`,
+        next: file === 'source.txt' ? '대본이나 참고 영상을 이 채팅에 첨부해 주세요.'
+          : `${task}\n\n${file}을 저장한 뒤 같은 작품 폴더에 produce.mjs를 다시 실행해 다음 단계를 진행하세요.`,
       };
     }
     if (!read(file).trim()) throw new Error(`${file} 파일이 비어 있습니다.`);
@@ -129,18 +190,57 @@ function advance(project, done, imageModel) {
       catch (error) { throw new Error(`${file}의 JSON 형식을 확인하세요. ${error.message}`); }
     }
     done.push(file);
-    if (scope === '대본만' && file === 'script.json') return {
-      stage: '대본 완료', actor: 'user', route, file, next: '완성한 대본을 열어 확인하세요.',
-    };
     completed = label;
+    if (file === 'source.txt' && adaptForHiggs && (fullVideo || scope === '입력만') && !existsSync(path('회차원문.txt'))
+        && (!existsSync(path('storyboard.json')) || existsSync(path(registrationFile(route))))) {
+      if (scope === '입력만' && !existsSync(path('script.json'))) return { stage: '원문 접수', actor: 'user', route, file: 'source.txt',
+        announcement: '소재를 받았습니다.', next: 'Upload your script에 올릴 확정 대본 한 개를 첨부해 주세요.' };
+      return { stage: '자료 준비', actor: 'agent', route, destination: photoDestination[route], file: '회차원문.txt', resultFile: 'source.txt',
+        announcement: '소재를 받았습니다. 등록에 쓸 회차 원문을 작성합니다.',
+        next: '기존 촬영 대본이 있으면 확정한 화자·대사·행동을 그대로 회차원문.txt에 옮기세요. 소재부터 시작하면 원래 소재 파일을 보존하고 지정한 사건·결말·대사로 회차 원문을 작성하세요. 사용자가 승인 대상으로 정한 경우 확정 후 등록하세요.' };
+    }
+    const nextFile = neededStages[index + 1]?.[0];
+    if (nextFile && !existsSync(path(nextFile))) resultFile = briefStage(project, file, label);
+    const earlyRegistration = photoDestination[route] && (fullVideo || scope === '입력만')
+      && (!existsSync(path('storyboard.json')) || !flow && existsSync(path(registrationFile(route))));
+    if (file === 'art.json' && (earlyRegistration || scope === '참조 이미지까지')) {
+      images = await getImages();
+      if (flow) recordFlowPhotos(project, images);
+      if (existingOnly && !images.some(i => i.ready)) return { stage: '기준 사진 받기', actor: 'user', route,
+        next: '이번 작품에 쓸 기존 기준 사진 한 장을 첨부해 주세요.' };
+      const needed = existingOnly ? images.filter(i => i.ready) : images;
+      const pending = pendingImages(project, needed, route, imageOptions);
+      const login = { stage: '로그인', actor: 'user', route, destination: photoDestination[route],
+        next: '열려 있는 같은 서비스 탭에서 지정한 계정으로 로그인하세요.' };
+      if (pending?.stage === '참조 이미지' && imagesInService && browserStatus === '로그인 필요') return { ...login, resultFile: pending.resultFile };
+      if (pending) return pending;
+      resultFile = needed[0].file;
+      if (scope === '참조 이미지까지') return { stage: '넘김 자료', actor: 'user', route, destination: photoDestination[route], file: resultFile, resultFile, images: needed,
+        announcement: `기준 사진 ${needed.length}장을 준비했습니다.`, next: `${needed[0].name} 사진을 열어 확인하세요.` };
+      const registration = registerImages(project, needed, route, browserAvailable, scope === '입력만' && !existsSync(path('storyboard.json')),
+        adaptForHiggs && existsSync(path('회차원문.txt')) ? '회차원문.txt' : 'source.txt');
+      if (registration?.stage === '기준 사진 등록' && browserStatus === '로그인 필요') return { ...login, resultFile };
+      if (registration) return registration;
+      completed = '서비스에서 기준 사진 등록 확인';
+    }
   }
   const board = 'skills/novel-storyboard/scripts/novel-storyboard.mjs';
   const context = ['storyboard.json', '--script', 'script.json', '--cast', 'cast.json', '--art', 'art.json', '--outline', 'outline.json'];
   const inputOnly = scope === '입력만' && Boolean(INPUT_GUIDE[route]);
   const storyboard = JSON.parse(read('storyboard.json'));
+  if (flow && field('Flow 첨부') === undefined) {
+    const art = readJson(path('art.json'));
+    const supplied = (field('기준 이미지') || '').split(/[,;\n]/).map(s => s.trim().replace(/^[`"]|[`"]$/g, ''));
+    const stems = new Set(supplied.map(file => basename(file, extname(file))));
+    const names = [...(art.scenes ?? []), ...(art.props ?? [])]
+      .filter(item => item.image?.file || stems.has(item.name) || stems.has(slug(item.name) + '-sheet')).map(item => item.name);
+    if (names.length) {
+      recordFlowPhotos(project, await prepareImages(project, { only: names, planOnly: true }));
+      request = read('제작요청.md');
+    }
+  }
   const flowConfig = flow && flowOptions(storyboard, field, inputOnly, request);
-  const registration = flow && flowRegistration(project);
-  const browserStatus = flow && field('브라우저 상태');
+  const registration = flow && serviceProject ? readRegistration(project, route) : undefined;
   const service = ROUTE_HANDOFF[route] ? route : null;
   run(board, ['validate', ...context, ...(service ? ['--protocol', service] : []), ...(flow ? ['--episode', String(flowConfig.episode)] : []), '--no-log']);
   if (fromReference) {
@@ -148,11 +248,10 @@ function advance(project, done, imageModel) {
     const missing = compareToReference(referenceBoard, JSON.parse(read('reference.json')));
     if (missing.length) throw new Error(`콘티가 레퍼런스 컷 순서를 따르지 않습니다. 콘티 컷의 referenceCut에 원본 컷 번호를 순서대로 지정하세요: ${missing.join(', ')}`);
   }
-  const imagesInService = ROUTE_HANDOFF[route] && requestField(request, '참조 이미지') === '서비스에서 준비';
   const outputDir = flow ? flowConfig.dir : 'production';
   const flowManifest = `${outputDir}/flow/flow-manifest.json`;
   const exportHandoff = () => run(board, ['export', ...context, '--protocol', service ?? 'handoff', '--out', outputDir, '--images', 'images',
-    ...(flow ? flowConfig.args : []), ...(registration ? ['--registration', registrationFile] : [])]);
+    ...(flow ? flowConfig.args : []), ...(registration ? ['--registration', registrationFile(route)] : [])]);
   const flowConflict = log => {
     const candidate = log.match(/^FLOW_GUIDE_CONFLICT (.+)$/m)?.[1].trim();
     if (!candidate) return null;
@@ -163,13 +262,19 @@ function advance(project, done, imageModel) {
   const conflict = flow && flowConflict(handoffLog);
   if (conflict) return conflict;
   let flowUnits = flow ? JSON.parse(read(flowManifest)) : [];
-  const wanted = [...new Set(flowUnits.flatMap(c => c.ingredients.filter(p => p.kind !== '프레임').map(p => p.label)))];
-  const only = flow && scope !== '참조 이미지까지' ? ['--only', JSON.stringify(wanted)] : [];
-  const makeImages = imageModel && (fullVideo || scope === '참조 이미지까지') && !imagesInService && !hasFinal;
-  run('scripts/generate-images.mjs', ['.', ...(makeImages ? ['--model', imageModel] : ['--reuse-only']), ...only]);
-  const images = JSON.parse(run('scripts/generate-images.mjs', ['.', '--plan', ...only]));
+  const ingredientNames = cards => [...new Set(cards.flatMap(c => c.ingredients.filter(p => p.kind !== '프레임').map(p => p.label)))];
+  images = materialOnly ? [] : flow ? await getImages(ingredientNames(flowUnits), false) : images ?? await getImages();
+  if (registration) {
+    const unknown = flowUnits.flatMap(c => c.ingredients).find(p => /^(?:미확인|미등록|대기|없음|unknown|pending)$/i.test(String(p.assetRef).trim()));
+    if (unknown) return { stage: '기준 사진 등록', actor: browserAvailable ? 'agent' : 'user', route, serviceProject,
+      skill: 'drama-browser-input', registrationFile: registrationFile(route), file: unknown.file, destination: photoDestination.flow,
+      announcement: `${unknown.label} 사진의 등록 이름을 확인해야 합니다.`,
+      next: browserAvailable ? '같은 Flow 프로젝트의 미리보기를 대조해 실제 소재 이름이나 ID를 기록하세요.'
+        : `같은 Flow 프로젝트에서 ${unknown.label}의 등록 이름이 보이는 화면을 이 채팅에 보내 주세요.` };
+  }
   const report = 'production-report.html';
-  const inputs = ['제작요청.md', ...stages.map(([file]) => file), ...images.filter(i => i.ready).map(i => i.file)];
+  const inputs = [...neededStages.map(([file]) => file), ...images.filter(i => i.ready).map(i => i.file)];
+  if (existsSync(path('제작요청.md'))) inputs.push('제작요청.md');
   if (!existsSync(path(report)) || inputs.some(file => statSync(resolve(project, file)).mtimeMs > statSync(path(report)).mtimeMs)) {
     run('scripts/report.mjs', ['--outline', 'outline.json', '--script', 'script.json', '--cast', 'cast.json',
       '--art', 'art.json', '--storyboard', 'storyboard.json', '--out', report, ...(service ? ['--protocol', service] : []),
@@ -188,29 +293,23 @@ function advance(project, done, imageModel) {
     if (updatedConflict) return updatedConflict;
     if (flow) flowUnits = JSON.parse(read(flowManifest));
   }
+  const speech = handoffLog.split('\n').find(line => line.includes('action이 말하는 행위를 적고 있습니다'));
+  if (speech) throw new Error(`storyboard.json을 고치세요. ${speech.replace(/^⚠️\s*/, '')}`);
   const handoff = flow ? ROUTE_HANDOFF.flow.map(file => file.replace(/^production/, outputDir)) :
     ROUTE_HANDOFF[route] ?? manifest.map(scene => scene.prompt);
   done.push(...(service ? handoff : [...ROUTE_HANDOFF.flow, ...ROUTE_HANDOFF.higgsfield, ...handoff]), ...images.filter(i => i.ready).map(i => i.file));
   const missing = images.filter(i => !i.ready);
   const actors = missing.filter(i => i.kind === '인물');
   const destination = INPUT_GUIDE[route];
-  if (['콘티만', '프롬프트만', '자료만'].includes(scope)) return {
-    stage: '넘김 자료', actor: 'user', route, file: 'storyboard.json', handoff, destination, actors, next: '완성한 콘티와 제작 자료를 열어 확인하세요.',
-  };
-  const browser = { route, handoff, destination, skill: 'drama-browser-input' };
-  if (!fullVideo && !inputOnly && scope !== '참조 이미지까지') return {
-    stage: '범위 확인', route, next: '원래 요청에서 마칠 단계를 확인하고 제작요청.md의 제작 범위를 정리하세요.',
-  };
-  if ((!flow || scope === '참조 이미지까지') && !inputOnly && !hasFinal && missing.length && (!imagesInService || !fullVideo)) return {
-    stage: '참조 이미지', actor: 'agent', route, destination, handoff: ROUTE_HANDOFF[route] ?? [], actors, images: missing,
-    announcement: '완료한 작업 · 컷별 콘티 / 다음 작업 · 필요한 참조 이미지 생성',
-    next: 'images의 프롬프트와 비율로 각 PNG를 file 경로에 저장하고 같은 명령을 다시 실행하세요. '
-      + (imagesInService ? '선택한 영상 서비스의 이미지 도구를 사용하세요.'
-        : 'Codex에서는 별도 지정이 없으면 세션의 Codex 이미지 생성 도구를 호출하세요. 로그인된 Codex CLI로 파일을 만들 때는 node scripts/produce.mjs "<작품 폴더>" --image-model codex를 실행하세요.'),
-  };
-  if (scope === '참조 이미지까지') return {
-    stage: '넘김 자료', actor: 'user', route, handoff, next: '준비한 참조 이미지와 제작 자료를 열어 확인하세요.',
-  };
+  if (materialOnly) {
+    const file = scope === '프롬프트만' ? (service ? handoff[1] : handoff[0]) : `${outputDir}/대본과-콘티.txt`;
+    return { stage: '넘김 자료', actor: 'user', route, file, handoff, destination, actors,
+      next: scope === '프롬프트만' ? '첫 장면의 생성 문장을 열어 확인하세요.' : '완성한 콘티를 열어 첫 컷을 확인하세요.' };
+  }
+  const browser = { route, handoff, destination, serviceProject, skill: 'drama-browser-input' };
+  if (!flow && !inputOnly && !hasFinal && missing.length && !existingOnly) {
+    return { handoff, ...pendingImages(project, images, route, imageOptions) };
+  }
 
   const inputStep = { ...browser, stage: '화면 입력', next: '요청한 자료를 화면에 입력하고 첨부 상태를 확인하면 마칩니다.' };
 
@@ -241,7 +340,7 @@ function advance(project, done, imageModel) {
   const clipDir = flow ? 'clips/flow' : 'clips';
   mkdirSync(path(clipDir), { recursive: true });
   const units = flow ? inspectFlowCards(project, flowUnits, { registration, account: field('계정'), projectUrl: field('Flow 프로젝트'), inputOnly, imagesInService }) : manifest;
-  const flowStepOptions = { inputOnly, browserStatus, projectRef: registration?.project, totalCards: units.length };
+  const flowStepOptions = { inputOnly, browserStatus: browserStatus || (browserAvailable ? undefined : '수동'), projectRef: serviceProject, totalCards: units.length };
   if (flow) {
     if (!units.length) throw new Error('이번 회차에 영상으로 만들 카드가 없습니다.');
     const projectUrls = new Set(units.filter(card => card.submitted).map(card => card.receipt.record.projectUrl.replace(/\/$/, '')));
@@ -271,14 +370,31 @@ function advance(project, done, imageModel) {
     if (unsupported) return flowStep(project, browser, [unsupported], flowStepOptions);
     const needed = pending[0]?.ingredients ?? [];
     const frame = needed.find(p => p.kind === '프레임' && !p.present);
-    if (frame) return { ...browser, stage: '프레임 준비', file: frame.file, next: `승인된 ${frame.label} 사진을 첨부하세요.` };
+    if (frame) return { ...browser, stage: '프레임 준비', actor: 'user', file: frame.file, next: `승인된 ${frame.label} 사진을 첨부하세요.` };
+    if (!imagesInService && existsSync(path(registrationFile(route)))) {
+      const local = images.filter(i => i.ready && needed.some(p => p.kind !== '프레임' && p.label === i.name));
+      if (local.length) {
+        const step = registerImages(project, local, route, browserAvailable, false);
+        if (step) return { ...browser, ...step };
+      }
+    }
     const photo = needed.find(p => p.kind !== '프레임' && !p.assetRef && (imagesInService || !p.present));
     if (photo) {
-      if (!imagesInService) return { ...browser, stage: '참조 이미지', currentCard: pending[0], cards: [pending[0]], actors,
-        images: missing, destination: flowDestination(pending[0]),
-        announcement: `콘티를 준비했습니다. 다음은 ${photo.label} 사진을 준비하는 작업입니다.`,
-        next: `${photo.label} 사진을 준비해 ${pending[0].ep}화 ${pending[0].number}번 카드 입력을 이어가세요.` };
-      return serviceImageStep(project, browser, pending[0], photo, images.find(i => i.name === photo.label), flowStepOptions);
+      const image = images.find(i => i.name === photo.label);
+      if (imagesInService) return serviceImageStep(project, browser, pending[0], photo, image, flowStepOptions);
+      if (existingOnly) return { ...browser, stage: '기준 사진 받기', actor: 'user', currentCard: pending[0],
+        next: `이 컷에 지정한 ${photo.label}의 기존 기준 사진을 첨부해 주세요.` };
+      if (fullVideo && !options.flowImagesPrepared && (options.imageModel || !options.sessionImages && loadConfig().anchorModel)) {
+        // 접수·수신한 카드는 건너뛴다. 준비한 사진은 새 카드 버전에 반영한 뒤 진행한다.
+        const toGenerate = pending.filter(c => !c.issue).map(c => ({ ingredients: c.ingredients.filter(p => !p.assetRef) }));
+        const prepared = await getImages(ingredientNames(toGenerate));
+        if (prepared.find(i => i.name === photo.label)?.ready) {
+          done.length = 0;
+          return advance(project, done, { ...options, flowImagesPrepared: true });
+        }
+      }
+      const step = pendingImages(project, [image, ...images.filter(i => i !== image)], route, imageOptions);
+      return { ...browser, ...step, currentCard: pending[0], cards: [pending[0]], cardDestination: flowDestination(pending[0]) };
     }
     if (inputOnly) return flowStep(project, browser, [current], flowStepOptions);
     checkPlan(true);
@@ -337,23 +453,57 @@ function advance(project, done, imageModel) {
   return reviewFinal(project, request, route, { episode: flowConfig?.episode });
 }
 
-const [folder, option, imageModel, ...extra] = process.argv.slice(2);
-if (!folder || folder.startsWith('--') || extra.length || (option && (option !== '--image-model' || !imageModel))) {
-  console.error('사용법: node scripts/produce.mjs <작품 폴더> [--image-model 모델]');
+const cli = (() => {
+  try { return parseArgs({ allowPositionals: true, options: {
+    'image-model': { type: 'string' }, 'session-images': { type: 'boolean' }, 'browser-input': { type: 'boolean' },
+  } }); } catch { return null; }
+})();
+if (cli?.positionals.length !== 1) {
+  console.error('사용법: node scripts/produce.mjs <작품 폴더> [--image-model 모델] [--session-images] [--browser-input]');
   process.exitCode = 1;
 } else {
-  const project = resolve(folder);
+  const project = resolve(cli.positionals[0]);
   mkdirSync(project, { recursive: true });
   const done = [];
   let result;
   try {
-    result = advance(project, done, imageModel);
+    result = await advance(project, done, { imageModel: cli.values['image-model'], sessionImages: cli.values['session-images'], browser: cli.values['browser-input'] });
   } catch (error) {
     const next = ['ffmpeg', 'ffprobe'].includes(error.path) && error.code === 'ENOENT'
-      ? 'FFmpeg와 ffprobe를 설치하고 다시 실행하세요.' : error.message;
-    result = { stage: '수정 필요', next };
+      ? '[FFmpeg 다운로드](https://ffmpeg.org/download.html)에서 운영체제용 FFmpeg와 ffprobe를 설치한 뒤 같은 작품에서 이어가세요.' : error.message;
+    result = { stage: error.stage || '수정 필요', next: error.detail || next, announcement: next, file: error.file, compare: error.compare,
+      actor: ['사진 다시 받기', '기준 사진 선택'].includes(error.stage) || next.startsWith('[FFmpeg') ? 'user' : 'agent' };
     process.exitCode = 1;
   }
+  if (!result.route && existsSync(join(project, '제작요청.md'))) {
+    try { result.route = routeOf(readText(join(project, '제작요청.md'))); } catch { /* 원래 읽기 오류를 전달한다. */ }
+  }
+  result.destination ??= photoDestination[result.route];
+  if (result.stage === '자료 준비' && result.file === 'source.txt') result.announcement = result.next;
+  const actor = result.actor ?? (result.stage === '완성' ? 'user' : 'agent');
+  const routeGuide = result.route === 'flow' ? result.handoff?.find(name => name.endsWith('/flow.md')) : undefined;
+  const file = [result.resultFile, result.file, result.upload, routeGuide, result.handoff?.[0]]
+    .find(name => name && !name.endsWith('.json') && name !== '제작요청.md' && existsSync(resolve(project, name)));
+  result.announcement ??= result.stage === '넘김 자료' ? '읽을 수 있는 제작 자료를 저장했습니다.' : result.stage;
+  const card = result.currentCard && `${result.currentCard.ep}화 ${String(result.currentCard.number).padStart(2, '0')}번 카드`;
+  const agentActions = { '원문 대조': '바뀐 구간을 원문과 대조합니다.', '대본 보완': '해당 장면의 대본을 보완합니다.',
+    '레퍼런스 분석': '참고 영상을 재생해 각 컷의 행동과 발화를 확인합니다.', '참조 이미지': '다음 기준 사진을 준비합니다.',
+    '기준 사진 등록': '같은 서비스 작품에서 기준 사진의 등록 상태를 확인합니다.', '링크 확인': '링크의 원문을 확인합니다.',
+    'Flow 사진 준비': '같은 Flow 프로젝트에서 해당 사진의 미리보기를 확인합니다.', '화면 입력': '요청한 컷의 문장과 사진을 입력해 미리보기를 확인합니다.',
+    '영상 생성': card ? `같은 프로젝트에서 ${card}의 접수 이력을 확인하고 생성을 진행합니다.` : '선택한 서비스에서 이번 작품의 다음 장면을 확인합니다.',
+    '영상 수신': card ? `같은 프로젝트에서 ${card}의 생성 결과를 확인합니다.` : '같은 프로젝트에서 생성 결과를 확인합니다.',
+    '기존 작업 확인': '같은 프로젝트에서 현재 카드의 기존 접수를 확인합니다.', '옛 버전 확인': '해당 카드의 이전 접수와 지금의 문장·사진을 대조합니다.',
+    'Flow 설정 확인': '현재 카드에 지정한 사진과 입력 모드를 확인합니다.', '클립 다시 받기': '같은 접수에서 해당 카드의 영상을 다시 받습니다.',
+    '입력 자료 확인': '직접 고친 메모와 새 입력 문장을 대조합니다.', '기준 사진 연결': '제공한 사진을 해당 배역이나 장소·소품에 연결합니다.',
+    '검수 대기': '합본을 재생해 콘티와 대조합니다.' };
+  const parts = result.announcement.split(' / 다음 작업 · ');
+  const needsRepair = result.stage === '수정 필요' && actor === 'agent';
+  const selection = { '대본 변경 확인': '두 원문 중 이번 작품에 쓸 내용을 골라 주세요.', '대본 선택': '이번에 올릴 대본을 골라 주세요.' };
+  result.student = { announcement: needsRepair ? '제작 자료에서 보완할 부분을 찾았습니다.' : parts[0].replace(/^완료한 작업 · /, ''), file, actor,
+    next: needsRepair ? '해당 자료를 보완합니다.' : actor === 'user' ? (selection[result.stage] || result.next) : (parts[1] || agentActions[result.stage] || result.announcement),
+    ...(result.compare ? { compare: result.compare } : {}),
+    ...(actor === 'user' && result.manual ? { promptFile: result.promptFile, ...result.manual } : {}),
+    ...(result.destination ? { destination: result.destination } : {}) };
   const status = JSON.stringify({ project, done, actor: result.stage === '완성' ? 'user' : 'agent', ...result }, null, 2);
   const temporary = join(project, `.progress-${process.pid}.tmp`);
   writeFileSync(temporary, status + '\n');
