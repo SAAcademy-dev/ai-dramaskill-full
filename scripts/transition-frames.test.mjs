@@ -4,7 +4,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import test from 'node:test';
-import { captureTransitions } from './transition-frames.mjs';
+import { captureFrameSheets, captureTransitions } from './transition-frames.mjs';
+import { inspectFrameSheets } from './test-support/inspect-frame-sheets.mjs';
 
 const ffmpeg = (...args) => execFileSync('ffmpeg', ['-nostdin', '-v', 'error', ...args]);
 const reviewId = 'a'.repeat(64);
@@ -33,6 +34,10 @@ test('가변 프레임의 실제 PTS로 전환 경계 양쪽의 서로 다른 �
   };
   assert.ok(pixels(cut.before).every(value => value < 5));
   assert.ok(pixels(cut.after).every(value => value > 250));
+  const all = captureFrameSheets(project, reviewId, 1);
+  assert.equal(all.count, 7);
+  inspectFrameSheets(project, all, (n, rgb) => assert.ok(rgb.every(v => n < 2 ? v < 5 : v > 250)));
+  assert.match(readFileSync(join(project, all.report), 'utf8'), /#t=0\.5" title="00:00:00\.500">2<\/a>/);
 
   const image = join(project, cut.after.image);
   const original = readFileSync(image);

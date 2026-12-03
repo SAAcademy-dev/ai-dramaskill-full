@@ -7,6 +7,8 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { reviewFinal } from './final-review.mjs';
 import { clipDialogueIssue, editRangeIssue, joinClips, probe } from './join-clips.mjs';
+import { inspectFrameSheets } from './test-support/inspect-frame-sheets.mjs';
+import { captureFrameSheets } from './transition-frames.mjs';
 
 function fixture(t) {
   const project = mkdtempSync(join(tmpdir(), 'drama-review-'));
@@ -25,7 +27,8 @@ const ff = (...args) => execFileSync('ffmpeg', ['-v', 'error', '-nostdin', '-y',
 const sample = (file, seconds, rate = '24', ...args) => ff('-f', 'lavfi', '-i', `color=black:s=32x32:r=${rate}:d=${seconds}`, ...args, file);
 const mark = at => ({ label: '검은 화면에서 흰 화면', at });
 const whiteAt = at => ['-vf', `drawbox=c=white:t=fill:enable='gte(t,${at})'`];
-const notes = status => Object.fromEntries(Object.keys(status.checks).map(key => [key, { status: '확인', note: '합성 영상의 색과 경계를 입력과 대조함' }]));
+const notes = status => Object.fromEntries(Object.keys(status.checks).filter(key => key !== 'frames')
+  .map(key => [key, { status: '확인', note: '합성 영상의 색과 경계를 입력과 대조함' }]));
 const row = (cut, start, end) => ({ cut, start, end, reviewer: '합성 입력 검증 테스트', status: '확인', note: `${start}–${end}초의 색면을 대조함`, heard: [] });
 const approved = { approvedBy: '편집 승인 테스트', reason: '두 색면에 남기기로 한 실제 구간' };
 const produce = fileURLToPath(new URL('./produce.mjs', import.meta.url));
@@ -100,7 +103,7 @@ test('회차의 다른 소리가 대사 구간의 무음을 가리지 않으며 
 });
 
 test('같은 전체 길이에서도 각 컷 변경과 두 편집 기준을 따로 확인한다', t => {
-  const { path, write, board, status } = fixture(t);
+  const { project, path, write, board, status } = fixture(t);
   board([6, 3], { maxCutSeconds: 6 });
   const plan = JSON.parse(readFileSync(path('storyboard.json')));
   plan.episodes[0].segments[0].cuts[0].editCue = '흰 화면으로 넘긴다.';
@@ -127,6 +130,8 @@ test('같은 전체 길이에서도 각 컷 변경과 두 편집 기준을 따�
   record.benchmark.items.push({ criterion: '마지막 반응', cut: 2, at: 9, reviewer: '프레임 대조 테스트', note: '흰 화면을 9초까지 유지' });
   record.확인한전환ID = check().transitionSetId;
   save();
+  record.frames = inspectFrameSheets(project, check().frameEvidence);
+  save();
   assert.equal(check().stage, '완성');
   assert.equal(check().id, s.id);
   board([4, 4]);
@@ -138,6 +143,8 @@ test('같은 전체 길이에서도 각 컷 변경과 두 편집 기준을 따�
   write('최종검수.json', decision);
   assert.equal(status().stage, '검수 대기');
   decision.확인한전환ID = status().transitionSetId;
+  write('최종검수.json', decision);
+  decision.frames = inspectFrameSheets(project, status().frameEvidence);
   write('최종검수.json', decision);
   assert.equal(status().stage, '완성');
   assert.match(status('최종 분량: 8초').next, /목표 8초/);
@@ -173,8 +180,66 @@ test('29.97fps의 실제 경계, 같은 프레임, 누락·초과 전환 확인'
   assert.deepEqual(status().sceneChangeCandidates, [2], '병합 승인 기록이 있어도 실제 흑백 경계는 재생 확인해야 한다');
 });
 
+test('전환 두 장 사이의 한 프레임 오류와 수정본의 마지막 시트까지 대조한다', t => {
+  const { project, path, write, board, status } = fixture(t);
+  board([1, 1]);
+  const render = defect => sample(path('final.mp4'), 2, '24', '-vf', whiteAt(1)[1] +
+    (defect ? ",drawbox=x=8:y=8:w=6:h=6:c=red:t=fill:enable='eq(n,7)'" : ''));
+  render(true);
+  const start = status();
+  const record = { id: start.id, ...notes(start), transitions: [mark(1)], cutReviews: [row(1, 0, 1), row(2, 1, 2)] };
+  const save = () => write('최종검수.json', record);
+  save();
+  const pair = status();
+  assert.deepEqual(pair.transitionEvidence.map(p => [p.before.frame, p.after.frame]), [[23, 24]]);
+  record.확인한전환ID = pair.transitionSetId;
+  const check = frames => {
+    record.frames = frames;
+    save();
+    return status();
+  };
+  for (const note of ['전체 프레임을 확인했습니다', '전환 전후 두 장만 확인했습니다']) {
+    const pending = check({ status: '확인', note, evidence: pair.transitionReport });
+    assert.equal(pending.stage, '검수 대기');
+    assert.match(pending.next, /전체 프레임.*0–19/);
+  }
+  const old = status().frameEvidence;
+  assert.deepEqual(old.sheets.map(s => [s.first, s.last]), [[0, 19], [20, 39], [40, 47]]);
+  const inspectColors = defect => (n, pixels, width) => {
+    const pos = (10 * width + 10) * 3;
+    if (defect && n === 7) assert.ok(pixels[pos] > 200 && pixels[pos + 1] < 40 && pixels[pos + 2] < 40, '7번에만 빨간 조각');
+    else assert.ok(pixels.every(v => n < 24 ? v < 5 : v > 250), `${n}번의 흑백 화면`);
+  };
+  const flagged = inspectFrameSheets(project, old, inspectColors(true));
+  Object.assign(flagged.sheets[0], { status: '수정 필요', note: '7번 화면 왼쪽 위에 빨간 조각이 보인다.' });
+  const fix = check(flagged);
+  assert.equal(fix.stage, '수정 필요');
+  assert.match(fix.next, /7번.*빨간 조각/);
+
+  render(false);
+  record.id = status().id;
+  assert.notEqual(record.id, start.id);
+  save();
+  record.확인한전환ID = status().transitionSetId;
+  const changed = check(flagged);
+  assert.equal(changed.stage, '검수 대기');
+  assert.notEqual(changed.frameEvidence.report, old.report);
+  const verified = inspectFrameSheets(project, changed.frameEvidence, inspectColors(false));
+  for (const invalid of [{ count: 47 }, { method: '자동 검출' }, { sheets: verified.sheets.slice(0, -1) },
+    { sheets: [...verified.sheets, verified.sheets[0]] }, { sheets: [verified.sheets[0], ...verified.sheets.slice(0, 2)] },
+    { sheets: verified.sheets.map(s => ({ ...s, last: s.last - 1 })) },
+    { sheets: verified.sheets.map(s => ({ ...s, image: pair.transitionEvidence[0].after.image })) },
+    { sheets: verified.sheets.map(s => ({ ...s, note: '전체 프레임을 확인했습니다' })) },
+    { sheets: verified.sheets.map(s => ({ ...s, note: '이상 없음' })) },
+    { note: '전환 전후 두 장만 확인했습니다' }]) {
+    assert.equal(check({ ...verified, ...invalid }).stage, '검수 대기');
+  }
+  assert.match(check({ ...verified, sheets: verified.sheets.slice(0, -1) }).next, /40–47/);
+  assert.equal(check(verified).stage, '완성');
+});
+
 test('검수한 회차의 선택 대본·배우·접수·클립·구간·참고본과 다운로드 판본을 식별한다', t => {
-  const { path, write, status } = fixture(t);
+  const { project, path, write, status } = fixture(t);
   const board = { episodes: [1, 2].map(ep => ({ ep, segments: [{ sceneIndex: 1,
     cuts: [{ seconds: ep, action: '색면', characters: [ep === 1 ? '배우' : '다른 배우'], beats: [1, 1] }] }] })) };
   const script = { episodes: [{ ep: 1, scenes: [{ flow: [{ action: '색면' }] }] },
@@ -201,6 +266,8 @@ test('검수한 회차의 선택 대본·배우·접수·클립·구간·참고�
   const s = check();
   assert.equal(s.plannedDuration, 1);
   const record = { id: s.id, ...notes(s), transitions: [], noTransitionReason: '색면 한 장', cutReviews: [row(1, 0, 1)] };
+  write('최종검수.json', record);
+  record.frames = inspectFrameSheets(project, check().frameEvidence);
   write('최종검수.json', record);
   assert.equal(check().stage, '완성');
   board.episodes[1].segments[0].cuts[0].seconds = 8;
@@ -337,7 +404,9 @@ test('깊은 작품 폴더에서도 현재 판본의 짧은 보고서와 PNG를 
   const md = readFileSync(join(deep, revised.transitionReport), 'utf8');
   assert.ok(md.includes(revised.id) && md.includes(revised.transitionSetId));
   const pair = revised.transitionEvidence[0];
-  const files = [revised.transitionReport, pair.before.image, pair.after.image].map(file => join(deep, file));
+  const full = captureFrameSheets(deep, revised.id, 0);
+  const files = [revised.transitionReport, pair.before.image, pair.after.image, full.report, ...full.sheets.map(s => s.image)]
+    .map(file => join(deep, file));
   for (const file of files) assert.ok(file.length < 250 && readFileSync(file).length);
   if (process.platform === 'win32') {
     const run = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
