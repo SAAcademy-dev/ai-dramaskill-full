@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { constants, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -92,7 +92,11 @@ async function advance(project, done, options) {
         cwd: project, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 16 * 1024 * 1024,
       });
     } catch (error) {
-      throw new Error(error.stderr?.trim() || error.message);
+      const message = error.stderr?.trim() || error.message;
+      // 독립 제작 명령은 Node 파일 오류를 stderr의 한 줄로 돌려준다.
+      const denied = message.match(/^(?:Error: )?(EACCES|EPERM|EROFS): [^,\r\n]+, (open|mkdir|rename|copyfile|link|unlink) (?:'(.+?)' -> )?'(.+)'$/m);
+      if (denied) throw Object.assign(new Error(message), { code: denied[1], syscall: denied[2], path: denied[4] });
+      throw new Error(message);
     }
   };
   let request = existsSync(path('제작요청.md')) ? read('제작요청.md') : '';
@@ -535,22 +539,30 @@ async function advance(project, done, options) {
   return finish(selectedEpisode, true, flow ? units : undefined);
 }
 
-const cli = (() => {
-  try { return parseArgs({ allowPositionals: true, options: {
-    'image-model': { type: 'string' }, 'session-images': { type: 'boolean' }, 'browser-input': { type: 'boolean' },
-  } }); } catch { return null; }
-})();
-if (cli?.positionals.length !== 1) {
-  console.error('사용법: node scripts/produce.mjs <작품 폴더> [--image-model 모델] [--session-images] [--browser-input]');
+function reportStorageFailure(project, done, error, fallbackPath, result) {
+  const failedPath = resolve(project, error.dest || error.path || fallbackPath);
+  const file = [result?.student?.file, ...[...done].reverse().filter(name => !name.endsWith('.json')), 'source.txt']
+    .find(name => name && existsSync(resolve(project, name)));
+  const problem = result ? '진행 기록을 저장하지 못했습니다.' : error.syscall === 'mkdir' ? '폴더를 만들지 못했습니다.' : '파일에 접근할 수 없습니다.';
+  const announcement = `${problem} ${failedPath}` + (file ? ` · 작품 폴더에 ${basename(file)} 파일이 있습니다.` : '');
+  const next = '이 작품을 저장할 수 있는 다른 폴더 경로를 채팅에 알려 주세요.';
+  console.log(JSON.stringify({ project, done, stage: '저장 위치 확인', actor: 'user', code: error.code, failedPath, progressSaved: false,
+    ...(result && { route: result.route, stageBeforeSave: result.stage }), resultFile: file, announcement, next,
+    student: { actor: 'user', announcement, file, next } }, null, 2));
   process.exitCode = 1;
-} else {
-  const project = resolve(cli.positionals[0]);
-  mkdirSync(project, { recursive: true });
+}
+
+async function runProject(project, options) {
   const done = [];
+  try { mkdirSync(project, { recursive: true }); }
+  catch (error) { return reportStorageFailure(project, done, error, project); }
   let result;
   try {
-    result = await advance(project, done, { imageModel: cli.values['image-model'], sessionImages: cli.values['session-images'], browser: cli.values['browser-input'] });
+    result = await advance(project, done, options);
   } catch (error) {
+    if (['EACCES', 'EPERM', 'EROFS'].includes(error.code) && error.path && !error.syscall?.startsWith('spawn')) {
+      return reportStorageFailure(project, done, error, project);
+    }
     const next = ['ffmpeg', 'ffprobe'].includes(error.path) && error.code === 'ENOENT'
       ? `[FFmpeg 다운로드](https://ffmpeg.org/download.html)에서 빠진 ${error.path}를 설치한 뒤 ${error.path} -version으로 확인하세요.` : error.message;
     result = { stage: error.stage || '수정 필요', next: error.detail || next, announcement: next, file: error.file, compare: error.compare,
@@ -597,7 +609,29 @@ if (cli?.positionals.length !== 1) {
     ...(result.destination ? { destination: result.destination } : {}) };
   const status = JSON.stringify({ project, done, actor: result.stage === '완성' ? 'user' : 'agent', ...result }, null, 2);
   const temporary = join(project, `.progress-${process.pid}.tmp`);
-  writeFileSync(temporary, status + '\n');
-  renameSync(temporary, join(project, 'progress.json'));
+  let fd;
+  try {
+    fd = openSync(temporary, 'wx');
+    try { writeFileSync(fd, status + '\n'); }
+    finally { closeSync(fd); }
+    renameSync(temporary, join(project, 'progress.json'));
+  } catch (error) {
+    if (fd !== undefined) {
+      try { unlinkSync(temporary); } catch { /* 이동·삭제도 거부되면 첫 저장 오류를 안내한다. */ }
+    }
+    return reportStorageFailure(project, done, error, temporary, result);
+  }
   console.log(status);
+}
+
+const cli = (() => {
+  try { return parseArgs({ allowPositionals: true, options: {
+    'image-model': { type: 'string' }, 'session-images': { type: 'boolean' }, 'browser-input': { type: 'boolean' },
+  } }); } catch { return null; }
+})();
+if (cli?.positionals.length !== 1) {
+  console.error('사용법: node scripts/produce.mjs <작품 폴더> [--image-model 모델] [--session-images] [--browser-input]');
+  process.exitCode = 1;
+} else {
+  await runProject(resolve(cli.positionals[0]), { imageModel: cli.values['image-model'], sessionImages: cli.values['session-images'], browser: cli.values['browser-input'] });
 }
