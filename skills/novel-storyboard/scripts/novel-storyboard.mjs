@@ -245,7 +245,6 @@ export const SEEDANCE_FORBIDDEN = [
 export const SEEDANCE_TEXT = {
   ko: {
     // 이미지를 참조하는 것은 Seedance (i.e. dream) 플랫폼이 인식하는 원래 형식 그대로 유지다 — 뼈대 문구만 한국어
-    ref: (i) => `@[图片${i}]`,
     refInline: (i) => `@图片${i}`,
     frameLabel: (k) => `콘티 이미지 #${k}`,
     blocking: '【인물 관계와 구도 논리】',
@@ -298,8 +297,7 @@ export function seedancePrompt(seg, { scene = null, names = {}, image = null, co
     frameRef.set(ci, refs.length);
   });
 
-  const out = refs.map((r, i) => `${L.ref(i + 1)} = ${r.label}`);
-  if (out.length) out.push('');
+  const out = [];
   const blocking = String(seg?.blocking ?? '').trim();
   if (blocking) out.push(L.blocking, blocking, '');
 
@@ -1087,7 +1085,7 @@ export function seedFromScript(script, epRange = null, aspectRatio = '16:9') {
  * - H3: E01-01/f1.png … fN.png + Prompt.md (h3Prompt 그대로), 루트 매니페스트.json
  *   이 세그먼트에 대한 스토리보드, 초 및 누락된 그림 주석을 나열하려면 그림 순서를 누릅니다.
  * - Seedance: E01-01/seedance.md (프로그램 철자를 위한 프롬프트 단어) + 첨부 파일, 루트 seedance-manifest.json
- *   按 @图片 编号列出每个附件——分镜图就是包里的 f<k>.png，设定图拷成 ref-<n>.png
+ *   첨부 파일은 이미지 번호순으로 나열합니다. 콘티 이미지는 f<k>.png를 사용하고 설정화는 ref-<n>.png로 복사합니다.
  *
  * 순수 함수는 복사할 파일 목록과 구성 맵을 반환하며 이는 CLI 계층(테스트 가능성)에 배치됩니다.
  *
@@ -1479,7 +1477,7 @@ export function renderMarkdown(board, ctx = {}) {
 /* ------------------------------------------------------------------ */
 /*
  * 다른 4개의 보고서와 동일한 시각적 언어입니다. 디자인 규칙은 reference/report-style.md를 참조하세요.
- * 图片是用户在下游出好的素材，位置由 CLI 注入的 ctx.image(kind, rel) 决定：
+ * 사용자가 생성한 이미지의 위치는 CLI가 전달한 ctx.image(kind, rel)로 찾습니다.
  * 종류는 '프레임'(<세그먼트 번호>/f<시퀀스>.png) 또는 '시트'(<장면 슬러그>-sheet.png)이며,
  * src 또는 null을 반환합니다. 그렇다면 인라인으로 표시되며 클릭하면 확대됩니다. 그렇지 않은 경우 자리 표시자로 표시됩니다. 추측이나 부정 행위는 허용되지 않습니다.
  */

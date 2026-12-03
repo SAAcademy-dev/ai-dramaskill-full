@@ -2,7 +2,7 @@
 node_modules/
 *.log
 
-# skill 的运行产物（用户在自己的输出目录里生成的）
+# 스킬 실행으로 생성되는 결과 파일
 /report.html
 /output/
 /*-cast.json
@@ -26,13 +26,13 @@ node_modules/
 /*-staging.json
 /*-staging.md
 
-# 注意：skills/*/examples/ 下的样例必须提交——它们同时是自测夹具。
-# 上面几条都用 / 开头限定在仓库根，不会误伤 examples。
+# skills/*/examples/의 예제는 자체 테스트에서도 사용하므로 버전 관리에 포함합니다.
+# 위 규칙은 저장소 루트에만 적용되므로 스킬 예제에는 적용되지 않습니다.
 
 .playwright-mcp/
 
-# 门失败累积日志（用户在自己的输出目录里生成的）
+# 검증 실패 누적 로그
 .gates.jsonl
 
-# 各 skill 的本机配置（character-refs 的出图模型选择等），每台机器不同
+# 이미지 생성 모델 등 컴퓨터마다 다른 스킬 설정
 skills/*/config.local.json
