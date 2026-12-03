@@ -16,7 +16,7 @@ import { CAMERA_MOVES_KO, SHOT_SIZES, dialogueDirection, expandScript, lineSpeec
 export const INPUT_GUIDE = {
   flow: '[Google Flow 열기](https://flow.google.com/) → 프로젝트 → Video. 컷별 영상 문장과 참조 사진을 넣을 위치입니다.',
   flowPhoto: '[Google Flow 열기](https://flow.google.com/) → 같은 프로젝트 → Image → 이미지 프롬프트 입력란',
-  higgsfield: '[Higgsfield Short Drama 열기](https://higgsfield.ai/short-drama) → Upload your script에 script.txt 파일을 올리세요.',
+  higgsfield: '[Higgsfield Short Drama 열기](https://higgsfield.ai/short-drama) → Upload your script',
 };
 
 export const FLOW_LENGTHS = [4, 6, 8];
@@ -211,6 +211,14 @@ function shotDirections(shot) {
   return [clean(sfx) && `효과음: ${sentence(sfx)}`, clean(editCue) && `편집: ${sentence(editCue)}`].filter(Boolean);
 }
 
+function shotActions(shot) {
+  const actions = [...new Set([clean(shot.cut.action), clean(shot.cut.shot)].filter(Boolean))];
+  if (actions.some(action => repeatsLine(action, shot.lines))) {
+    throw new Error(`${shot.ep}화 콘티 컷 ${pad2(shot.number)}의 shot/action에 대사가 겹칩니다. 손동작과 연기를 살리고 인용한 대사만 대본에 한 번 남기세요.`);
+  }
+  return actions;
+}
+
 /** 교안 2쪽 「공통 자료 / 대본과 콘티」 텍스트. */
 export function commonSheet(board, cuts, { names, ctx = {} } = {}) {
   const title = clean(board?.source) || '작품';
@@ -277,13 +285,7 @@ function flowPrompt(c, ingredients) {
   if (c.shots.length > 1) text.push('표시된 시간에 맞춰 컷을 전환한다.');
   for (const { shot, label } of shotTimeline(c.shots)) {
     text.push(`[${label}]`);
-    const directions = [...new Set([clean(shot.cut.action), clean(shot.cut.shot)].filter(Boolean))];
-    for (const action of directions) {
-      if (repeatsLine(action, shot.lines)) {
-        throw new Error(`${shot.ep}화 콘티 컷 ${pad2(shot.number)}의 shot/action에 대사가 겹칩니다. 손동작과 연기를 살리고 인용한 대사만 대본에 한 번 남기세요.`);
-      }
-      text.push(sentence(action));
-    }
+    text.push(...shotActions(shot).map(sentence));
     text.push(sentence(framingOf(shot.cut)));
     if (!shot.lines.length) text.push('대사 없음.');
     for (const line of shot.lines) {
@@ -390,8 +392,11 @@ export function flowHandoff(board, script, options = {}) {
 
 
 /** 경로 B — Higgsfield Short Drama Studio: 올릴 대본, Cast & World 입력표, 초안 확인표. */
-export function higgsfieldHandoff(board, script, { names, ctx = {}, sheetExists = () => false, imagesDir = 'images' } = {}) {
-  const cuts = flattenCuts(board, script, names);
+export function higgsfieldHandoff(board, script, { names, ctx = {}, sheetExists = () => false, imagesDir = 'images', episode, style } = {}) {
+  const allCuts = flattenCuts(board, script, names);
+  const cuts = episode === undefined ? allCuts : allCuts.filter(c => c.ep === episode);
+  const episodes = [...new Set(cuts.map(c => c.ep))];
+  if (episode !== undefined && !episodes.length) throw new Error(`콘티에 ${episode}화 컷이 없습니다.`);
   const title = clean(board?.source) || '작품';
   const sheet = (label) => ({ file: `${imagesDir}/${slug(label)}-sheet.png`, present: sheetExists(`${slug(label)}-sheet.png`) });
 
@@ -401,7 +406,8 @@ export function higgsfieldHandoff(board, script, { names, ctx = {}, sheetExists 
   const artScenes = new Map((ctx?.art?.scenes ?? []).map((s) => [s.id, s]));
   const artProps = new Map((ctx?.art?.props ?? []).map((p) => [p.id, p]));
 
-  const cw = [`# ${title} · Cast & World 입력표`, ''];
+  const heading = `${title} ${episodes.map(n => n + '화').join('·')}`;
+  const cw = [`# ${heading} · Cast & World 입력표`, ''];
   cw.push('**Cast & World | 배우와 장소 정하기** — Characters에 준비한 배우 사진을 올리고 Locations와 Props에서 아래 설정과 참조 이미지를 확인하세요. 서비스에서 얼굴을 정하기로 했다면 얼굴 후보를 선택하세요.', '');
   cw.push('## Characters', '');
   for (const name of people) {
@@ -429,23 +435,17 @@ export function higgsfieldHandoff(board, script, { names, ctx = {}, sheetExists 
   block('Locations', places, artScenes, names.scene);
   block('Props', props, artProps, names.prop);
 
-  const ck = [`# ${title} · 초안 확인표`, ''];
-  ck.push('**Episodes | 장면 계획 확인 후 생성** — Plan episode를 누른 뒤 첫 컷부터 화자와 행동을 확인하고 초안을 생성하세요. 버튼에 표시된 비용을 확인하고, 고칠 컷은 해당 컷의 지시를 바꿔 다시 만드세요.', '');
+  const ck = [`# ${heading} · 초안 확인표`, ''];
+  ck.push('**Episodes | 장면 계획 확인 후 생성** — Plan episode의 표시 비용을 확인하세요. 계획의 화자와 행동을 아래 컷 순서와 대조한 뒤 초안 생성 버튼의 비용을 확인하세요.', '');
   for (const c of cuts) {
     const say = c.lines.map((l) => `${l.speaker} “${l.text}”`).join(' / ');
     ck.push(`- [ ] ${c.ep}화 콘티 컷 ${pad2(c.number)} · ${c.cut.seconds}초 · ${c.title} — ${say ? `${say}, 이 목소리로 끝까지 들리나요?` : '대사 없이 행동만 나오나요?'}`);
   }
-  ck.push('', '**Export | 회차 영상 저장** — 모든 클립이 Ready인지 확인하고 Export → Download ZIP을 선택하세요. 압축을 풀어 회차 합본을 재생하고 얼굴과 의상, 대사, 장면 순서를 확인하세요.');
-
-  const guide = [`# ${title} · 경로 B / Higgsfield`, '', INPUT_GUIDE.higgsfield, ''];
-  guide.push('1. **Script | 대본 올리기** — [script.txt](script.txt)를 올리고 세로 화면과 실사 스타일을 선택하세요. Analyze script를 누르고 분석된 회차에 원래 대사와 장면 순서가 들어 있는지 확인하세요.');
-  guide.push('2. **Cast & World | 배우와 장소 정하기** — [cast-world.md](cast-world.md)');
-  guide.push('3. **Episodes | 장면 계획 확인 후 생성** — [checklist.md](checklist.md)');
-  guide.push('4. **Export | 회차 영상 저장** — 모든 클립이 Ready인지 확인하고 Export → Download ZIP. 압축을 풀어 합본을 재생해 확인하세요.');
-  guide.push('', '기존 script.txt는 다시 실행해도 보존됩니다. 현재 콘티에서 내보낸 내용이 다르면 script.generated.txt에 새 버전이 저장됩니다. 두 파일을 비교해 이번에 올릴 대본을 선택하세요.');
+  ck.push('', '**Export | 회차 영상 저장** — 모든 클립이 Ready이면 Export → Download ZIP을 선택하세요. 받은 ZIP이나 풀어 둔 폴더 하나를 채팅에 넣으세요. 회차 합본이 없으면 준비된 컷을 콘티와 대조해 잇습니다.');
 
   const upload = [];
   for (const episode of expandScript(script).values()) {
+    if (!episodes.includes(episode.ep)) continue;
     upload.push(`${title} ${episode.ep}화`, '');
     if (episode.scenes.some(scene => scene.beats.some(beat => beat.kind === 'line'))) {
       upload.push(`대사 연기 지시 — ${dialogueDirection(script?.params?.charsPerSecond)}`, '');
@@ -465,19 +465,44 @@ export function higgsfieldHandoff(board, script, { names, ctx = {}, sheetExists 
       upload.push(`[${label}] ${shot.title}`, shot.lines.length ? `화자 순서 · ${shot.lines.map(l => l.speaker).join(' → ')}` : '대사 없음.');
       if (shot.segment !== previousSegment) upload.push(...segmentAudio(shot));
       previousSegment = shot.segment;
-      upload.push([shot.action, framingOf(shot.cut)].filter(Boolean).join(' '), ...shotDirections(shot), '');
+      upload.push([...shotActions(shot), framingOf(shot.cut)].filter(Boolean).join(' '), ...shotDirections(shot), '');
     }
   }
 
+  const settings = { heading, ratio: board?.aspectRatio || '16:9', style: clean(style || board?.style || board?.visualStyle) };
   return {
+    settings, episodes,
+    shots: cuts.map(c => ({ episode: c.ep, cut: c.number, title: c.title, seconds: c.cut.seconds,
+      referenceCut: c.cut.referenceCut, action: shotActions(c).join(' '), lines: c.lines })),
+    images: [...people, ...places.map(names.scene), ...props.map(names.prop)].map(label => sheet(label).file),
     script: [...upload, ...continuityNotes(cuts, names, ctx)].join('\n').trimEnd() + '\n',
     common: commonSheet(board, cuts, { names, ctx }),
-    guide: guide.join('\n') + '\n',
+    guide: higgsfieldGuide(settings),
     castWorld: cw.join('\n').trim() + '\n',
     checklist: ck.join('\n') + '\n',
     used: { characters: people, locations: places.map(names.scene), props: props.map(names.prop) },
     cuts: cuts.length,
   };
+}
+
+export function higgsfieldDestination(upload) {
+  return upload ? `${INPUT_GUIDE.higgsfield}에 ${upload} 파일을 첨부하세요.` : INPUT_GUIDE.higgsfield;
+}
+
+export function higgsfieldGuide({ heading, ratio, style }, { upload = 'script.txt', current = 'script.txt', other = 'script.txt',
+  castWorld = 'cast-world.md', checklist = 'checklist.md' } = {}) {
+  const link = name => `[${name.replace(/[\\\[\]]/g, '\\$&')}](<${encodeURIComponent(name)}>)`;
+  const guide = [`# ${heading} · Higgsfield 회차 제작`, '', higgsfieldDestination(upload), ''];
+  guide.push(upload ? `1. **대본 첨부** · ${link(upload)}의 파일명이 화면에 보이는지 확인하세요. 입력만 요청했으면 여기서 마칩니다.`
+    : `1. **대본 선택** · 기존 ${link(other)}와 현재 콘티에서 만든 ${link(current)}를 비교해 사용할 대본을 알려 주세요.`);
+  guide.push(`2. **대본 분석** · 화면 비율은 ${ratio}, 스타일은 ${style || '작품에서 정한 스타일'}입니다. Analyze script의 표시 비용을 확인한 뒤 분석하세요.`);
+  guide.push(`3. **배역과 장소** · ${link(castWorld)}와 Cast & World를 대조하세요. 참조 시트를 준비할 때 표시 비용을 확인하고 준비가 끝나면 Continue to episodes를 누르세요.`);
+  guide.push(`4. **회차 계획과 생성** · Plan episode의 비용을 먼저 확인하세요. 계획을 ${link(checklist)}와 대조한 다음 초안의 화질과 생성 비용을 확인하세요. 고칠 컷은 History에서 기존 결과와 재생성 비용을 확인하세요.`);
+  guide.push('5. **내보내기** · 모든 클립이 Ready이면 Export → Download ZIP을 선택하고 받은 ZIP이나 풀어 둔 폴더 하나를 채팅에 넣으세요.');
+  guide.push('', '중단했으면 같은 계정의 My projects에서 기존 작품과 마지막 확인 단계를 찾으세요. 직접 수정한 대본과 확인표는 같은 폴더에 보존됩니다.');
+  if (castWorld !== 'cast-world.md') guide.push(`기존 배역 메모 · ${link('cast-world.md')}`);
+  if (checklist !== 'checklist.md') guide.push(`기존 컷별 확인 기록 · ${link('checklist.md')}`);
+  return guide.join('\n') + '\n';
 }
 
 /** 두 경로의 파일 목록(경로는 dir 기준). */

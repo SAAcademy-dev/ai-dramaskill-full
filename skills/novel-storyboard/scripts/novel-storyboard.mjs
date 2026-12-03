@@ -5,7 +5,7 @@
 
 import { createHash } from 'node:crypto';
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
-import { basename, join, relative, resolve, sep } from 'node:path';
+import { basename, join, parse, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /* ------------------------------------------------------------------ */
@@ -2141,7 +2141,9 @@ validate 와 checkup 은 실행할 때마다 게이트 결과를 현재 디렉�
 기록하지 않으려면 --no-log. 쓸 수 없으면 조용히 건너뛰며 검증 자체에는 영향이 없습니다.`;
 
 function readJson(path) {
-  return JSON.parse(readFileSync(resolve(path), 'utf8'));
+  const bytes = readFileSync(resolve(path));
+  const encoding = bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf-16le' : bytes[0] === 0xfe && bytes[1] === 0xff ? 'utf-16be' : 'utf-8';
+  return JSON.parse(new TextDecoder(encoding, { fatal: true }).decode(bytes));
 }
 
 function flag(rest, name, fallback = null) {
@@ -2190,6 +2192,17 @@ function episodeBoard(board, rest) {
   return { ...board, episodes };
 }
 
+function keepPrevious(file, bytes) {
+  const { dir, name, ext } = parse(resolve(file));
+  const id = createHash('sha256').update(bytes).digest('hex').slice(0, 16);
+  const previous = join(dir, `${name}.previous-${id}${ext}`);
+  try { writeFileSync(previous, bytes, { flag: 'wx' }); }
+  catch (error) {
+    if (error.code !== 'EEXIST') throw error;
+    if (!readFileSync(previous).equals(bytes)) throw new Error(`직접 편집한 이전 자료를 보관한 뒤 다시 실행하세요: ${previous}`);
+  }
+}
+
 function saveFlowGuide(path, content) {
   const hash = text => createHash('sha256').update(text).digest('hex');
   const base = resolve(path, '..', '.flow-base.sha256');
@@ -2204,9 +2217,7 @@ function saveFlowGuide(path, content) {
   if (!current || !current.equals(Buffer.from(content))) {
     const clips = resolve('clips', 'flow');
     if (current && (existsSync(resolve('final.mp4')) || existsSync(clips) && readdirSync(clips).some(name => /(?:\.mp4|\.job\.txt)$/i.test(name)))) {
-      const previous = resolve(path, '..', 'flow.previous-' + hash(current).slice(0, 16) + '.md');
-      if (!existsSync(previous)) writeFileSync(previous, current, { flag: 'wx' });
-      else if (!readFileSync(previous).equals(current)) throw new Error(`직접 편집한 이전 카드 자료를 보관한 뒤 다시 실행하세요: ${previous}`);
+      keepPrevious(path, current);
     }
     writeFileSync(path, content);
   }
@@ -2337,9 +2348,10 @@ async function main(argv) {
       const sheets = resolve(imagesFlag);
       const pack = handoffFiles(board, ctx.script, {
         names: namer(ctx), ctx, dir, protocol, imagesDir: imagesFlag,
+        style: flag(rest, '--style'),
         model: flag(rest, '--model'), plan: flag(rest, '--plan', ''), mode: flag(rest, '--mode'),
         references: (flag(rest, '--references', '')).split(',').map(s => s.trim()).filter(Boolean),
-        registration: flag(rest, '--registration') ? readJson(flag(rest, '--registration')) : null,
+        registration: protocol !== 'higgsfield' && flag(rest, '--registration') ? readJson(flag(rest, '--registration')) : null,
         inputOnly: rest.includes('--input-only'),
         target: rest.includes('--cut') ? { type: 'cut', number: Number(flag(rest, '--cut')) }
           : rest.includes('--card') ? { type: 'card', number: Number(flag(rest, '--card')) } : null,
@@ -2357,21 +2369,21 @@ async function main(argv) {
           if (protocol === 'flow') return;
         }
       }
+      if (pack.higgsfield) {
+        const { publishHiggsfield } = await import('./higgsfield-files.mjs');
+        const state = publishHiggsfield(resolve(dir, 'higgsfield'), pack.higgsfield, {
+          choice: flag(rest, '--upload'), confirmation: flag(rest, '--confirm-upload'),
+        });
+        if (!state.upload) console.log(`기존 대본을 보존했습니다. 현재 콘티의 대본: ${state.current}`);
+      }
       for (const f of pack.files) {
         if (f === guide || guideConflict && f.path.endsWith('flow/flow-manifest.json')) continue;
+        if (f.path.startsWith(dir === '.' ? 'higgsfield/' : `${dir}/higgsfield/`)) continue;
         mkdirSync(resolve(f.path, '..'), { recursive: true });
-        if (f.path.endsWith('higgsfield/script.txt')) {
-          try {
-            writeFileSync(f.path, f.content, { flag: 'wx' });
-          } catch (error) {
-            if (error.code !== 'EEXIST') throw error;
-            if (readFileSync(f.path, 'utf8') !== f.content) {
-              const candidate = resolve(f.path, '..', 'script.generated.txt');
-              writeFileSync(candidate, f.content);
-              console.log(`기존 업로드 대본을 보존했습니다. 새 자동 생성본: ${candidate}`);
-            }
-          }
-          continue;
+        if (basename(f.path) === '대본과-콘티.txt' && existsSync(f.path)) {
+          const previous = readFileSync(f.path);
+          if (previous.equals(Buffer.from(f.content))) continue;
+          keepPrevious(f.path, previous);
         }
         writeFileSync(resolve(f.path), f.content, 'utf8');
       }

@@ -4,10 +4,10 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFil
 import { isAbsolute, join, relative, sep } from 'node:path';
 import { decode } from '../skills/character-refs/scripts/png.mjs';
 import { flowCardId, flowCardLabel, flowCardMarkdown, flowDestination, INPUT_GUIDE } from '../skills/novel-storyboard/scripts/handoff.mjs';
+import { readJson } from './project-files.mjs';
 import { readReceipt, serviceProjectUrl } from './service-receipt.mjs';
 
 const hash = data => createHash('sha256').update(data).digest('hex');
-const readJson = path => JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
 export const registrationFile = 'image-registration-flow.json';
 
 export function flowOptions(board, field, inputOnly, request = '') {

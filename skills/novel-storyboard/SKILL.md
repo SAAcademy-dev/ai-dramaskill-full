@@ -52,6 +52,7 @@ node {baseDir}/scripts/novel-storyboard.mjs seed script.json --eps 1-3 --aspect 
 - 컷에는 한국어 콘티 이미지 프롬프트 `frame`, 숏 본문 `shot`, 렌즈·카메라 위치·구도·시선·초점·안정성을 적습니다. 녹화·생성 단계에 이미지를 전달할 때 [키프레임 지침](references/frame.md)을 따릅니다.
 - 세그먼트에는 시작 배치, 환경음, 필요한 경우 음악을 씁니다. 첫 컷의 이미지 `f1.png`를 0.00초에, 이후 이미지를 해당 컷 시점에 맞춥니다.
 - Flow로 넘기면 회차별 컷·화자·행동과 사진을 검증하고 카드에 표시합니다. 모델·입력 모드별 생성 길이, 기준 사진, 한 컷 입력과 MP4 반납은 [서비스 넘김 자료](references/handoff.md)를 따릅니다. Flow 전용 콘티 검증은 `validate … --protocol flow`입니다.
+- Higgsfield는 `validate … --protocol higgsfield --episode 2`처럼 맡긴 회차를 검증하고 같은 옵션으로 내보냅니다. 작품의 Higgsfield 안내에 연결된 TXT를 첨부하고, 받은 회차 영상이나 개별 클립을 그 회차의 컷별 확인표와 대조합니다.
 - H3를 사용할 때는 [H3 작성법](references/h3-prompt.md)에 따라 정렬 문장과 숏마다 한 줄의 `h3Prompt`를 작성합니다. 본문은 기본 영어이며, 한국어 대사는 `<d>[Korean] …</d>`에 그대로 인용합니다. 한국어 프롬프트는 `promptLang: 'ko'`를 지정합니다.
 - 한국어 대사의 기본 연기 속도는 평소 말속도의 1.1배입니다. Flow 영상 카드, Higgsfield 업로드 대본, Seedance 및 H3 영상 프롬프트를 내보낼 때 반영됩니다. 회차에 반전이나 의도적인 침묵이 있으면 대사별 연기 지시에 호흡과 말끝을 적습니다. 작품에서 지정한 속도와 연기가 우선합니다.
 - [Seedance 작성법](references/seedance-prompt.md)에 따라 `shot`에 보이는 동작을 씁니다. 참조 이미지 번호와 구도, 대사, 효과음, 음악과 제약은 스크립트가 조합합니다.
