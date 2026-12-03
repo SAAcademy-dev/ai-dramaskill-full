@@ -33,6 +33,7 @@ export function chunks(buf) {
   let off = 8;
   while (off + 12 <= buf.length) {
     const len = buf.readUInt32BE(off);
+    if (len > buf.length - off - 12) throw new Error('PNG 데이터 블록이 잘렸습니다');
     const type = buf.toString('ascii', off + 4, off + 8);
     out.push({ type, data: buf.subarray(off + 8, off + 8 + len), start: off, end: off + 12 + len });
     off += 12 + len;
@@ -129,13 +130,17 @@ export function decode(buf) {
   const info = pngInfo(buf);
   const bpp = { 0: 1, 2: 3, 4: 2, 6: 4 }[info.colorType];
   if (info.depth !== 8 || !bpp || info.interlace) return null;
-  const raw = inflateSync(Buffer.concat(chunks(buf).filter((c) => c.type === 'IDAT').map((c) => c.data)));
   const { width: w, height: h } = info;
   const stride = w * bpp;
+  const expected = h * (stride + 1);
+  if (!expected || expected > 256 * 1024 * 1024) throw new Error('PNG 픽셀 크기를 확인하세요');
+  const raw = inflateSync(Buffer.concat(chunks(buf).filter((c) => c.type === 'IDAT').map((c) => c.data)), { maxOutputLength: expected });
+  if (raw.length !== expected) throw new Error('PNG에 필요한 픽셀 데이터가 없습니다');
   const px = Buffer.alloc(h * stride);
   let prev = Buffer.alloc(stride);
   for (let y = 0; y < h; y++) {
     const f = raw[y * (stride + 1)];
+    if (f > 4) throw new Error('PNG 픽셀 필터가 잘못됐습니다');
     const line = raw.subarray(y * (stride + 1) + 1, (y + 1) * (stride + 1));
     const out = px.subarray(y * stride, (y + 1) * stride);
     for (let x = 0; x < stride; x++) {

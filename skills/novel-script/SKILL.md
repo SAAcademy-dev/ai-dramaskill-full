@@ -39,7 +39,7 @@ metadata:
 사용자와 대표님이 지정한 내용, 대사, 순서와 연출을 그대로 따릅니다. 검증 기준과 충돌하면 지정한 부분을 보존하고, 충돌하는 기준과 필요한 선택을 알려줍니다.
 
 ```bash
-node {baseDir}/scripts/novel-script.mjs seed outline.json --eps 1-3 > script.json
+node {baseDir}/scripts/novel-script.mjs seed outline.json --eps 1-3 --out script.json
 ```
 
 이 명령은 새 작품의 뼈대를 만들 때 사용합니다. 기존 작품을 수정할 때는 저장된 대본을 엽니다. 목표 시간은 사용자가 지정한 경우에만 가져옵니다.
@@ -54,8 +54,8 @@ node {baseDir}/scripts/novel-script.mjs seed outline.json --eps 1-3 > script.jso
 
 ```bash
 node {baseDir}/scripts/novel-script.mjs validate script.json --outline outline.json --art art.json
-node {baseDir}/scripts/novel-script.mjs render script.json --md --outline outline.json --art art.json > script.md
-node {baseDir}/scripts/novel-script.mjs render script.json --html --outline outline.json --art art.json --cast cast.json > script-report.html
+node {baseDir}/scripts/novel-script.mjs render script.json --md --outline outline.json --art art.json --out script.md
+node {baseDir}/scripts/novel-script.mjs render script.json --html --outline outline.json --art art.json --cast cast.json --out script-report.html
 ```
 
 검증은 목표가 있을 때의 러닝타임(기본 허용 오차 ±15%), 대사 길이와 화자, 도입과 결말, 행동 비트와 개요·미술 설정 참조를 확인합니다. 목표 시간이 없으면 추정 시간만 보고합니다. 확정 대본이 목표나 작성 기준과 충돌하면 원문을 보존하고 충돌한 지점을 알립니다.

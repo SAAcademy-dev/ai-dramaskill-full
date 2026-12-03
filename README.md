@@ -4,11 +4,18 @@
 
 ## 바로 시작하기
 
-Codex 또는 Claude Code에서 저장소를 열고 대본을 첨부한 뒤 한 줄을 보내세요.
+**처음 한 번**만 아래 순서대로 준비하세요. 이미 프로젝트가 열려 있다면 바로 아래 요청 문장을 보내세요.
+
+1. Windows에서는 받은 ZIP을 우클릭해 **압축 풀기**, macOS에서는 ZIP을 더블클릭합니다. 압축을 푼 폴더 안에서 이 README와 `scripts`, `skills`가 나란히 보이는 폴더를 찾으세요.
+2. Node.js LTS를 설치합니다. Windows는 설치 프로그램(.msi), macOS는 설치 프로그램(.pkg)을 선택하세요. 설치 후 열려 있던 터미널을 다시 엽니다. [Node.js 다운로드](https://nodejs.org/en/download)
+3. 사용하는 에이전트에서 **폴더 열기**로 위 폴더를 여세요. 처음이라면 Codex 또는 Claude Code 중 하나를 설치하고 로그인합니다. Claude Code 터미널을 쓴다면 Windows는 폴더에서 우클릭 → 터미널에서 열기, macOS는 터미널에 `cd `를 쓰고 폴더를 끌어 넣어 Enter를 누른 뒤 `claude`를 입력하세요. [Codex](https://openai.com/codex/) · [Claude Code 시작하기](https://code.claude.com/docs/en/quickstart)
+4. 채팅에 대본 파일을 첨부하거나 본문을 붙여넣고 다음 한 줄을 보내세요. 참고 영상 파일이나 링크로 시작해도 됩니다.
 
 > 이 대본으로 Google Flow에서 숏드라마 만들어줘.
 
-Higgsfield를 쓰려면 같은 문장의 서비스 이름만 바꾸세요. 에이전트가 대본과 콘티를 정리하고, 기존 이미지를 재사용하고, 빠진 인물·장소·소품 이미지를 만듭니다. 이어서 선택한 서비스에서 회차 전체를 생성하고 검수한 `final.mp4`를 전달합니다. 이미지는 Codex에서 기본으로 생성합니다. Claude Code에서는 연결한 이미지 도구를 사용합니다. 경로를 생략하면 처음 한 번 선택합니다.
+컷별로 만들려면 **Google Flow**, 대본을 올려 회차로 만들려면 **Higgsfield**를 쓰세요. 대본만 필요하면 **“이 대본만 정리해줘”**라고 보내세요.
+
+에이전트가 이 폴더와 Node.js를 확인하고 원문에서 배우·장소·소품의 사진을 준비합니다. 선택한 서비스에 사진이 등록된 것을 확인한 뒤 촬영 대본과 콘티, 영상, 합본 검수로 이어갑니다. 이미지 생성이나 화면 입력을 연결할 수 없으면 지금 쓸 사진·입력 위치와 할 일 하나를 알려줍니다. 참고 영상 분석과 합본에는 FFmpeg와 ffprobe가 필요합니다. [운영체제별 FFmpeg 다운로드](https://ffmpeg.org/download.html)
 
 작업을 재개할 때는 같은 폴더에서 **“이 작품 이어서 만들어줘”**라고 하세요. [참조 영상·모델·재사용 캐릭터를 지정하는 방법](WORKFLOW.md#복사해서-쓰는-프롬프트)
 
@@ -30,21 +37,16 @@ flowchart TD
     ref --> outline
     outline --> cast["인물 설정 · 얼굴·의상·말투"]
     outline --> art["미술 설정 · 장소·조명·소품"]
-    cast --> script["회차 대본 · 장면별 행동과 대사<br/>대본을 쓴 뒤 분량 추정"]
-    art --> script
     cast --> refs["기존 참조 이미지 재사용 · 필요한 인물·장소·소품 PNG 생성"]
+    art --> refs
+    refs --> register["같은 작품에 사진 등록 · 미리보기 확인<br/>Flow Image 또는 Higgsfield Cast &amp; World<br/>Higgsfield가 대본을 먼저 요구하면 확정 원문 업로드"]
+    register --> script["촬영 대본 · 장면별 행동과 대사"]
     script --> staging["씬 시작 배치 · 인물 위치·시선·동선"]
     staging --> board["컷별 콘티 · 구도·카메라·행동·대사"]
-    art --> refs
     board --> pack["원문 대사와 컷 순서 검증 · 선택한 서비스에서 생성 시작"]
-    refs --> pack
     end
     subgraph flow["Google Flow · 컷별 제작"]
-    kit["Codex / Claude Code · 대본과 콘티, flow.md 열기"] --> photo{"배우 기준 사진이 있나요?"}
-    photo -->|있음| use["기존 캐릭터 사진 불러오기"]
-    photo -->|없음| make["배우 사진 생성 · Codex가 기본<br/>사용자가 지정하면 Flow Image에서 생성"]
-    use --> video["Flow Video · 01번 카드부터 입력<br/>배우 사진 첨부, 영상 모델·화면 비율 확인"]
-    make --> video
+    kit["같은 Flow 프로젝트 · 남은 컷의 제작 카드 열기"] --> video["Flow Video · 해당 카드의 사진 첨부<br/>영상 모델·화면 비율 확인"]
     video --> render["컷별 생성 · 독립 컷은 동시 작업 한도 안에서 제출<br/>앞 컷 결과가 필요한 컷은 해당 결과를 받은 뒤 제출"]
     render --> review{"얼굴·의상·행동·대사가 콘티와 맞나요?"}
     review -->|수정 필요| retry["해당 컷의 사진·프롬프트를 조정해 재생성"]
@@ -54,10 +56,8 @@ flowchart TD
     end
     subgraph higgs["Higgsfield Short Drama · 회차 제작"]
     hfKit["Codex / Claude Code · 업로드 대본과 설정표 준비<br/>script.txt · cast-world.md · checklist.md"]
-    hfKit --> upload["Upload your script · 사용할 대본 첨부<br/>기존 편집본과 새 생성본이 있으면 비교 후 선택"]
-    upload --> analyze["Analyze script · 회차와 장면 분석<br/>원문 대사·행동·순서 대조"]
-    analyze --> hfCast["Cast & World · 준비한 배우 사진 첨부<br/>Higgsfield 얼굴 후보는 사용자가 지정한 경우 선택"]
-    hfCast --> plan["Plan episode · 첫 컷부터 화자와 행동 확인"]
+    hfKit --> upload["같은 프로젝트 · 이번 업로드 대본과 등록된 사진 대조"]
+    upload --> plan["Plan episode · 첫 컷부터 화자와 행동 확인"]
     plan --> gen["생성 비용 확인 후 초안 생성"]
     gen --> check{"확인표의 대사·행동·목소리와 맞나요?"}
     check -->|수정 필요| fix["해당 컷의 지시를 고치고 다시 생성"]

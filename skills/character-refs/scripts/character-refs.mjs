@@ -12,9 +12,8 @@ import {
 import { BUILTIN, fmt, uiFor, uiTemplate } from './i18n.mjs';
 import { DEFAULT_LOOK_ID, LOOKS, findLook, lookName, lookProblems, lookSnapshot } from './looks.mjs';
 import { flattenAlpha } from './png.mjs';
-import { CONFIG_PATH, configMissing, generate, loadConfig, maskConfig, modelKind, saveConfig } from './models.mjs';
+import { CONFIG_PATH, configMissing, generate, loadConfig, maskConfig, modelKind, readJson, saveConfig } from './models.mjs';
 
-const readJson = (p) => JSON.parse(readFileSync(resolve(p), 'utf8'));
 
 /** --look 값: 먼저 기본값이 아닌 기본 이름(현실적/현실적/애니메이션/애니메이션...)을 지정한 다음 JSON 파일 경로를 지정합니다.*/
 export function resolveLookArg(arg) {

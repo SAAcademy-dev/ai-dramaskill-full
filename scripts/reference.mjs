@@ -16,9 +16,10 @@
  */
 
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { fileSha256, readJson, readingFile, readText } from './project-files.mjs';
 
 export const VIDEO_EXT = /\.(mp4|mov|webm|m4v)$/i;
 export const MODES = ['참고해서 제작', '얼굴만 교체'];
@@ -34,7 +35,10 @@ const sentence = (s) => {
 /** 작품 폴더의 레퍼런스 영상 경로(없으면 null). */
 export function findReferenceVideo(project) {
   if (!existsSync(project)) return null;
-  const name = readdirSync(project).find((f) => /^reference\./i.test(f) && VIDEO_EXT.test(f));
+  const names = readdirSync(project, { withFileTypes: true }).filter(f => f.isFile()).map(f => f.name);
+  const inputs = names.filter(f => VIDEO_EXT.test(f) && !/^final\.mp4$/i.test(f));
+  const name = inputs.find(f => /^reference\./i.test(f)) || (inputs.length === 1
+    && !names.some(f => ['source.txt', 'script.json', 'storyboard.json', 'final.mp4', 'reference.json'].includes(f)) && inputs[0]);
   return name ? join(project, name) : null;
 }
 
@@ -77,8 +81,8 @@ export function cutsFromTimes(times, total, minCut = MIN_CUT) {
 /** 컷마다 가운데 프레임과 contact.jpg를 만든다. */
 export function extractFrames(video, cuts, outDir) {
   const frames = join(outDir, 'frames');
-  rmSync(frames, { recursive: true, force: true });
-  mkdirSync(frames, { recursive: true });
+  mkdirSync(outDir, { recursive: true });
+  mkdirSync(frames);
   for (const c of cuts) {
     const at = (c.start + c.end) / 2;
     execFileSync('ffmpeg', ['-v', 'error', '-y', '-ss', String(at), '-i', video, '-frames:v', '1', '-vf', 'scale=480:-2', join(frames, `${pad2(c.number)}.jpg`)]);
@@ -102,7 +106,7 @@ export function template({ source = '', file = null, link = '', total = null, cu
     cuts: cuts.map((c) => ({
       number: c.number, start: c.start, end: c.end, seconds: c.seconds,
       frame: c.frame ?? null,
-      title: '', where: '', action: '', camera: '', people: [], lines: [], sound: '',
+      title: '', where: '', action: '', camera: '', people: [], lines: [], speechStatus: '미확인', sound: '',
     })),
   };
 }
@@ -135,6 +139,10 @@ export function checkReference(ref) {
     if (!(c?.seconds > 0)) p.push(`${n}: seconds가 0보다 커야 합니다`);
     for (const k of ['title', 'where', 'action']) if (!clean(c?.[k])) p.push(`${n}: ${k}가 비어 있습니다`);
     for (const id of c?.people ?? []) if (!ids.has(id)) p.push(`${n}: people의 ${id}가 roles에 없습니다`);
+    const speech = c?.speechStatus ?? (c?.lines?.length ? '발화 확인' : '미확인');
+    if (ref.mode !== '얼굴만 교체' && !(speech === '발화 확인' && c?.lines?.length || speech === '무언 확인' && !c?.lines?.length)) {
+      p.push(`${n}: ${c?.start}~${c?.end}초를 재생해 들은 대사와 화자를 적고 발화 확인 또는 무언 확인으로 표시하세요.`);
+    }
     for (const l of c?.lines ?? []) {
       if (!ids.has(l?.role)) p.push(`${n}: 대사의 role ${l?.role ?? '(없음)'}가 roles에 없습니다`);
       if (!clean(l?.text)) p.push(`${n}: 대사 text가 비어 있습니다`);
@@ -156,6 +164,7 @@ export function sourceText(ref) {
   for (const c of ref.cuts) {
     t.push(`${pad2(c.number)} ${clean(c.title)} (레퍼런스 ${c.seconds}초)`);
     const desc = [sentence(c.where), sentence(c.action), c.camera ? sentence(`카메라: ${clean(c.camera)}`) : ''].filter(Boolean).join(' ');
+    if (!c.lines?.length && c.speechStatus !== '무언 확인' || c.speechStatus === '미확인') throw new Error(`${pad2(c.number)}번 컷의 발화를 확인하세요.`);
     t.push(c.lines?.length ? desc : `${desc} 대사 없음.`);
     for (const l of c.lines ?? []) t.push(`${role.get(l.role)?.name ?? l.role} “${clean(l.text)}”`);
     if (clean(c.sound)) t.push(`소리: ${sentence(c.sound)}`);
@@ -206,43 +215,63 @@ export function compareToReference(board, ref) {
 }
 
 /** 작품 폴더에서 레퍼런스 단계를 한 걸음 진행한다. produce.mjs와 CLI가 함께 쓴다. */
-export function advanceReference(project, { threshold = 0.3 } = {}) {
+export function advanceReference(project, { threshold = 0.3, video = findReferenceVideo(project), link = '' } = {}) {
   const refPath = join(project, 'reference.json');
-  const video = findReferenceVideo(project);
   const rel = (p) => relative(project, p);
   if (!existsSync(refPath)) {
-    if (!video) return { stage: '레퍼런스 받기', next: '레퍼런스 영상을 작품 폴더에 reference.mp4로 저장하세요. 링크만 있으면 링크 분석 결과로 reference.json을 직접 작성하세요.' };
+    if (!video) return { stage: '레퍼런스 받기', next: '참고할 영상 파일을 채팅에 첨부해 주세요.' };
     const total = duration(video);
     const cuts = cutsFromTimes(detectCutTimes(video, threshold), total);
-    const out = join(project, 'reference');
+    const baseDir = join(project, 'reference');
+    const out = existsSync(join(baseDir, 'frames')) || existsSync(join(baseDir, 'contact.jpg')) ? mkdtempSync(join(baseDir, '분석-')) : baseDir;
     extractFrames(video, cuts, out);
-    for (const c of cuts) c.frame = `reference/frames/${pad2(c.number)}.jpg`;
-    writeFileSync(refPath, JSON.stringify(template({ source: '', file: rel(video), total: r2(total), cuts }), null, 2) + '\n');
+    const relativeDir = rel(out).replaceAll('\\', '/');
+    for (const c of cuts) c.frame = `${relativeDir}/frames/${pad2(c.number)}.jpg`;
+    const blank = template({ file: rel(video), link, total: r2(total), cuts });
+    blank.reference.sha256 = fileSha256(video);
+    blank.reference.contact = `${relativeDir}/contact.jpg`;
+    writeFileSync(refPath, JSON.stringify(blank, null, 2) + '\n', { flag: 'wx' });
     return {
       stage: '레퍼런스 분석',
-      next: `reference/contact.jpg와 컷별 프레임을 보고 reference.json의 빈 칸(작품명, 배역과 새 얼굴, 컷별 제목·장소·행동·카메라·대사)을 채우세요. 컷 ${cuts.length}개를 찾았습니다. 컷 경계가 맞지 않으면 reference.json을 지우고 --threshold를 바꿔 다시 실행하세요.`,
+      announcement: `참고 영상에서 ${cuts.length}개 컷을 찾았습니다.`,
+      resultFile: blank.reference.contact,
+      next: '컷 프레임과 실제 영상의 소리를 확인해 reference.json을 채우세요. 각 컷의 speechStatus를 발화 확인(원문 대사와 화자 포함) 또는 무언 확인으로 기록합니다. 듣지 못한 컷은 미확인으로 두고 해당 구간 대사를 요청하세요.',
       file: 'reference.json', cuts: cuts.length,
     };
   }
   let ref;
-  try { ref = JSON.parse(readFileSync(refPath, 'utf8').replace(/^﻿/, '')); }
+  try { ref = readJson(refPath); }
   catch (error) { throw new Error(`reference.json의 JSON 형식을 확인하세요. ${error.message}`); }
+  const original = video || (ref.reference?.file && resolve(project, ref.reference.file));
+  if (original && existsSync(original) && ref.reference?.sha256 && fileSha256(original) !== ref.reference.sha256) {
+    return { stage: '참고 영상 변경 확인', file: rel(original), next: '바뀐 참고 영상을 사용할지 확인한 뒤 이전 분석과 원문을 보존하고 새 버전에서 컷을 다시 확인하세요.' };
+  }
   const problems = checkReference(ref);
-  if (problems.length) return { stage: '레퍼런스 분석', next: 'reference.json의 빈 칸을 채우세요.', file: 'reference.json', problems };
+  if (problems.length) return { stage: '레퍼런스 분석', next: problems[0], file: 'reference.json', problems,
+    resultFile: ref.reference?.contact || (existsSync(join(project, 'reference/contact.jpg')) ? 'reference/contact.jpg' : undefined),
+    announcement: '분석할 참고 영상을 확인했습니다. 컷별로 행동과 실제 발화를 대조합니다.' };
   if (ref.mode === '얼굴만 교체') {
-    writeFileSync(join(project, '얼굴교체-지시서.md'), faceSwapBrief(ref));
-    return { stage: '외부 편집', next: '얼굴 교체는 외부 편집 도구에서 합니다. 얼굴교체-지시서.md와 레퍼런스 영상, 새 얼굴 사진을 함께 넘기세요.', file: '얼굴교체-지시서.md' };
+    const content = faceSwapBrief(ref);
+    let file = '얼굴교체-지시서.md';
+    if (!existsSync(join(project, file))) writeFileSync(join(project, file), content, { flag: 'wx' });
+    else if (readText(join(project, file)) !== content) file = readingFile(project, '새-얼굴교체-지시서', content);
+    return { stage: '외부 편집', next: '얼굴 교체 지시서와 참고 영상, 새 얼굴 사진을 외부 편집 도구에 전달하세요.', file };
   }
   const src = join(project, 'source.txt');
   const generated = sourceText(ref);
   const base = join(project, 'reference-source.base.txt');
-  const previous = existsSync(base) ? readFileSync(base, 'utf8') : null;
-  const current = existsSync(src) ? readFileSync(src, 'utf8') : null;
+  const previous = existsSync(base) ? readText(base) : null;
+  const current = existsSync(src) ? readText(src) : null;
   if (current === null || current === previous || current === generated) {
-    if (current !== generated) writeFileSync(src, generated);
+    if (current !== generated) {
+      if (current !== null) readingFile(project, '이전-참고영상-원문', readFileSync(src));
+      writeFileSync(src, generated);
+    }
     if (previous !== generated) writeFileSync(base, generated);
   } else if (previous !== generated) {
-    writeFileSync(join(project, 'reference-source.new.txt'), generated);
+    const candidate = join(project, 'reference-source.new.txt');
+    if (existsSync(candidate) && readText(candidate) !== generated) readingFile(project, '이전-비교-원문', readFileSync(candidate));
+    writeFileSync(candidate, generated);
     return { stage: '대본 변경 확인', file: 'source.txt', compare: 'reference-source.new.txt',
       next: 'source.txt와 reference-source.new.txt의 대사 차이를 보여 주고 반영할 내용을 확인하세요. 선택한 대본을 source.txt에 저장하고 새 비교본을 reference-source.base.txt로 복사한 뒤 다시 실행하세요.' };
   }
