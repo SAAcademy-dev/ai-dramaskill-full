@@ -52,7 +52,7 @@ function confirmed(p) {
 }
 
 // 제작 CLI와 그 자식 프로세스에만 OS 오류를 재현하고 실제 폴더 권한은 그대로 둔다.
-function denied(project, method, target, code) {
+async function denied(project, method, target, code) {
   const preload = `
     import fs from 'node:fs';
     import { syncBuiltinESMExports } from 'node:module';
@@ -72,14 +72,15 @@ function denied(project, method, target, code) {
     };
     syncBuiltinESMExports();`;
   const url = 'data:text/javascript;base64,' + Buffer.from(preload).toString('base64');
-  const r = spawnSync(process.execPath, [command, project], { encoding: 'utf8',
-    env: { ...process.env, NODE_OPTIONS: [process.env.NODE_OPTIONS, '--import=' + url].filter(Boolean).join(' ') } });
-  assert.notEqual(r.status, 0);
+  const r = await promisify(execFile)(process.execPath, [command, project], { encoding: 'utf8',
+    env: { ...process.env, NODE_OPTIONS: [process.env.NODE_OPTIONS, '--import=' + url].filter(Boolean).join(' ') } }).catch(error => error);
+  assert.equal(r.code, 1, r.stderr);
   assert.ok(r.stdout, r.stderr);
   const s = JSON.parse(r.stdout);
   assert.equal(s.actor, 'user');
   assert.equal(s.student.actor, 'user');
   assert.equal(s.code, code);
+  assert.equal(s.progressSaved, false);
   if (target) assert.equal(s.failedPath, target);
   assert.ok(s.student.announcement.includes(s.failedPath));
   assert.match(s.student.next, /저장할 수 있는 다른 폴더.*채팅/);
@@ -87,30 +88,32 @@ function denied(project, method, target, code) {
   return s;
 }
 
-test('운영체제가 작품 폴더나 자료 쓰기를 거부해도 이전 진행을 보존하고 다음 행동을 출력한다', t => {
+test('운영체제가 작품 폴더나 자료 쓰기를 거부해도 이전 진행을 보존하고 다음 행동을 출력한다', async t => {
   const p = project(t, '경로: Google Flow', '두 자리');
   const fresh = p.file('새 작품');
-  denied(fresh, 'mkdirSync', fresh, 'EACCES');
+  const creation = await denied(fresh, 'mkdirSync', fresh, 'EACCES');
+  assert.equal(creation.student.file, undefined);
   assert.ok(!existsSync(fresh));
   const old = p.run();
   assert.equal(old.file, 'outline.json');
   const progress = readFileSync(p.file('progress.json'));
   p.copy('outline');
-  const blocked = denied(p.dir, 'mkdirSync', p.file('읽기자료'), 'EROFS');
+  const blocked = await denied(p.dir, 'mkdirSync', p.file('읽기자료'), 'EROFS');
   assert.equal(blocked.student.file, 'source.txt');
   assert.deepEqual(readFileSync(p.file('progress.json')), progress);
   assert.equal(p.run().file, 'cast.json');
 });
 
-test('진행 기록의 임시 쓰기와 교체가 거부돼도 실제 대본을 전달하고 이전 기록에서 이어간다', t => {
+test('진행 기록의 임시 쓰기와 교체가 거부돼도 실제 대본을 전달하고 이전 기록에서 이어간다', async t => {
   const p = project(t, '제작 범위: 대본만');
   p.run();
   const progress = readFileSync(p.file('progress.json'));
   p.copy('script', 'art', 'outline');
-  const deniedTemp = denied(p.dir, 'openSync', null, 'EACCES');
+  const deniedTemp = await denied(p.dir, 'openSync', null, 'EACCES');
   assert.match(basename(deniedTemp.failedPath), /^\.progress-\d+\.tmp$/);
   assert.deepEqual(readFileSync(p.file('progress.json')), progress);
-  const deniedReplace = denied(p.dir, 'renameSync', p.file('progress.json'), 'EPERM');
+  const deniedReplace = await denied(p.dir, 'renameSync', p.file('progress.json'), 'EPERM');
+  assert.equal(deniedReplace.stageBeforeSave, '대본 완료');
   assert.equal(deniedReplace.student.file, deniedTemp.student.file);
   assert.match(readText(p.file(deniedReplace.student.file)), /서둘러요/);
   assert.ok(deniedReplace.done.includes(deniedReplace.student.file));
@@ -121,18 +124,42 @@ test('진행 기록의 임시 쓰기와 교체가 거부돼도 실제 대본을 
   assert.equal(recovered.student.file, deniedReplace.student.file);
 });
 
-test('제작 보고서의 자식 명령이 쓰지 못한 파일을 확인하고 같은 폴더에서 복구한다', t => {
+test('제작 보고서의 자식 명령이 쓰지 못한 파일을 확인하고 같은 폴더에서 복구한다', async t => {
   const p = project(t, '경로: Google Flow\n제작 범위: 콘티만');
   p.run();
   const progress = readFileSync(p.file('progress.json'));
   p.copy(...Object.keys(fixtures));
   writeFileSync(p.file('source.txt'), confirmed(p));
   const report = p.file('production-report.html');
-  denied(p.dir, 'writeFileSync', report, 'EACCES');
+  await denied(p.dir, 'writeFileSync', report, 'EACCES');
   assert.ok(!existsSync(report));
   assert.deepEqual(readFileSync(p.file('progress.json')), progress);
   assert.equal(p.run().stage, '넘김 자료');
   assert.ok(existsSync(report));
+});
+
+test('TXT 링크가 열려도 원본첨부 쓰기가 거부되면 기존 원문·진행을 보존한다', async t => {
+  const p = project(t, '경로: Google Flow', '기존 원문');
+  p.run();
+  const source = readFileSync(p.file('source.txt'));
+  const progress = readFileSync(p.file('progress.json'));
+  let requests = 0;
+  const server = createServer((req, res) => {
+    requests++;
+    res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('새 원문');
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  writeFileSync(p.file('제작요청.md'), `경로: Google Flow\n원문 링크: http://127.0.0.1:${server.address().port}/대본.txt`);
+  const blocked = await denied(p.dir, 'mkdirSync', p.file('원본첨부'), 'EROFS');
+  assert.equal(requests, 1);
+  assert.equal(blocked.student.file, 'source.txt');
+  assert.deepEqual(readFileSync(p.file('source.txt')), source);
+  assert.deepEqual(readFileSync(p.file('progress.json')), progress);
+  assert.ok(!existsSync(p.file('원본첨부')));
+  assert.equal((await p.runWeb()).stage, '대본 변경 확인');
+  assert.deepEqual(readFileSync(p.file('source.txt')), source);
 });
 
 test('O01·O09·O10 첫 ZIP에서 대본과 제작 경로를 구별한다', t => {
@@ -228,6 +255,7 @@ for (const [name, route] of [['Google Flow', 'flow'], ['Higgsfield', 'higgsfield
     assert.deepEqual([missing.student.prompt, missing.student.ratio], [photo.text, photo.ratio]);
     assert.equal(missing.student.destination, missing.manual.destination);
     assert.ok(missing.student.destination.includes(route === 'flow' ? 'https://flow.google.com/' : 'https://higgsfield.ai/ai-image'));
+    assert.match(missing.student.destination, /→ .*Image/);
     assert.ok(existsSync(p.file(missing.student.promptFile)));
     assert.match(missing.student.announcement, /4장/);
     assert.ok(!missing.next.includes('Codex'));

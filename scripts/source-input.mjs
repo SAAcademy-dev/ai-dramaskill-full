@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { createWriteStream, existsSync, linkSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, extname, join, relative, resolve } from 'node:path';
 import { pipeline } from 'node:stream/promises';
-import { decodeText, readJson, readingFile, readText, requestField, saveState, sha256 } from './project-files.mjs';
+import { decodeText, isFileAccessDenied, readJson, readingFile, readText, requestField, saveState, sha256 } from './project-files.mjs';
 import { VIDEO_EXT } from './reference.mjs';
 
 const urlOnly = /^https?:\/\/\S+$/i;
@@ -61,6 +61,7 @@ async function receiveLink(project, link, asVideo, browser) {
     if (existsSync(stem + ext)) return { file: stem + ext };
   }
   let temp;
+  let created = false;
   try {
     const response = await fetch(link, { signal: AbortSignal.timeout(60000) });
     if (!response.ok) throw new Error(String(response.status));
@@ -80,13 +81,16 @@ async function receiveLink(project, link, asVideo, browser) {
     }
     mkdirSync(dir, { recursive: true });
     temp = stem + '.' + process.pid + '.tmp';
-    await pipeline(response.body, createWriteStream(temp, { flags: 'wx' }));
+    const output = createWriteStream(temp, { flags: 'wx' });
+    output.once('open', () => { created = true; });
+    await pipeline(response.body, output);
     try { linkSync(temp, stem + ext); } catch (error) { if (error.code !== 'EEXIST') throw error; }
     return { file: stem + ext };
-  } catch {
+  } catch (error) {
+    if (isFileAccessDenied(error)) throw error;
     return { step: received('원문 접수', asVideo ? '영상 파일을 첨부해 주세요.' : '대본 본문을 채팅에 붙여 주세요.', { link }) };
   } finally {
-    if (temp) rmSync(temp, { force: true });
+    if (created) rmSync(temp, { force: true });
   }
 }
 
