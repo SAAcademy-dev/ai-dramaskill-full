@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileSha256, readJson, readText, requestField, saveState } from './project-files.mjs';
 import { gateReport } from '../skills/novel-storyboard/scripts/novel-storyboard.mjs';
+import { episodeDocument } from './review-inputs.mjs';
 
 function firstDifference(text, script, outline, type) {
   if (['소재', '소설', '줄거리'].includes(type)) return;
@@ -62,7 +63,7 @@ function firstDifference(text, script, outline, type) {
   if (!dialogue.length && !script.sourceSha256 && (type === '확정 대본' || source.length > 1 && source.length !== beats.length)) return { manual: true };
 }
 
-export function checkSource(project, request, scope) {
+export function checkSource(project, request, scope, episode) {
   const path = name => join(project, name);
   if (!existsSync(path('source.txt'))) return;
   const type = requestField(request, '원문 유형');
@@ -92,11 +93,12 @@ export function checkSource(project, request, scope) {
   // 구작의 외부 합본도 이미 있는 콘티가 어떤 대본 비트를 인용하는지 먼저 대조한다.
   let boardIssue;
   if ((!scope || scope === '영상까지') && existsSync(final) && script?.episodes?.length && board?.episodes?.length && !diff) {
-    const segments = board.episodes.flatMap(ep => ep.segments ?? []);
+    const selectedBoard = episodeDocument(board, episode);
+    const segments = selectedBoard.episodes.flatMap(ep => ep.segments ?? []);
     if (segments.some(s => s.cuts?.some(c => Array.isArray(c.beats)))) {
       const compare = new Set(['coverage']);
       if (segments.some(s => s.h3Prompt)) compare.add('h3-dialogue');
-      boardIssue = gateReport(board, { script }).find(g => compare.has(g.id) && !g.ok);
+      boardIssue = gateReport(selectedBoard, { script: episodeDocument(script, episode) }).find(g => compare.has(g.id) && !g.ok);
     }
   }
   if ((changed || diff && !diff.manual || boardIssue) && existsSync(final)) state.previousFinal = fileSha256(final);

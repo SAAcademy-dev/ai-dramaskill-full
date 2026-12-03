@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { closeSync, constants, copyFileSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, openSync,
   readSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import { basename, dirname, extname, join } from 'node:path';
-import { editRangeIssue, joinClips, probe } from './join-clips.mjs';
+import { clipDialogueIssue, editRangeIssue, joinClips, probe } from './join-clips.mjs';
 import { fileSha256, readJson, sha256 } from './project-files.mjs';
 
 export const inbox = 'clips/higgsfield';
@@ -202,6 +202,23 @@ function clipPlans(files, groups, media, shots) {
   return numbers.map(group => group.map(n => byNumber.get(n)));
 }
 
+export function higgsfieldRangeHash(project, shots, selection = readRecord(project, confirmationFile)) {
+  if (selection?.kind !== 'clips' || !shots?.length) return fileHash(projectFile(project, rangesFile));
+  const ranges = readRecord(project, rangesFile) ?? {};
+  if (typeof ranges !== 'object' || Array.isArray(ranges)) throw new Error(`${rangesFile}의 컷별 편집 구간을 확인하세요.`);
+  const groups = selection.cutGroups ?? shots.map(s => [s.cut]);
+  if (!Array.isArray(groups) || groups.some(group => !Array.isArray(group) || !group.length)
+      || JSON.stringify(groups.flat()) !== JSON.stringify(shots.map(s => s.cut))) {
+    throw new Error(`${confirmationFile}에서 수신 파일 순서와 대응하는 콘티 컷을 확인하세요.`);
+  }
+  const used = {};
+  for (const group of groups) {
+    const key = String(group[0]).padStart(2, '0');
+    if (Object.hasOwn(ranges, key)) used[key] = ranges[key];
+  }
+  return Object.keys(used).length ? digest(JSON.stringify(used)) : null;
+}
+
 // 원본 영상·ZIP은 읽기만 한다. 실제 파일과 회차를 대조한 기록이 맞아야 합본으로 진행한다.
 export function receiveHiggsfield(project, { source, episode, shots, version, receipt, destination, ready }) {
   const paths = source ? [source] : sources(project);
@@ -279,12 +296,12 @@ export function receiveHiggsfield(project, { source, episode, shots, version, re
       const plannedSeconds = group.reduce((sum, s) => sum + s.seconds, 0);
       const reason = editRangeIssue(infos[i], ranges[i], plannedSeconds);
       if (reason) edits.push({ card, cuts: group.map(s => s.cut), clip: files[i], plannedSeconds, sourceSeconds: infos[i].duration, reason });
-      const speech = group.find(s => s.lines.length);
-      if (speech && !infos[i].audio) return { stage: '수정 필요', file: files[i],
-        next: `${episode}화 ${speech.cut}번 대사 컷의 오디오 트랙이 없습니다. 기존 프로젝트에서 소리가 있는 컷을 받으세요.` };
+      const sound = (!reason || !infos[i].audio) && clipDialogueIssue(infos[i], ranges[i], group);
+      if (sound) return { stage: '수정 필요', file: files[i], next: `${episode}화 ${sound}` };
     }
     if (edits.length) return { stage: '클립 편집', edits, file: rangesFile, next: `${edits[0].card}번 클립을 재생해 콘티에서 쓸 시작과 끝을 확인하세요.` };
     joinClips(final, inputs, ranges, plans);
   }
-  return { received: true, source: selected || inbox, files: [...new Set([...(selected && !statSync(projectFile(project, selected)).isDirectory() ? [selected] : []), ...files])] };
+  return { received: true, freshlyJoined: checked.kind === 'clips', source: selected || inbox,
+    files: [...new Set([...(selected && !statSync(projectFile(project, selected)).isDirectory() ? [selected] : []), ...files])] };
 }
