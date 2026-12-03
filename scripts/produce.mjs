@@ -1,9 +1,10 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { editRangeIssue, joinClips, probe } from './join-clips.mjs';
+import { clipDialogueIssue, editRangeIssue, joinClips, probe } from './join-clips.mjs';
 import { reviewFinal } from './final-review.mjs';
+import { cutPlan, fileHash, flowCardId, projectJson } from './review-inputs.mjs';
 import { advanceReference, compareToReference, findReferenceVideo } from './reference.mjs';
 
 import { INPUT_GUIDE } from '../skills/novel-storyboard/scripts/handoff.mjs';
@@ -40,14 +41,6 @@ export const ROUTE_HANDOFF = {
 };
 
 const flowManifest = 'production/flow/flow-manifest.json';
-const flowCardId = card => `E${String(card.ep).padStart(2, '0')}-${String(card.number).padStart(2, '0')}`;
-
-function checkFinalClips(final, clips) {
-  const finalTime = statSync(final).mtimeMs;
-  if (clips.some(clip => existsSync(clip) && statSync(clip).mtimeMs > finalTime)) {
-    throw new Error('합본 이후 클립 또는 편집 구간이 바뀌었습니다. 기존 final.mp4를 다른 이름으로 보관하고 다시 실행하세요.');
-  }
-}
 
 function advance(project, done, imageModel) {
   const path = name => join(project, name);
@@ -74,27 +67,40 @@ function advance(project, done, imageModel) {
   };
   const fullVideo = !scope || scope === '영상까지';
   const final = path('final.mp4');
-  if (fullVideo && ROUTE_HANDOFF[route] && existsSync(final)) {
-    if (!existsSync(path('storyboard.json')) && ['source.txt', '대본.txt', 'script.json'].some(name => existsSync(path(name)))) {
-      return { stage: '콘티 대조 준비', actor: 'agent', route, file: 'storyboard.json',
-        next: '원문·생성 지시·승인된 편집 기준에서 의도한 컷과 길이를 찾아 storyboard.json에 옮기세요. 편집 계획이 남아 있지 않으면 원문을 바탕으로 비교용 콘티를 작성해 그 사실을 표시하세요. 받은 영상을 보존한 채 제작 명령을 다시 실행하세요.' };
-    }
-    if (route === 'flow' && existsSync(path('clips/flow')) && existsSync(path(flowManifest))) {
-      const cards = JSON.parse(read(flowManifest));
-      checkFinalClips(final, [...cards.map(card => path(`clips/flow/${flowCardId(card)}.mp4`)), path('clips/flow/편집구간.json')]);
-    }
-    done.push('final.mp4');
-    return reviewFinal(project, request, route);
-  }
   // 레퍼런스 영상으로 만들기: 레퍼런스가 있으면 source.txt를 레퍼런스에서 만든다.
   const fromReference = existsSync(path('reference.json')) || findReferenceVideo(project);
+  let externalEdit;
   if (fromReference) {
     const step = advanceReference(project);
-    if (step.stage !== '레퍼런스 완료') {
+    if (step.stage === '외부 편집') externalEdit = step;
+    if (step.stage !== '레퍼런스 완료' && !(step.stage === '외부 편집' && fullVideo && existsSync(final))) {
       const { ref, ...rest } = step;
       return { actor: step.stage === '레퍼런스 분석' ? 'agent' : 'user', ...rest };
     }
     done.push('reference.json');
+  }
+  if (fullVideo && existsSync(final)) {
+    const previous = projectJson(project, '합본기록.json');
+    const priorRoute = previous?.inputs?.route ?? projectJson(project, 'progress.json')?.route;
+    const newProduction = /(?:새로|다시)\s*(?:제작|생성)(?:한다|합니다|하세요|해\s*줘요?|해\s*주세요)?[.!。]?[\t ]*$/mu.test(request);
+    if (priorRoute && priorRoute !== route && newProduction
+        && (!previous || previous.video === fileHash(final))) {
+      const folder = path('이전합본');
+      mkdirSync(folder, { recursive: true });
+      const archive = mkdtempSync(join(folder, '편집-'));
+      for (const file of ['최종검수.json', '합본기록.json']) if (existsSync(path(file))) copyFileSync(path(file), join(archive, file));
+      renameSync(final, join(archive, 'final.mp4'));
+      if (externalEdit) return { route, actor: 'user', ...externalEdit };
+    } else {
+      const board = projectJson(project, 'storyboard.json');
+      if (fromReference && board?.episodes?.length) {
+        const missing = compareToReference(board, projectJson(project, 'reference.json'));
+        if (missing.length) return { stage: '콘티 대조 준비', route, file: 'storyboard.json',
+          next: `원본의 ${missing[0]} 컷과 대응하는 콘티 구간을 확인하세요.` };
+      }
+      done.push('final.mp4');
+      return reviewFinal(project, request, route);
+    }
   }
   let completed;
   for (const [file, label, instruction] of stages) {
@@ -201,7 +207,8 @@ function advance(project, done, imageModel) {
   mkdirSync(path(clipDir), { recursive: true });
   const units = flow ? JSON.parse(read(flowManifest)) : manifest;
   const rangesFile = `${clipDir}/편집구간.json`;
-  const selections = existsSync(path(rangesFile)) ? JSON.parse(read(rangesFile)) : {};
+  const savedRanges = projectJson(project, rangesFile);
+  const selections = savedRanges === undefined ? {} : savedRanges;
   if (!selections || typeof selections !== 'object' || Array.isArray(selections)) {
     throw new Error(`${rangesFile}에 카드별 sourceIn과 sourceOut을 JSON 객체로 저장하세요.`);
   }
@@ -209,10 +216,14 @@ function advance(project, done, imageModel) {
   const edits = [];
   const clips = [];
   const cards = [];
+  const plan = cutPlan(project, projectJson(project, 'storyboard.json'), projectJson(project, 'script.json'));
+  const episodeCuts = new Map();
   for (const [index, scene] of units.entries()) {
     const name = flow ? flowCardId(scene) : scene.segment;
     const clip = `${clipDir}/${name}.mp4`;
     const job = `${clipDir}/${name}.job.txt`;
+    if (flow && !episodeCuts.has(scene.ep)) episodeCuts.set(scene.ep, plan.filter(c => c.episode === scene.ep));
+    const clipCuts = flow ? episodeCuts.get(scene.ep).splice(0, scene.shots) : plan.filter(c => c.segment === scene.segment);
     if (!existsSync(path(clip))) {
       if (flow) {
         cards.push({ ...scene, clip, job, submitted: existsSync(path(job)) });
@@ -226,8 +237,10 @@ function advance(project, done, imageModel) {
     }
     const info = probe(path(clip));
     const range = selections[name];
-    const reason = editRangeIssue(info, range, scene.seconds);
-    if (reason) edits.push({ card: name, clip, plannedSeconds: scene.seconds, sourceSeconds: info.duration, reason });
+    const timing = editRangeIssue(info, range, scene.seconds);
+    const sound = (!timing || !info.audio) && clipDialogueIssue(info, range, clipCuts);
+    if (timing || sound) edits.push({ card: name, clip, plannedSeconds: scene.seconds, sourceSeconds: info.duration,
+      reason: [timing, sound].filter(Boolean).join(' '), ...(sound && { audioIssue: sound }) });
     ranges.push(range);
     clips.push(path(clip));
     done.push(clip);
@@ -237,19 +250,14 @@ function advance(project, done, imageModel) {
     ...browser, cards,
     next: 'Flow에서 기존 작업과 대조해 미접수 카드만 제출하고 각 job에 접수 정보를 기록하세요. 렌더링을 기다려 각 clip 경로로 내려받고 다시 실행하면 번호순으로 합칩니다.',
   };
-  if (existsSync(final)) checkFinalClips(final, [...clips, path(rangesFile)]);
-  else {
-    if (edits.length) return {
-      stage: '클립 편집', actor: 'agent', route, edits, file: rangesFile,
-      next: `${edits[0].card}부터 원본을 재생해 대사와 필수 행동을 살릴 시작·끝을 찾으세요. `
-        + `${rangesFile}에 카드 ID별로 {"sourceIn": 시작 초, "sourceOut": 끝 초}를 기록한 뒤 다시 실행하세요. `
-        + '카드 중간도 잘라야 하면 원본을 보관하고 별도로 편집한 파일을 클립 경로에 저장하세요. '
-        + '필수 대사나 동작이 더 길면 해당 컷의 콘티 시간을 실제 연기에 맞추세요.',
-    };
-    joinClips(final, clips, ranges);
-  }
+  if (edits.length) return {
+    stage: '클립 편집', actor: 'agent', route, edits, file: rangesFile,
+    next: `${edits[0].card} · ${edits[0].audioIssue || edits[0].reason}`,
+  };
+  joinClips(final, clips, ranges);
   done.push('final.mp4');
-  return reviewFinal(project, request, route);
+  const review = reviewFinal(project, request, route, { freshlyJoined: true });
+  return { ...review, announcement: '클립을 회차 영상으로 합쳤습니다. ' + review.next };
 }
 
 const [folder, option, imageModel, ...extra] = process.argv.slice(2);
@@ -265,7 +273,7 @@ if (!folder || folder.startsWith('--') || extra.length || (option && (option !==
     result = advance(project, done, imageModel);
   } catch (error) {
     const next = ['ffmpeg', 'ffprobe'].includes(error.path) && error.code === 'ENOENT'
-      ? 'FFmpeg와 ffprobe를 설치하고 다시 실행하세요.' : error.message;
+      ? `${error.path}를 찾을 수 없습니다. 설치한 뒤 ${error.path} -version으로 확인하세요.` : error.message;
     result = { stage: '수정 필요', next };
     process.exitCode = 1;
   }
