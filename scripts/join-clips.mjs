@@ -13,7 +13,7 @@ export function probe(path) {
   if (!video?.width || !video.height || !Number.isFinite(duration) || duration <= 0) {
     throw new Error(`영상의 크기 또는 길이를 확인할 수 없습니다: ${path}`);
   }
-  return { path, video, audio, duration };
+  return { path, video, audio, duration, playbackDuration: Number(info.format?.duration) || duration };
 }
 
 export function joinClips(output, inputs) {

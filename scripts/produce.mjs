@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSyn
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { joinClips, probe } from './join-clips.mjs';
+import { reviewFinal } from './final-review.mjs';
 import { advanceReference, compareToReference, findReferenceVideo } from './reference.mjs';
 
 import { INPUT_GUIDE } from '../skills/novel-storyboard/scripts/handoff.mjs';
@@ -57,9 +58,8 @@ function advance(project, done) {
     file: '제작요청.md',
   };
   if (ROUTE_HANDOFF[route] && existsSync(path('final.mp4'))) {
-    probe(path('final.mp4'));
     done.push('final.mp4');
-    return { stage: '완성', route, next: 'final.mp4를 열어 장면 순서와 대사를 확인하세요.', file: 'final.mp4' };
+    return reviewFinal(project, request, route);
   }
   // 레퍼런스 영상으로 만들기: 레퍼런스가 있으면 source.txt를 레퍼런스에서 만든다.
   const fromReference = existsSync(path('reference.json')) || findReferenceVideo(project);
@@ -155,9 +155,8 @@ function advance(project, done) {
   else if (clips.some(clip => statSync(clip).mtimeMs > statSync(final).mtimeMs)) {
     throw new Error('합본 이후 클립이 바뀌었습니다. 기존 final.mp4를 다른 이름으로 보관하고 다시 실행하세요.');
   }
-  probe(final);
   done.push('final.mp4');
-  return { stage: '완성', next: 'final.mp4를 열어 장면 순서와 대사를 확인하세요.', file: 'final.mp4' };
+  return reviewFinal(project, request, route);
 }
 
 const [folder, ...extra] = process.argv.slice(2);

@@ -72,7 +72,7 @@ test('대본 접수부터 요청 재개와 합본 전달까지', t => {
   ffmpeg(['-f', 'lavfi', '-i', 'color=s=32x32:d=0.25', path('final.mp4')]);
   for (const route of ['Google Flow', 'Higgsfield']) {
     writeFileSync(path('제작요청.md'), '경로: ' + route);
-    assert.equal(advance().stage, '완성');
+    assert.match(advance().next, /오디오 트랙이 없습니다/);
   }
   rmSync(path('final.mp4'));
   writeFileSync(path('제작요청.md'), '경로: 직접 생성(Seedance)');
@@ -91,7 +91,7 @@ test('대본 접수부터 요청 재개와 합본 전달까지', t => {
   const manifest = JSON.parse(readFileSync(path('production/seedance-manifest.json')));
   for (const scene of manifest.slice(1)) copyFileSync(path(first.clip), path(`clips/${scene.segment}.mp4`));
   assert.equal(advance().file, 'final.mp4');
-  assert.equal(advance().stage, '완성');
+  assert.equal(advance().stage, '검수 대기');
 
   // 경로가 Google Flow면 모든 사진이 있어도 Seedance 클립 생성 대신 넘김 자료 단계에서 멈춘다
   writeFileSync(path('제작요청.md'), '# 제작 요청\n\n- **경로**: Google Flow\n');

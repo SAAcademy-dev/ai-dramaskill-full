@@ -72,6 +72,8 @@ flowchart TD
 
 서비스에서 개별 클립만 내려받았다면 Codex 또는 Claude Code에 합본을 요청하세요. FFmpeg로 클립을 번호순으로 합쳐 `final.mp4`를 만듭니다.
 
+완성본은 작품별로 지정한 길이와 비교하고, 대사·입 모양·컷 누락·편집 결과를 실제 재생으로 확인합니다. [편집과 최종 검수 방법](WORKFLOW.md#작품별-제작-지시와-최종-검수)
+
 | 스킬 | 만드는 것 |
 | --- | --- |
 | [novel-outline](skills/novel-outline/README.md) | 각색 방향, 인물표, 사이다 포인트, 회차별 줄거리, 에셋 목록 |
