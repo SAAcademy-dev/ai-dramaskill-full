@@ -436,7 +436,7 @@ const CARDS = loadRecipes(join(here, '../references/test-fixtures/shot-recipes')
   ok(/대사[^\n]*`\{\}`/.test(seedance), "Seedance 사양은 공식 {} 줄 표기법을 사용합니다.");
   ok(/효과음[^\n]*`<>`/.test(seedance) && /음악[^\n]*`（）`/.test(seedance), "Seedance 사양은 공식 <> 및 () 기호를 사용합니다.");
   // 관계자는 정확한 초가 불안정하며 시간 레이어는 카메라 시퀀스를 사용한다고 밝혔습니다.
-  ok(/0–3초[^\n]*쓰지 않는다/.test(seedance), "Seedance 사양은 텍스트 쓰기 초를 금지합니다.");
+  ok(/0–3초[^\n]*쓰지 않습니다/.test(seedance), "Seedance 사양은 텍스트 쓰기 초를 금지합니다.");
   ok(/숏 하나에는 카메라 무빙 하나만/.test(seedance), "Seedance 사양에는 단일 카메라가 필요합니다.");
   ok(/삼면도 \/ 다면도를 인물 참조로 쓰지 않는다/.test(seedance), "Seedance 사양으로 인해 다중 뷰 참조가 비활성화됩니다.");
   // 액션 시조는 같은 층에 거주하며 양쪽이 공유합니다.
@@ -591,7 +591,7 @@ eq(GATE_LOG, '.gates.jsonl', "로그 파일 이름이 수정되었습니다.");
   // 참고 사진 경로(스토리보드 없음): 장면 → 캐릭터 → 소품, 이름은 첨부 태그입니다.
   const e06 = build('E01-06');
   eq(e06.refs.map((r) => r.label).join(','), '페리 선실,심지유,호 영감,주 노인,낡은 여행가방', "부착 순서 : 장면 → 캐릭터(첫 등장 순서) → 소품");
-  ok(e06.prompt.startsWith('@[图片1] = 페리 선실\n@[图片2] = 심지유'), "먼저 참조도면을 선언하고 첨부순서대로 번호를 매깁니다.");
+  ok(!/^@\[图片\d+\] =/mu.test(e06.prompt), '프롬프트에 첨부 선언 줄이 없습니다.');
   ok(e06.refs.every((r) => r.kind === 'sheet' && r.file.endsWith('-sheet.png')), "참조 사진 경로는 설정 사진과 함께 걸려있습니다.");
   ok(e06.prompt.includes(`【인물 관계와 구도 논리】\n${segOf('E01-06').blocking}`), "세그먼트 수준의 이동은 그대로 수행됩니다.");
   eq((e06.prompt.match(/【숏\d+】/g) ?? []).length, 4, "[숏k]가 잘릴 때마다 프로그램에 의해 숫자가 추가됩니다.");
@@ -675,7 +675,7 @@ eq(GATE_LOG, '.gates.jsonl', "로그 파일 이름이 수정되었습니다.");
   ok(md.includes('- @图片2 = 심지유 → ref-2.png'), "헤더에는 각 첨부 파일에 해당하는 패키지의 파일이 나열됩니다.");
   ok(md.includes('- @图片3 = 호 영감 → ref-3.png(없음)'), "찾을 수 없는 첨부 파일은 \"누락\"으로 표시됩니다.");
   ok(md.includes('시각 스타일'), "그림의 스타일이 가방에 없다는 것이 분명합니다");
-  ok(md.includes('---\n\n@[图片1] = S01'), "구분선 아래에는 프로그램의 철자법에 대한 프롬프트 단어가 있습니다. 아트가 제공되지 않으면 장면에서 ID를 반환합니다.");
+  ok(md.includes('---\n\n【인물 관계와 구도 논리】'), '구분선 바로 아래에서 프롬프트가 시작합니다.');
   const m = pack.manifest.find((x) => x.segment === 'E01-06');
   eq(m.attachments.length, 5, "첨부파일이 하나씩 나열됩니다.");
   eq(m.attachments[1].path, 'sd/E01-06/ref-2.png', "설정 이미지를 ref-<n>.png에 복사합니다.");
@@ -756,7 +756,7 @@ ok(md.includes('H3 영상 프롬프트'), "세그먼트별로 MD를 사용하는
 ok(md.includes('How the reference pictures align'), "다중 슬라이스 세그먼트에 대한 정렬 지침이 완료되었으며 복사할 수 있습니다.");
 ok(md.includes('[Shot 2] At 00:03.000,'), "컷오프 지점에 있는 md를 그대로 입력하세요.");
 ok(md.includes('주 노인'), "MD 스피커 표시 이름");
-eq((md.match(/\*\*Seedance 영상 프롬프트\*\*/g) ?? []).length, 10, "각 문단에 첨부된 MD 씨앗");
+eq((md.match(/\*\*Seedance 영상 프롬프트\*\*\n\n```text\n(?:【인물 관계와 구도 논리】|【숏1】)/g) ?? []).length, 10, 'Markdown 보고서에는 각 세그먼트의 Seedance 본문이 표시됩니다.');
 ok(md.includes(`> 블로킹：${FIXTURE.episodes[0].segments[0].blocking}`), "md는 각 세그먼트마다 비트를 사용합니다.");
 ok(md.includes('생성 배치표') && md.includes('더빙 정렬표'), "두 개의 작업 주문이 있는 MD");
 ok(renderMarkdown(FIXTURE, { script: SCRIPT }).includes('C03'), "윤곽선 없이 기본 ID 반환");
@@ -780,7 +780,7 @@ ok(html.includes('더빙 정렬표'), '04 더빙 정렬표');
 ok(html.includes('✓ 품질 게이트 18 / 18'), "헤더 배지는 모두 녹색입니다.");
 // 프롬프트 단어 패널: H3 및 Seedance 두 탭이 나란히 있으며 기본값은 H3입니다. 복사 키는 현재 탭을 따릅니다. (프런트 엔드 전환 시 데이터-복사로 변경)
 eq((html.match(/<button class="ptab on" data-i="0">H3 프롬프트<\/button><button class="ptab" data-i="1">Seedance 프롬프트<\/button>/g) ?? []).length, 10, "각 단락에는 두 개의 탭이 있습니다: H3 / Seedance");
-eq((html.match(/<pre class="pp">@\[图片1\] = /g) ?? []).length, 10, "Seedance는 각 섹션에 프로그래밍되어 있습니다.");
+eq((html.match(/<pre class="pp">(?:【인물 관계와 구도 논리】|【숏1】)/g) ?? []).length, 10, 'HTML 미리보기에는 각 세그먼트의 Seedance 본문이 표시됩니다.');
 ok(html.includes("panel.querySelector('.pp-h .copy').dataset.copy"), "탭 전환 시 복사 키를 현재 키로 변경");
 ok(html.includes(`<p class="seg-block"><b>블로킹</b>${FIXTURE.episodes[0].segments[0].blocking}</p>`), "세그먼트 카드는 이동 위치를 보여줍니다.");
 ok(html.includes('class="rseg"'), "섹션별로 그룹화된 리듬 스트립(대략 분리)");
@@ -1078,13 +1078,12 @@ non_diegetic_music: N/A`;
   // Seedance — 한국어 보드는 뼈대까지 한국어
   {
     const sd = seedancePrompt(KB.episodes[0].segments[0], { scene: expandScript(KS).get(1).scenes[0], names: { char: (id) => KO_OUTLINE.characters.find((c) => c.id === id)?.name ?? id } });
-    ok(sd.prompt.startsWith('@[图片1] = S01\n@[图片2] = 서연'), 'ko Seedance: @이미지 참조 선언');
     ok(sd.prompt.includes('【인물 관계와 구도 논리】') && sd.prompt.includes('【숏1】'), 'ko Seedance: 블록 제목 한국어');
     ok(sd.prompt.includes('카메라 무빙: 트래킹 숏\n숏 사이즈: 와이드샷'), 'ko Seedance: 카메라 무빙과 숏 사이즈 한국어');
     ok(sd.prompt.includes('대사: {배 떠납니다, 서두르세요.}'), 'ko Seedance: 대사는 {} 에 글자 그대로');
     ok(sd.prompt.includes('안정성: 약간 흔들림'), 'ko Seedance: 안정성 enum 한국어');
     ok(sd.prompt.endsWith(`【제약】\n1. ${SEEDANCE_NO_SUBTITLES}`), 'ko Seedance: 한국어 제약, 1인 컷만 있으면 쌍둥이 금지 없음');
-    ok(!/[一-鿿]/.test(sd.prompt.split('\n').slice(2).join('\n').replace(/[{}]/g, '').replace(/@\[?图片\d+\]?/g, '')), 'ko Seedance 뼈대에 한자 없음(플랫폼 토큰 @图片N 제외)');
+    ok(!/[一-鿿]/.test(sd.prompt.replace(/@图片\d+/g, '')), 'ko Seedance 뼈대에 한자 없음(플랫폼 토큰 @图片N 제외)');
     const pack = exportPack(KB, KS, { protocol: 'seedance' });
     ok(pack.manifest[0].attachments[0].ref === '@图片1', 'ko 보드의 Seedance manifest 참조 표기');
     ok(pack.files[0].content.startsWith('# E01-01 · Seedance 프롬프트'), 'export 머리말 기본 한국어');
