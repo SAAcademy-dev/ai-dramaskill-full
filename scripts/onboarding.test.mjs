@@ -162,6 +162,28 @@ test('TXT 링크가 열려도 원본첨부 쓰기가 거부되면 기존 원문�
   assert.deepEqual(readFileSync(p.file('source.txt')), source);
 });
 
+test('Codex와 Claude Code의 세션 시작에서 같은 제작 지침을 불러온다', t => {
+  const { hooks: { SessionStart } } = readJson(join(root, 'hooks/hooks.json'));
+  const [{ hooks: [{ command }] }] = SessionStart;
+  const p = project(t, '');
+  const env = { ...process.env };
+  delete env.PLUGIN_ROOT;
+  delete env.CLAUDE_PLUGIN_ROOT;
+  for (const variable of ['PLUGIN_ROOT', 'CLAUDE_PLUGIN_ROOT']) {
+    const run = spawnSync(command, {
+      cwd: p.dir, shell: true, encoding: 'utf8', env: { ...env, [variable]: root },
+    });
+    assert.equal(run.status, 0, run.stderr);
+    const { hookSpecificOutput } = JSON.parse(run.stdout);
+    assert.equal(hookSpecificOutput.hookEventName, 'SessionStart');
+    assert.match(hookSpecificOutput.additionalContext, /첨부만.*자연어.*슬래시 명령.*같은 제작 순서/);
+    assert.ok(hookSpecificOutput.additionalContext.includes(root));
+    assert.match(hookSpecificOutput.additionalContext, /기준 이미지 준비 → Higgsfield 사진 등록 → 촬영 대본·콘티/);
+    assert.match(hookSpecificOutput.additionalContext, /--session-images/);
+    assert.match(hookSpecificOutput.additionalContext, /명령을 먼저 실행/);
+  }
+});
+
 test('O01·O09·O10 플러그인 시작 안내와 첫 원문 접수 경로를 확인한다', t => {
   const readme = readText(join(root, 'README.md')).split('## 제작 흐름')[0];
   assert.match(readme, /docs\/plugin-install\.md/);
