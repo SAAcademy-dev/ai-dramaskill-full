@@ -4,12 +4,12 @@
 
 ## 바로 시작하기
 
-**처음 한 번**만 아래 순서대로 준비하세요. 이미 프로젝트가 열려 있다면 바로 아래 요청 문장을 보내세요.
+**처음 한 번**만 아래 순서대로 준비하세요. 프로젝트가 열려 있다면 4번부터 시작하세요.
 
 1. Windows에서는 받은 ZIP을 우클릭해 **압축 풀기**, macOS에서는 ZIP을 더블클릭합니다. 압축을 푼 폴더 안에서 이 README와 `scripts`, `skills`가 나란히 보이는 폴더를 찾으세요.
 2. Node.js LTS를 설치합니다. Windows는 설치 프로그램(.msi), macOS는 설치 프로그램(.pkg)을 선택하세요. 설치 후 열려 있던 터미널을 다시 엽니다. [Node.js 다운로드](https://nodejs.org/en/download)
 3. 사용하는 에이전트에서 **폴더 열기**로 위 폴더를 여세요. 처음이라면 Codex 또는 Claude Code 중 하나를 설치하고 로그인합니다. Claude Code 터미널을 쓴다면 Windows는 폴더에서 우클릭 → 터미널에서 열기, macOS는 터미널에 `cd `를 쓰고 폴더를 끌어 넣어 Enter를 누른 뒤 `claude`를 입력하세요. [Codex](https://openai.com/codex/) · [Claude Code 시작하기](https://code.claude.com/docs/en/quickstart)
-4. 채팅에 대본 파일을 첨부하거나 본문을 붙여넣고 다음 한 줄을 보내세요. 참고 영상 파일이나 링크로 시작해도 됩니다.
+4. **영상으로 시작하려면** 새 채팅에 참고 영상 한 개만 첨부하세요. 설명을 쓰지 않아도 에이전트가 영상 길이와 컷별 미리보기를 보여 줍니다. 제작 경로를 물으면 Google Flow와 Higgsfield 중 하나를 고르세요. **대본으로 시작하려면** 파일이나 본문과 함께 아래 한 줄을 보내세요.
 
 > 이 대본으로 Google Flow에서 숏드라마 만들어줘.
 

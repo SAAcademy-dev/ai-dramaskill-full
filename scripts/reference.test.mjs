@@ -165,19 +165,49 @@ test('작품 폴더에서 한 걸음씩: 받기 → 분석 → 채우기 → sou
   assert.ok(existsSync(path('얼굴교체-지시서.md')));
 });
 
-test('produce.mjs: 레퍼런스가 있으면 레퍼런스 단계부터 진행', (t) => {
+test('제작 명령은 설명 없이 받은 영상의 컷을 분석하고 경로 선택 후 기존 기록을 이어 쓴다', (t) => {
   const project = mkdtempSync(join(tmpdir(), 'drama-reference-produce-'));
   t.after(() => rmSync(project, { recursive: true, force: true }));
   const path = (f) => join(project, f);
   const produce = () => {
     const run = spawnSync(process.execPath, [join(root, 'scripts/produce.mjs'), project], { encoding: 'utf8' });
+    assert.equal(run.status, 0, run.stderr || run.stdout);
     return JSON.parse(run.stdout);
   };
-  threeCutVideo(path('reference.mp4'));
-  assert.equal(produce().stage, '경로 선택', '레퍼런스여도 경로부터 묻는다');
-  writeFileSync(path('제작요청.md'), '경로: Google Flow\n');
-  assert.equal(produce().stage, '레퍼런스 분석');
+  const filename = 'UD_수강생_0001.mp4';
+  threeCutVideo(path(filename));
+  const original = readFileSync(path(filename));
+  const first = produce();
+  assert.equal(first.stage, '경로 선택');
+  assert.equal(first.student.actor, 'user');
+  assert.equal(first.student.next, 'Google Flow로 만들까요, Higgsfield로 만들까요?');
   const ref = JSON.parse(readFileSync(path('reference.json'), 'utf8'));
+  assert.equal(ref.reference.file, filename);
+  assert.ok(Math.abs(ref.reference.duration - 7.5) < 0.05);
+  assert.deepEqual(ref.cuts.map(cut => [cut.start, cut.end]), [[0, 2], [2, 5], [5, ref.reference.duration]]);
+  const images = [ref.reference.contact, ...ref.cuts.map(cut => cut.frame)];
+  for (const image of images) assert.equal(readFileSync(path(image)).readUInt16BE(0), 0xffd8, image);
+  assert.equal(first.student.file, ref.reference.contact);
+  assert.ok(first.student.announcement.includes(`${ref.reference.duration}초`));
+  assert.ok(first.student.announcement.includes('3개 컷'));
+  assert.ok(!existsSync(path('source.txt')));
+
+  ref.cuts[0].action = '수강생이 직접 적은 첫 장면';
+  const annotated = JSON.stringify(ref, null, 2);
+  writeFileSync(path('reference.json'), annotated);
+  assert.equal(produce().student.next, first.student.next);
+  for (const [service, destination] of [
+    ['Higgsfield', /https:\/\/higgsfield\.ai\/short-drama.*Cast & World/],
+    ['Google Flow', /https:\/\/flow\.google\.com\/.*Image/],
+  ]) {
+    writeFileSync(path('제작요청.md'), `경로: ${service}\n`);
+    const resumed = produce();
+    assert.equal(resumed.stage, '레퍼런스 분석');
+    assert.equal(resumed.student.actor, 'agent');
+    assert.match(resumed.student.destination, destination);
+  }
+  assert.deepEqual(readFileSync(path(filename)), original);
+  assert.equal(readFileSync(path('reference.json'), 'utf8'), annotated);
   writeFileSync(path('reference.json'), JSON.stringify(fill(ref), null, 2));
   const next = produce();
   assert.equal(next.stage, '자료 준비');

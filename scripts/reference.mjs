@@ -22,6 +22,10 @@ import { pathToFileURL } from 'node:url';
 import { fileSha256, readJson, readingFile, readText } from './project-files.mjs';
 
 export const VIDEO_EXT = /\.(mp4|mov|webm|m4v)$/i;
+// 명시적으로 지정한 파일은 이름에 관계없이 받는다. 자동 탐색에서는 회차 합본과 제작 카드를 제외한다.
+export function isReferenceCandidate(name) {
+  return VIDEO_EXT.test(name) && !/^(?:final(?: \(\d+\))?|E\d+-\d+)\.mp4$/i.test(name);
+}
 export const MODES = ['참고해서 제작', '얼굴만 교체'];
 export const MIN_CUT = 0.6;
 const r2 = (n) => Math.round(n * 100) / 100;
@@ -36,16 +40,20 @@ const sentence = (s) => {
 export function findReferenceVideo(project) {
   if (!existsSync(project)) return null;
   const names = readdirSync(project, { withFileTypes: true }).filter(f => f.isFile()).map(f => f.name);
-  const inputs = names.filter(f => VIDEO_EXT.test(f) && !/^final\.mp4$/i.test(f));
+  const inputs = names.filter(isReferenceCandidate);
   const name = inputs.find(f => /^reference\./i.test(f)) || (inputs.length === 1
     && !names.some(f => ['source.txt', 'script.json', 'storyboard.json', 'final.mp4', 'reference.json'].includes(f)) && inputs[0]);
   return name ? join(project, name) : null;
 }
 
 export function duration(video) {
-  const out = execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', video], { encoding: 'utf8' });
-  const d = Number(out.trim());
-  if (!Number.isFinite(d) || d <= 0) throw new Error(`영상 길이를 읽을 수 없습니다: ${video}`);
+  const probe = spawnSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=index:format=duration', '-of', 'json', video], { encoding: 'utf8' });
+  if (probe.error) throw probe.error;
+  const media = probe.status === 0 ? JSON.parse(probe.stdout) : null;
+  const d = Number(media?.format?.duration);
+  if (!media?.streams?.length || !Number.isFinite(d) || d <= 0) throw Object.assign(new Error('참고 영상의 화면이나 재생 시간을 읽을 수 없습니다.'), {
+    stage: '참고 영상 다시 받기', file: video, detail: '재생되는 참고 영상 파일을 이 채팅에 다시 첨부해 주세요.',
+  });
   return d;
 }
 
@@ -215,7 +223,7 @@ export function compareToReference(board, ref) {
 }
 
 /** 작품 폴더에서 레퍼런스 단계를 한 걸음 진행한다. produce.mjs와 CLI가 함께 쓴다. */
-export function advanceReference(project, { threshold = 0.3, video = findReferenceVideo(project), link = '' } = {}) {
+export function advanceReference(project, { threshold = 0.3, video = findReferenceVideo(project), link = '', prepareOnly = false } = {}) {
   const refPath = join(project, 'reference.json');
   const rel = (p) => relative(project, p);
   if (!existsSync(refPath)) {
@@ -233,10 +241,10 @@ export function advanceReference(project, { threshold = 0.3, video = findReferen
     writeFileSync(refPath, JSON.stringify(blank, null, 2) + '\n', { flag: 'wx' });
     return {
       stage: '레퍼런스 분석',
-      announcement: `참고 영상에서 ${cuts.length}개 컷을 찾았습니다.`,
+      announcement: `참고 영상 ${blank.reference.duration}초에서 ${cuts.length}개 컷의 시간과 대표 프레임을 저장했습니다.`,
       resultFile: blank.reference.contact,
       next: '컷 프레임과 실제 영상의 소리를 확인해 reference.json을 채우세요. 각 컷의 speechStatus를 발화 확인(원문 대사와 화자 포함) 또는 무언 확인으로 기록합니다. 듣지 못한 컷은 미확인으로 두고 해당 구간 대사를 요청하세요.',
-      file: 'reference.json', cuts: cuts.length,
+      file: 'reference.json', cuts: cuts.length, duration: blank.reference.duration,
     };
   }
   let ref;
@@ -245,6 +253,15 @@ export function advanceReference(project, { threshold = 0.3, video = findReferen
   const original = video || (ref.reference?.file && resolve(project, ref.reference.file));
   if (original && existsSync(original) && ref.reference?.sha256 && fileSha256(original) !== ref.reference.sha256) {
     return { stage: '참고 영상 변경 확인', file: rel(original), next: '바뀐 참고 영상을 사용할지 확인한 뒤 이전 분석과 원문을 보존하고 새 버전에서 컷을 다시 확인하세요.' };
+  }
+  if (prepareOnly) {
+    const contact = ref.reference?.contact || 'reference/contact.jpg';
+    const cuts = Array.isArray(ref.cuts) ? ref.cuts.length : 0;
+    const seconds = ref.reference?.duration;
+    const measurement = Number.isFinite(seconds) && cuts ? ` (${seconds}초, ${cuts}개 컷)` : '';
+    return { stage: '레퍼런스 분석', file: 'reference.json', cuts, duration: seconds,
+      announcement: `이전에 저장한 참고 영상 분석 기록${measurement}을 확인했습니다.`,
+      resultFile: existsSync(join(project, contact)) ? contact : undefined };
   }
   const problems = checkReference(ref);
   if (problems.length) return { stage: '레퍼런스 분석', next: problems[0], file: 'reference.json', problems,

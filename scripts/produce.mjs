@@ -138,20 +138,22 @@ async function advance(project, done, options) {
     const step = uploadStep(manuscript);
     if (step) return step;
   }
-  if (!route && (fullVideo || scope === '입력만')) return {
-    stage: '경로 선택', actor: 'user',
-    announcement: '컷별로 만들려면 Google Flow, 대본을 올려 회차로 만들려면 Higgsfield를 선택하세요.',
-    resultFile: existsSync(path('source.txt')) ? 'source.txt' : input.video,
-    next: 'Google Flow로 만들까요, Higgsfield로 만들까요?',
-    file: '제작요청.md',
-  };
+  const fromReference = existsSync(path('reference.json')) || input.video || findReferenceVideo(project);
+  if (!route && (fullVideo || scope === '입력만')) {
+    const preview = fullVideo && fromReference ? advanceReference(project, { ...input, prepareOnly: true }) : undefined;
+    if (preview && preview.stage !== '레퍼런스 분석') return { actor: 'user', ...preview };
+    const guide = '컷별로 만들려면 Google Flow, 대본을 올려 회차로 만들려면 Higgsfield를 선택하세요.';
+    return { stage: '경로 선택', actor: 'user',
+      announcement: preview ? preview.announcement + ' ' + guide : guide,
+      resultFile: preview?.resultFile || (existsSync(path('source.txt')) ? 'source.txt' : input.video),
+      next: 'Google Flow로 만들까요, Higgsfield로 만들까요?', file: '제작요청.md' };
+  }
   if (flow && input.video && refLink && VIDEO_EXT.test(refLink.replace(/["']$/, '')) && !input.link && !existsSync(path('reference.json'))) {
     const copy = path('reference' + extname(input.video).toLowerCase());
     if (!existsSync(copy)) copyFileSync(input.video, copy, constants.COPYFILE_EXCL);
   }
   const final = path('final.mp4');
   let hasFinal = fullVideo && existsSync(final);
-  const fromReference = existsSync(path('reference.json')) || input.video || findReferenceVideo(project);
   let externalEdit;
   if (fromReference) {
     const step = advanceReference(project, input);
@@ -566,7 +568,7 @@ async function runProject(project, options) {
     const next = ['ffmpeg', 'ffprobe'].includes(error.path) && error.code === 'ENOENT'
       ? `[FFmpeg 다운로드](https://ffmpeg.org/download.html)에서 빠진 ${error.path}를 설치한 뒤 ${error.path} -version으로 확인하세요.` : error.message;
     result = { stage: error.stage || '수정 필요', next: error.detail || next, announcement: next, file: error.file, compare: error.compare,
-      actor: ['사진 다시 받기', '기준 사진 선택'].includes(error.stage) || next.startsWith('[FFmpeg') ? 'user' : 'agent' };
+      actor: ['사진 다시 받기', '기준 사진 선택', '참고 영상 다시 받기'].includes(error.stage) || next.startsWith('[FFmpeg') ? 'user' : 'agent' };
     process.exitCode = 1;
   }
   if (!result.route && existsSync(join(project, '제작요청.md'))) {
