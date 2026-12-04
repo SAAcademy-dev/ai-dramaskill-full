@@ -89,7 +89,7 @@ test('회차의 다른 소리가 대사 구간의 무음을 가리지 않으며 
   write('최종검수.json', record);
   const pending = status();
   assert.equal(pending.actor, 'user');
-  assert.match(pending.next, /final.mp4.*2번 컷\(1–2초\).*다온의 “왔어요.”/);
+  assert.match(pending.next, /final.mp4.*2번 컷\(1–2초\).*다온의 “왔어요.”.*발음/);
   record.sound.note = '발화가 들리지 않음';
   write('최종검수.json', record);
   assert.equal(status().stage, '검수 대기');
@@ -98,8 +98,15 @@ test('회차의 다른 소리가 대사 구간의 무음을 가리지 않으며 
   write('최종검수.json', record);
   record.확인한전환ID = status().transitionSetId;
   write('최종검수.json', record);
-  assert.match(status().next, /다온의 “왔어요.”/);
+  assert.match(status().next, /다온의 “왔어요.”.*발음/);
   assert.equal(status().stage, '검수 대기');
+  record.cutReviews[1].heard = [{ speaker: '다온', text: '왔어요.' }];
+  record.cutReviews[1].status = '수정 필요';
+  record.cutReviews[1].note = '1.25초의 “왔어요”가 “앉아요”로 들림';
+  write('최종검수.json', record);
+  const mispronounced = status();
+  assert.equal(mispronounced.stage, '수정 필요');
+  assert.match(mispronounced.next, /2번 컷.*1.25초.*앉아요/);
 });
 
 test('같은 전체 길이에서도 각 컷 변경과 두 편집 기준을 따로 확인한다', t => {
