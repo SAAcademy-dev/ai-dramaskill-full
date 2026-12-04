@@ -3,7 +3,7 @@ import { createWriteStream, existsSync, linkSync, mkdirSync, readFileSync, readd
 import { basename, extname, join, relative, resolve } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { decodeText, isFileAccessDenied, readJson, readingFile, readText, requestField, saveState, sha256 } from './project-files.mjs';
-import { VIDEO_EXT } from './reference.mjs';
+import { isReferenceCandidate, VIDEO_EXT } from './reference.mjs';
 
 const urlOnly = /^https?:\/\/\S+$/i;
 const textInput = /\.(txt|docx)$/i;
@@ -49,8 +49,8 @@ function importText(project, origin, bytes, link, attachment) {
 
 function localCandidates(project) {
   return readdirSync(project, { withFileTypes: true }).filter(e => e.isFile()).map(e => e.name)
-    .filter(name => (textInput.test(name) || VIDEO_EXT.test(name) || /\.url$/i.test(name))
-      && !/^(?:final\.mp4|source\.txt|script\.txt|reference-source\..+|.*\.job\.txt)$/i.test(name));
+    .filter(name => (textInput.test(name) || isReferenceCandidate(name) || /\.url$/i.test(name))
+      && !/^(?:source\.txt|script\.txt|reference-source\..+|.*\.job\.txt)$/i.test(name));
 }
 
 async function receiveLink(project, link, asVideo, browser) {
