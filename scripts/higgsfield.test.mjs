@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile, execFileSync, spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -474,17 +474,29 @@ test('Kling과 Studio에서 받은 네 컷을 개별 Ready와 대조해 같은 �
     cut: i + 1, provider: i < 2 ? 'kling' : 'studio', requestId: 'external-id-' + (i + 1), status: 'ready',
   }));
 
-  video(p.path(files[0]), colors[0], seconds[0]);
-  receipt(p, initial, { lastStage: 'planned', cuts: jobs.map(({ cut }) => ({ cut, status: 'unsubmitted' })) });
+  const pending = jobs.map(({ cut }) => ({ cut, status: 'unsubmitted' }));
+  const unnamed = p.path(inbox + '공항에서 받은 영상.mp4');
+  video(unnamed, colors[0], seconds[0]);
+  receipt(p, initial, { lastStage: 'planned', cuts: pending });
+  const unidentified = p.advance();
+  assert.ok(unidentified.media.some(file => file.kind === 'unknown'));
+  assert.deepEqual(unidentified.generation?.eligibleCuts ?? [], []);
+  renameSync(unnamed, p.path(files[0]));
   const partial = p.advance();
   assert.deepEqual(partial.generation.eligibleCuts, [2, 3, 4]);
-  assert.deepEqual(partial.generation.submittedCuts, [1]);
+  assert.deepEqual(partial.generation.localCuts, [1]);
+  assert.deepEqual(partial.generation.submittedCuts, []);
   for (let i = 1; i < files.length; i++) video(p.path(files[i]), colors[i], seconds[i]);
-  receipt(p, initial, { lastStage: 'planned', cuts: [...jobs.slice(0, 3), { ...jobs[3], status: 'submitted' }] });
   const confirm = p.advance();
   assert.equal(confirm.stage, '클립 대조');
   assert.deepEqual(confirm.confirmation.files, files);
   p.json(confirm.file, confirm.confirmation);
+  assert.equal(p.advance().stage, '준비 상태 확인');
+  const moved = p.path('옮긴 4번.mp4');
+  renameSync(p.path(files[3]), moved);
+  assert.deepEqual(p.advance().generation.eligibleCuts, [], '수신을 확인한 네 컷 가운데 한 파일을 옮겨도 다시 생성하지 않는다');
+  renameSync(moved, p.path(files[3]));
+  receipt(p, initial, { lastStage: 'planned', cuts: [...jobs.slice(0, 3), { ...jobs[3], status: 'submitted' }] });
   assert.equal(p.advance().stage, '준비 상태 확인');
   assert.equal(existsSync(p.path('final.mp4')), false);
   receipt(p, initial, { lastStage: 'planned', cuts: [...jobs.slice(0, 3), { ...jobs[3], requestId: 'pending' }] });
@@ -496,6 +508,48 @@ test('Kling과 Studio에서 받은 네 컷을 개별 Ready와 대조해 같은 �
   assert.ok(Math.abs(review.duration - 15) < 0.05, review.duration);
   assert.ok(existsSync(p.path('final.mp4')));
   assert.equal(JSON.parse(p.text(job)).lastStage, 'planned');
+});
+
+test('합치기 전에 빈 파일과 손상 파일을 보류하고 정상 수신한 묶음의 작업 ID를 대조한다', t => {
+  const p = project(t);
+  const initial = p.advance();
+  const cuts = [1, 2, 3, 4];
+  const first = inbox + '01.mp4';
+  const second = inbox + '02.mp4';
+  receipt(p, initial, { lastStage: 'planned', cuts: cuts.map(cut => ({ cut, status: 'unsubmitted' })) });
+  for (const invalid of [Buffer.alloc(0), Buffer.from('not an MP4')]) {
+    p.write(first, invalid);
+    const hold = p.advance();
+    assert.ok(!hold.generation?.eligibleCuts.includes(1), '파일을 대조하는 동안 1번을 제출하면 안 된다');
+    assert.deepEqual(readFileSync(p.path(first)), invalid);
+    rmSync(p.path(first));
+    assert.deepEqual(p.advance().generation.eligibleCuts, cuts, '손상 파일을 접수 증빙으로 보존하면 안 된다');
+  }
+
+  video(p.path(first), 'blue', 6);
+  video(p.path(second), 'red', 9);
+  const groups = [[1, 2], [3, 4]];
+  const jobs = cuts.map(cut => ({
+    cut, status: 'ready', provider: cut <= 2 ? 'studio' : 'kling', requestId: cut <= 2 ? 'studio-A' : 'kling-B',
+  }));
+  receipt(p, initial, { lastStage: 'planned', cuts: jobs });
+  const receive = p.withoutBrowser();
+  assert.equal(existsSync(p.path('final.mp4')), false);
+  assert.match(receive.student.next, /묶|구간/);
+  assert.match(receive.student.next, /콘티/);
+  for (const name of ['01.mp4', '02.mp4']) assert.ok(
+    JSON.stringify(receive.student).includes(name), '학생이 어떤 파일을 열어야 하는지 확인한다: ' + name);
+  p.json(receive.file, { ...receive.confirmation, kind: 'clips', files: [first, second], cutGroups: groups });
+  receipt(p, initial, { lastStage: 'planned', cuts: [jobs[0], { ...jobs[1], requestId: 'other-job' }, ...jobs.slice(2)] });
+  assert.equal(p.advance().stage, '준비 상태 확인', '한 묶음의 파일에 서로 다른 두 작업 ID가 섞이면 다시 대조한다');
+  assert.equal(existsSync(p.path('final.mp4')), false);
+  receipt(p, initial, { lastStage: 'planned', cuts: [jobs[0], { ...jobs[2], cut: 2 }, ...jobs.slice(2)] });
+  assert.equal(p.advance().stage, '준비 상태 확인', '서로 다른 클립 파일에 동일한 작업 ID가 걸쳐 있으면 다시 대조한다');
+  assert.equal(existsSync(p.path('final.mp4')), false);
+  receipt(p, initial, { lastStage: 'planned', cuts: jobs });
+  const review = p.advance();
+  assert.equal(review.stage, '검수 대기');
+  assert.ok(Math.abs(review.duration - 15) < 0.05, review.duration);
 });
 
 test('H06·E08 · ZIP·폴더·개별 클립에서 회차와 컷을 식별하고 순서 확인·편집 후 실제 합본 검수에 들어간다', t => {

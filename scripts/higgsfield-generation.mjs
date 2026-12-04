@@ -102,19 +102,23 @@ function observe(folder, receipt, rows, returned) {
   }
 }
 
-export function higgsfieldGeneration(project, { receipt, cuts, resolution, returned = [] }) {
+export function higgsfieldGeneration(project, { receipt, cuts, resolution, confirmedCuts = [], localCuts = [] }) {
   const folder = historyFolder(project, receipt.unit, receipt.projectUrl);
   const rows = receiptCuts(receipt, cuts);
-  const { revision, data } = observe(folder, receipt, rows, returned);
-  const eligibleCuts = [], submittedCuts = [], unknownCuts = [], claims = [], readyJobs = new Set();
+  const { revision, data } = observe(folder, receipt, rows, confirmedCuts);
+  const eligibleCuts = [], submittedCuts = [], unknownCuts = [], claims = [];
+  const readyJobs = {};
   for (const cut of cuts) {
     const row = rows.get(cut);
     const evidence = jobEvidence(row, receipt.projectUrl);
-    if (evidence && ['ready', 'completed'].includes(row.status)) readyJobs.add(evidence.requestId || evidence.resultUrl);
+    if (evidence && ['ready', 'completed'].includes(row.status)) readyJobs[cut] = evidence.requestId || evidence.resultUrl;
     const claim = data.claims[cut];
     if (data.episodeSubmitted || data.submitted[cut]) {
       submittedCuts.push(cut);
-      if (!data.episodeSubmitted && !evidence && !returned.includes(cut)) unknownCuts.push(cut);
+      if (!data.episodeSubmitted && !evidence && !data.submitted[cut]?.received) unknownCuts.push(cut);
+    } else if (localCuts.includes(cut)) {
+      // 번호만 보이는 파일은 이번 확인에서만 보류한다. 빈 파일이나 다른 작품의 영상일 수 있다.
+      unknownCuts.push(cut);
     } else if (row?.status === 'unsubmitted' && [undefined, 'studio'].includes(row.provider) && row.requestId === undefined && row.resultUrl === undefined
         && (!claim || row.clearedClaim === claim.id)) {
       eligibleCuts.push(cut);
@@ -131,8 +135,7 @@ export function higgsfieldGeneration(project, { receipt, cuts, resolution, retur
     verify: `기존 프로젝트의 Episodes와 사용한 Kling·CLI 작업 내역을 열어 ${unknownCuts.join(', ')}번 컷의 접수 여부를 대조하세요.`,
     wait: '기존 요청의 생성 상태를 확인하고 준비된 회차 영상이나 컷을 받으세요.',
   }[mode];
-  const clipsReady = cuts.length > 0 && readyJobs.size === cuts.length;
-  return { mode, resolution, eligibleCuts, submittedCuts, unknownCuts, claims, clipsReady, revision, projectUrl: receipt.projectUrl, next };
+  return { mode, resolution, eligibleCuts, submittedCuts, unknownCuts, localCuts, claims, readyJobs, revision, projectUrl: receipt.projectUrl, next };
 }
 
 // CLI는 제작 진입점에서 원문·콘티·프로젝트·판본·이미 수신한 파일을 다시 대조한 다음 선점한다.

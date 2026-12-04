@@ -1185,6 +1185,10 @@ non_diegetic_music: N/A`;
   const names = { char: () => '서연', scene: () => '창구', prop: id => id };
   const { flow, higgsfield } = handoffFiles(board, script, { names });
   eq(flow.cards.length, 1, '대사와 무언 반응 한 카드');
+  for (const text of [higgsfield.guide, higgsfield.checklist]) {
+    ok(text.includes('그 요청 한 건') && text.includes('선택한 회차 전체'), '개별 Kling 승인과 Studio의 Generate all 범위 안내');
+    ok(text.includes('Kling 생성 이력') && text.includes('CLI 작업 ID') && text.includes('연결 여부를 확인'), '원래 제출한 경로에서 Studio 연결 여부를 대조하도록 안내');
+  }
   for (const resolution of ['720p', '1080p']) {
     const options = resolution === '720p' ? { names } : { names, resolution };
     const pack = handoffFiles(board, script, options);

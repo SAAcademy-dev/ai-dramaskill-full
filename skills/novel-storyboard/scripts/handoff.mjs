@@ -498,7 +498,9 @@ export function higgsfieldDestination(upload) {
 function higgsfieldGeneration(ratio, resolution) {
   return [
     `새 회차는 모든 컷이 미접수인지 확인하세요. 화면 비율 ${ratio}, 생성 해상도 ${resolution}, 버튼의 총 크레딧을 확인하세요. ${resolution}를 선택할 수 없으면 화면에 보이는 해상도를 이 채팅에 알려 주세요. 설정이 맞으면 **Generate all**을 한 번 눌러 회차 전체를 생성하고 컷 번호별 작업 ID나 결과 링크를 보관하세요.`,
-    '이어서 만들 때는 같은 프로젝트·회차의 History와 저장한 작업 ID를 컷별로 대조하세요. 진행 중이거나 완료된 컷은 기존 작업에서 결과를 받으세요. Episodes의 남은 클립 생성 대상이 미접수로 확인한 번호들과 일치하면 그 컷만 생성하고 새 작업 ID나 결과 링크를 기록하세요. 대상이 다르거나 접수 여부가 불분명하면 이력을 먼저 확인하세요.',
+    '개별 Kling 화면에 “Approval is for this request only”가 표시되면 승인은 그 요청 한 건에 적용됩니다. Studio의 Generate all은 선택한 회차 전체에 적용됩니다.',
+    '이어서 만들 때는 같은 프로젝트·회차의 History를 여세요. Kling에서 제출한 컷은 Kling 생성 이력에서, CLI로 제출한 컷은 CLI 작업 ID로 조회하세요. Studio에 컷이 없어도 이미 접수됐을 수 있으므로 원래 작업의 ID나 결과 링크로 연결 여부를 확인하세요.',
+    '진행 중이거나 완료된 컷은 기존 작업에서 결과를 받으세요. Episodes의 남은 클립 생성 대상이 미접수로 확인한 번호들과 일치하면 그 컷만 생성하고 새 작업 ID나 결과 링크를 기록하세요. 대상이 다르거나 접수 여부가 불분명하면 이력을 먼저 확인하세요.',
   ].join('\n\n');
 }
 
