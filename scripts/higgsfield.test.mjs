@@ -352,7 +352,8 @@ test('Higgsfield는 지정한 화질로 이력을 대조하고 미접수 컷만 
 
   for (const quality of ['720p', '1080p', '480p']) {
     const p = project(t);
-    p.request(...(quality === '720p' ? [] : ['해상도: ' + quality]));
+    const qualityField = quality === '1080p' ? '1080p (미접수인 남은 컷에만 적용)' : quality;
+    p.request(...(quality === '720p' ? [] : ['해상도: ' + qualityField]));
     const step = p.advance();
     receipt(p, step, { lastStage: 'planned' });
     const unverified = p.advance().generation;

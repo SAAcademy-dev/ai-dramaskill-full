@@ -53,5 +53,8 @@ export function requestField(text, label) {
 
 export function videoResolution(request) {
   const value = requestField(request, '(?:영상\\s*)?(?:해상도|화질)') || '720p';
-  return value.replace(/^(\d{3,4})p?$/i, '$1p');
+  // 값 뒤 괄호는 적용 범위 메모다. 화질 선택지가 여럿이면 원문을 유지해 확인한다.
+  const match = /^(\d{3,4}p?|\d+k)(?:\s*\(([^()]*)\))?$/i.exec(value);
+  if (!match || /\d{3,4}p?|\d+k/i.test(match[2] || '')) return value;
+  return /^\d+k$/i.test(match[1]) ? match[1].toUpperCase() : parseInt(match[1], 10) + 'p';
 }
