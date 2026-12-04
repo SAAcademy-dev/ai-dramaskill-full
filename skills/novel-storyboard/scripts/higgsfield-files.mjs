@@ -80,13 +80,15 @@ export function publishHiggsfield(dir, pack, { choice, confirmation } = {}) {
   const selected = choice || (current === 'script.txt' ? current : null);
   const selectedBytes = selected && content(join(dir, selected));
   const differs = selectedBytes?.length > 0 && !selectedBytes.equals(script);
-  const choiceBasis = differs ? digest(JSON.stringify([selected, digest(selectedBytes), digest(script), pack.settings])) : null;
+  // 대본 선택은 영상 해상도와 별개다. 기존 작품에서 확인한 TXT 판본을 그대로 이어 간다.
+  const { heading, ratio, style } = pack.settings;
+  const choiceBasis = differs ? digest(JSON.stringify([selected, digest(selectedBytes), digest(script), { heading, ratio, style }])) : null;
   const choiceKey = differs ? (prior?.choiceBasis === choiceBasis && prior.selectionId || randomUUID()) : null;
   const upload = selectedBytes?.length && (!differs || confirmation === choiceKey) ? selected : null;
   const castWorld = publishSheet(dir, 'cast-world.md', pack.castWorld, prior?.castWorld);
   const checklist = publishSheet(dir, 'checklist.md', pack.checklist, prior?.checklist);
   const guide = higgsfieldGuide(pack.settings, { upload, current, other: choice || 'script.txt', castWorld: castWorld.file, checklist: checklist.file });
-  const state = { title: pack.settings.heading, episodes: pack.episodes, shots: pack.shots, images: pack.images,
+  const state = { title: pack.settings.heading, settings: pack.settings, episodes: pack.episodes, shots: pack.shots, images: pack.images,
     current, upload, choiceBasis, selectionId: choiceKey, choiceKey: upload ? null : choiceKey, castWorld, checklist, guideHash: digest(guide) };
   const readme = join(dir, 'README.md');
   const original = content(readme);

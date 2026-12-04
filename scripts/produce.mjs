@@ -10,7 +10,7 @@ import { advanceReference, compareToReference, findReferenceVideo, VIDEO_EXT } f
 import { advanceHiggsfield, announceHiggsfield, higgsfieldEpisode, higgsfieldFinalStep, higgsfieldHandoffState, higgsfieldInputOnly, higgsfieldReviewFiles } from './higgsfield.mjs';
 import { pendingImages, photoDestination, readRegistration, recordFlowPhotos, registerImages, registrationFile, registrationProject } from './image-step.mjs';
 import { prepareImages } from './generate-images.mjs';
-import { isFileAccessDenied, readJson, readingFile, readText, requestField } from './project-files.mjs';
+import { isFileAccessDenied, readJson, readingFile, readText, requestField, videoResolution } from './project-files.mjs';
 import { receiveSource } from './source-input.mjs';
 import { checkSource } from './source-check.mjs';
 import { loadConfig } from '../skills/character-refs/scripts/models.mjs';
@@ -80,6 +80,12 @@ function higgsfieldStep(step, browser, status) {
   if (step.stage === '영상 수신') next = step.missingCuts?.length
     ? `기존 프로젝트에서 ${step.episode}화 ${step.missingCuts[0]}번 컷의 MP4를 채팅에 첨부해 주세요.`
     : `기존 프로젝트에서 ${step.episode}화의 모든 컷이 Ready가 되면 받은 ZIP을 채팅에 첨부해 주세요.`;
+  if (step.generation) {
+    const { mode, resolution, eligibleCuts } = step.generation;
+    next = ['all', 'remaining'].includes(mode)
+      ? `${step.episode}화에서 대상 컷(${eligibleCuts.join(', ')}번), 생성 화질 ${resolution}와 크레딧이 보이는 제출 전 화면을 보내 주세요.`
+      : step.generation.next || next;
+  }
   return announceHiggsfield({ ...step, actor: 'user', next });
 }
 
@@ -322,7 +328,8 @@ async function advance(project, done, options) {
   }
   const outputDir = flow ? flowConfig.dir : 'production';
   const flowManifest = `${outputDir}/flow/flow-manifest.json`;
-  const settings = flow ? flowConfig.args : [];
+  const resolution = videoResolution(request);
+  const settings = [...(flow ? flowConfig.args : []), '--resolution', resolution];
   if (higgsfield) {
     settings.push('--episode', String(episode));
     for (const [label, option] of [['(?:영상 스타일|스타일)', '--style'], ['업로드 대본', '--upload'], ['업로드 대본 확인', '--confirm-upload']]) {
@@ -364,7 +371,7 @@ async function advance(project, done, options) {
   done.push(report);
   let manifest = [];
   if (!service) {
-    run(board, ['export', ...context, '--protocol', 'seedance', '--out', 'production', '--images', 'images']);
+    run(board, ['export', ...context, '--protocol', 'seedance', '--out', 'production', '--images', 'images', '--resolution', resolution]);
     manifest = JSON.parse(read('production/seedance-manifest.json'));
     if (!manifest.length) throw new Error('콘티에 영상으로 만들 구간이 없습니다.');
   }
@@ -510,10 +517,10 @@ async function advance(project, done, options) {
         continue;
       }
       const attachments = scene.attachments.map(a => a.path);
-      const common = { route, number: index + 1, total: manifest.length, prompt: scene.prompt, attachments, clip, job };
+      const common = { route, number: index + 1, total: manifest.length, prompt: scene.prompt, resolution, attachments, clip, job };
       if (existsSync(path(job))) return { ...common, stage: '영상 수신', next: '기록한 요청 ID로 생성 결과를 조회하고 클립을 저장하세요.' };
       if (scene.missing.length) return { ...common, stage: '첨부 준비', next: '이 구간에 필요한 첨부 이미지를 준비하고 다시 실행하세요.', missing: scene.missing };
-      return { ...common, stage: '영상 생성', next: `${index + 1}번 구간의 프롬프트와 첨부 이미지로 영상을 만들어 ${clip}에 저장하세요.` };
+      return { ...common, stage: '영상 생성', next: `${index + 1}번 구간을 ${resolution}로 설정하고 프롬프트와 첨부 이미지로 영상을 만들어 ${clip}에 저장하세요.` };
     }
     let info;
     try { info = probe(path(clip)); }
@@ -603,7 +610,7 @@ async function runProject(project, options) {
   const selection = { '대본 변경 확인': '두 원문 중 이번 작품에 쓸 내용을 골라 주세요.', '대본 선택': '이번에 올릴 대본을 골라 주세요.' };
   const next = result.stage === '완성' ? 'final.mp4를 열어 완성된 회차를 확인하세요.'
     : ['수정 필요', '검수 대상 확인', '검수 대기', '클립 편집'].includes(result.stage) ? result.next
-    : actor === 'user' ? (selection[result.stage] || result.next) : (hfAction || parts[1] || agentActions[result.stage] || result.next);
+    : actor === 'user' ? (selection[result.stage] || result.next) : (result.generation?.next || hfAction || parts[1] || agentActions[result.stage] || result.next);
   result.student = { announcement: needsRepair ? '제작 자료에서 보완할 부분을 찾았습니다.' : parts[0].replace(/^완료한 작업 · /, ''), file, actor,
     next,
     ...(result.compare ? { compare: result.compare } : {}),

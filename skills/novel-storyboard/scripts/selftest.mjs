@@ -1185,6 +1185,17 @@ non_diegetic_music: N/A`;
   const names = { char: () => '서연', scene: () => '창구', prop: id => id };
   const { flow, higgsfield } = handoffFiles(board, script, { names });
   eq(flow.cards.length, 1, '대사와 무언 반응 한 카드');
+  for (const resolution of ['720p', '1080p']) {
+    const options = resolution === '720p' ? { names } : { names, resolution };
+    const pack = handoffFiles(board, script, options);
+    eq(pack.flow.cards[0].resolution, resolution, 'Flow 카드 생성 해상도');
+    eq(pack.higgsfield.settings.resolution, resolution, 'Higgsfield 회차 생성 해상도');
+    ok([pack.flow.markdown, pack.higgsfield.guide, pack.higgsfield.checklist].every(text => text.includes(resolution)), '서비스별 화면 입력 자료에 생성 해상도 표시');
+    ok([pack.higgsfield.guide, pack.higgsfield.checklist].every(text => text.includes('Generate all') && text.includes('미접수로 확인한 번호')), 'Higgsfield의 새 회차 일괄 생성과 부분 접수 재개 구분');
+    const direct = exportPack(board, script, { ...options, protocol: 'seedance' });
+    eq(direct.manifest[0].resolution, resolution, 'Seedance 생성 설정의 해상도');
+    ok(direct.files[0].content.split('---')[0].includes(resolution), 'Seedance 프롬프트 앞에 제출할 해상도 표시');
+  }
   for (const text of [flow.cards[0].prompt, higgsfield.script.split('컷별 연출')[1]]) {
     const order = ['환풍기 소리', '고개를 든다', '종이 넘기는 소리', '창구를 닫는다', '걸쇠 소리', '걸쇠가 잠기는 순간 암전'];
     let pos = -1;

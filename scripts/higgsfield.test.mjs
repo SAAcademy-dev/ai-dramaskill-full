@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFile, execFileSync, spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import test from 'node:test';
 import { solidPng } from '../skills/character-refs/scripts/png.mjs';
 import { digest, fileHash, receiveHiggsfield } from './higgsfield-media.mjs';
@@ -335,6 +336,124 @@ test('H03 · 빈/끊긴/구접수·등록한 프로젝트·유실 기록과 준�
   assert.equal(p.advance().receiptStatus, 'stale');
 });
 
+test('Higgsfield는 지정한 화질로 이력을 대조하고 미접수 컷만 생성 대상으로 돌려준다', t => {
+  const pending = [1, 2, 3, 4].map(cut => ({ cut, status: 'unsubmitted' }));
+  const accepted = [
+    { cut: 1, status: 'submitted', provider: 'kling', requestId: 'offline-gate-01' },
+    { cut: 2, status: 'ready', provider: 'cli', requestId: 'offline-gate-02' },
+  ];
+  const checkManualHandoff = (step, cuts, quality) => {
+    assert.equal(step.actor, 'user');
+    const next = step.student.next;
+    for (const expected of [cuts.join(', '), quality, '크레딧', '화면']) assert.ok(next.includes(expected), next);
+    assert.match(next, /보내|첨부/);
+    assert.doesNotMatch(next, /누르|클릭|실행하세요/i);
+  };
+
+  for (const quality of ['720p', '1080p', '480p']) {
+    const p = project(t);
+    p.request(...(quality === '720p' ? [] : ['해상도: ' + quality]));
+    const step = p.advance();
+    receipt(p, step, { lastStage: 'planned' });
+    const unverified = p.advance().generation;
+    assert.equal(unverified.mode, 'verify', '구판 회차 접수만으로 새 컷을 제출하면 안 된다');
+    assert.deepEqual(unverified.eligibleCuts, []);
+
+    receipt(p, step, { lastStage: 'planned', cuts: pending });
+    const fresh = p.advance();
+    assert.equal(fresh.generation.mode, 'all');
+    assert.equal(fresh.generation.resolution, quality);
+    assert.deepEqual(fresh.generation.eligibleCuts, [1, 2, 3, 4]);
+    assert.match(fresh.next, /Generate all/i);
+    assert.ok(fresh.next.includes(quality));
+    checkManualHandoff(p.withoutBrowser(), [1, 2, 3, 4], quality);
+
+    if (quality !== '720p') continue;
+    receipt(p, step, { lastStage: 'planned', cuts: [accepted[0], pending[2]] });
+    const incomplete = p.advance().generation;
+    assert.notEqual(incomplete.mode, 'all');
+    assert.deepEqual(incomplete.unknownCuts, [2, 4]);
+    assert.ok(incomplete.eligibleCuts.every(c => c === 3));
+    receipt(p, step, { lastStage: 'planned', cuts: [...accepted, ...pending.slice(2)] });
+    const resume = p.advance().generation;
+    assert.equal(resume.mode, 'remaining');
+    assert.deepEqual(resume.eligibleCuts, [3, 4]);
+    assert.deepEqual(resume.submittedCuts, [1, 2]);
+    assert.equal(resume.resolution, quality);
+    checkManualHandoff(p.withoutBrowser(), [3, 4], quality);
+    for (const suffix of ['#episodes', '?view=episodes']) {
+      receipt(p, step, { projectUrl: projectUrl + suffix, lastStage: 'planned', cuts: pending });
+      const sameProject = p.advance().generation;
+      assert.deepEqual(sameProject.eligibleCuts, [3, 4], suffix);
+      assert.deepEqual(sameProject.submittedCuts, [1, 2], suffix);
+    }
+
+    p.request('해상도: 1080p');
+    const requestedQuality = p.advance();
+    assert.deepEqual(requestedQuality.generation?.eligibleCuts ?? [], [], '새 화질의 판본은 이력을 다시 대조한다');
+    receipt(p, requestedQuality, { lastStage: 'planned', cuts: pending });
+    const remembered = p.advance().generation;
+    assert.ok(remembered.eligibleCuts.every(c => c === 3 || c === 4), '해상도가 바뀌어도 이미 접수한 컷은 제외한다');
+    p.request();
+
+    for (const lastStage of ['submitted', 'ready']) {
+      receipt(p, step, { lastStage, cuts: pending });
+      const received = p.advance();
+      assert.deepEqual(received.generation?.eligibleCuts ?? [], [], lastStage);
+    }
+    receipt(p, step, { lastStage: 'planned', cuts: pending, version: 'old-version' });
+    const stale = p.advance();
+    assert.equal(stale.receiptStatus, 'stale');
+    assert.deepEqual(stale.generation?.eligibleCuts ?? [], []);
+    p.request('프로젝트 주소: ' + projectUrl + '-other');
+    receipt(p, step, { lastStage: 'planned', cuts: pending });
+    const other = p.advance();
+    assert.equal(other.receiptStatus, 'stale');
+    assert.deepEqual(other.generation?.eligibleCuts ?? [], []);
+  }
+});
+
+test('Higgsfield 결제 직전 한 컷과 회차 선점은 동시에 실행하거나 다시 시도해도 한 번만 성공한다', async t => {
+  const p = project(t);
+  const step = p.advance();
+  const rows = [1, 2, 3, 4].map(cut => ({ cut, status: 'unsubmitted' }));
+  receipt(p, step, { lastStage: 'planned', cuts: rows });
+  assert.equal(p.advance().generation.mode, 'all');
+  const run = promisify(execFile);
+  const claim = (target, version = step.receiptExpected.version, url = projectUrl) => run(process.execPath,
+    [join(root, 'scripts/higgsfield-generation.mjs'), p.folder, 'claim', target, version, url], { encoding: 'utf8' });
+
+  await assert.rejects(claim('all', 'old-version'));
+  await assert.rejects(claim('all', step.receiptExpected.version, projectUrl + '-other'));
+  const simultaneous = await Promise.allSettled([claim('all'), claim('all')]);
+  assert.equal(simultaneous.filter(result => result.status === 'fulfilled').length, 1);
+  await assert.rejects(claim('all'));
+  await assert.rejects(claim('2'));
+  const interrupted = p.advance().generation;
+  assert.notEqual(interrupted.mode, 'all');
+  assert.deepEqual(interrupted.eligibleCuts, []);
+  const attempt = interrupted.claims.find(row => row.cut === 3);
+  assert.ok(attempt?.id);
+  const checkAfterCrash = (clearedClaim) => receipt(p, step, { lastStage: 'planned', cuts: [
+    { cut: 1, status: 'submitted', provider: 'kling', requestId: 'recovered-id-1' },
+    { cut: 2, status: 'ready', provider: 'cli', requestId: 'recovered-id-2' },
+    { ...rows[2], clearedClaim },
+    rows[3],
+  ] });
+  checkAfterCrash('wrong-attempt-id');
+  assert.deepEqual(p.advance().generation.eligibleCuts, []);
+  await assert.rejects(claim('3'));
+  checkAfterCrash(attempt.id);
+  const resumed = p.advance().generation;
+  assert.deepEqual(resumed.eligibleCuts, [3]);
+  assert.deepEqual(resumed.submittedCuts, [1, 2]);
+  const individual = await Promise.allSettled([claim('3'), claim('3')]);
+  assert.equal(individual.filter(result => result.status === 'fulfilled').length, 1);
+  await assert.rejects(claim('3'));
+  await assert.rejects(claim('1'));
+  assert.deepEqual(p.advance().generation.eligibleCuts, []);
+});
+
 function video(file, color, seconds, audio = 'sine=frequency=440', ...filters) {
   execFileSync('ffmpeg', ['-v', 'error', '-nostdin', '-y', '-f', 'lavfi', '-i', `color=${color}:s=32x32:r=24:d=${seconds}`,
     '-f', 'lavfi', '-i', audio, ...filters, '-t', String(seconds), '-c:v', 'libx264', '-c:a', 'aac', file]);
@@ -344,6 +463,40 @@ function zip(folder, out, names) {
   if (process.platform === 'win32' || process.platform === 'darwin') execFileSync('tar', ['-acf', out, ...names], { cwd: folder });
   else execFileSync('zip', ['-qr', out, ...names], { cwd: folder });
 }
+
+test('Kling과 Studio에서 받은 네 컷을 개별 Ready와 대조해 같은 회차로 합본한다', t => {
+  const p = project(t);
+  const initial = p.advance();
+  const files = [1, 2, 3, 4].map(n => inbox + String(n).padStart(2, '0') + '.mp4');
+  const colors = ['black', 'red', 'blue', 'white'];
+  const seconds = [3, 3, 4, 5];
+  const jobs = files.map((_, i) => ({
+    cut: i + 1, provider: i < 2 ? 'kling' : 'studio', requestId: 'external-id-' + (i + 1), status: 'ready',
+  }));
+
+  video(p.path(files[0]), colors[0], seconds[0]);
+  receipt(p, initial, { lastStage: 'planned', cuts: jobs.map(({ cut }) => ({ cut, status: 'unsubmitted' })) });
+  const partial = p.advance();
+  assert.deepEqual(partial.generation.eligibleCuts, [2, 3, 4]);
+  assert.deepEqual(partial.generation.submittedCuts, [1]);
+  for (let i = 1; i < files.length; i++) video(p.path(files[i]), colors[i], seconds[i]);
+  receipt(p, initial, { lastStage: 'planned', cuts: [...jobs.slice(0, 3), { ...jobs[3], status: 'submitted' }] });
+  const confirm = p.advance();
+  assert.equal(confirm.stage, '클립 대조');
+  assert.deepEqual(confirm.confirmation.files, files);
+  p.json(confirm.file, confirm.confirmation);
+  assert.equal(p.advance().stage, '준비 상태 확인');
+  assert.equal(existsSync(p.path('final.mp4')), false);
+  receipt(p, initial, { lastStage: 'planned', cuts: [...jobs.slice(0, 3), { ...jobs[3], requestId: 'pending' }] });
+  assert.equal(p.advance().stage, '준비 상태 확인');
+
+  receipt(p, initial, { lastStage: 'planned', cuts: jobs });
+  const review = p.advance();
+  assert.equal(review.stage, '검수 대기');
+  assert.ok(Math.abs(review.duration - 15) < 0.05, review.duration);
+  assert.ok(existsSync(p.path('final.mp4')));
+  assert.equal(JSON.parse(p.text(job)).lastStage, 'planned');
+});
 
 test('H06·E08 · ZIP·폴더·개별 클립에서 회차와 컷을 식별하고 순서 확인·편집 후 실제 합본 검수에 들어간다', t => {
   const p = project(t);
@@ -395,6 +548,7 @@ test('H06·E08 · ZIP·폴더·개별 클립에서 회차와 컷을 식별하고
   zip(src, p.path('클립.zip'), ['Episode clips/컷 04.mp4', 'Episode clips/컷 01.mp4', 'Episode clips/컷 03.mp4']);
   const incomplete = p.advance();
   assert.deepEqual(incomplete.missingCuts, [2]);
+  assert.deepEqual(incomplete.generation?.eligibleCuts ?? [], [], '다운로드하지 않은 2번을 새 유료 생성 대상으로 잡지 않는다');
   copyFileSync(clips[1], p.path(incomplete.supplementDir + '/02.mp4'));
   const ordered = p.advance();
   assert.equal(ordered.stage, '클립 대조');

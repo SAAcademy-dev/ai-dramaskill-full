@@ -50,3 +50,8 @@ export function requestField(text, label) {
   const pattern = new RegExp(`^[\\t >*-]*${label}\\**[\\t ]*[:：]\\**[\\t ]*([^\\r\\n]*)`, 'm');
   return String(text ?? '').match(pattern)?.[1].trim().replace(/^\*\*(.*)\*\*$/, '$1').trim();
 }
+
+export function videoResolution(request) {
+  const value = requestField(request, '(?:영상\\s*)?(?:해상도|화질)') || '720p';
+  return value.replace(/^(\d{3,4})p?$/i, '$1p');
+}
