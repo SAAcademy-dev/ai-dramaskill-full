@@ -220,7 +220,7 @@ export function higgsfieldRangeHash(project, shots, selection = readRecord(proje
 }
 
 // 원본 영상·ZIP은 읽기만 한다. 실제 파일과 회차를 대조한 기록이 맞아야 합본으로 진행한다.
-export function receiveHiggsfield(project, { source, episode, shots, version, receipt, destination, ready }) {
+export function receiveHiggsfield(project, { source, episode, shots, version, receipt, destination, ready, generationPending = false }) {
   const paths = source ? [source] : sources(project);
   if (paths.length > 1) return { stage: '수신 파일 선택', candidates: paths,
     next: '이번 회차에서 받은 ZIP이나 풀어 둔 폴더 하나를 확인하세요.' };
@@ -234,7 +234,7 @@ export function receiveHiggsfield(project, { source, episode, shots, version, re
     else if (/\.mp4$/i.test(path)) media = [{ kind: 'episode', name: basename(path), file: selected }];
     else throw new Error(`${selected} 대신 받은 ZIP, 폴더 또는 회차 MP4를 확인하세요.`);
   }
-  if (!selected) media = folderMedia(project, inbox, episode).filter(m => m.kind !== 'unknown');
+  if (!selected) media = folderMedia(project, inbox, episode).filter(m => generationPending || m.kind !== 'unknown');
   if (!media.length) return selected ? { stage: '수신 파일 확인', file: selected, next: `${selected}에서 ${episode}화 영상이 있는 폴더를 확인하세요.` } : null;
   const hashes = media.map(m => [m.file, fileHash(projectFile(project, m.file))]);
   let supplementDir = inbox;
@@ -265,6 +265,8 @@ export function receiveHiggsfield(project, { source, episode, shots, version, re
   if (!episodeChecked && !plans) {
     const details = { media, shots, confirmation, file: confirmationFile };
     if (partial) {
+      if (generationPending && unknown.length) return { ...details, stage: '클립 대조', file: unknown[0].file, destination,
+        next: `받은 ${unknown[0].name}을 열어 어느 회차의 몇 번 컷인지 확인하고 해당 번호로 연결하세요.` };
       mkdirSync(projectFile(project, supplementDir), { recursive: true });
       return { ...details, stage: '영상 수신', missingCuts: missing, supplementDir, destination,
         next: `받은 클립과 기존 프로젝트의 ${episode}화 ${missing[0]}번 컷을 대조해 빠진 컷만 받으세요.` };

@@ -68,7 +68,12 @@ flowchart TD
     upload --> analyze["Analyze script · 표시된 분석 비용 확인<br/>작품 비율·스타일로 회차 분석"]
     analyze --> hfCast["Cast & World · 등록한 배우 사진 대조<br/>추가 참조 시트의 준비 비용 확인<br/>준비가 끝나면 Continue to episodes"]
     hfCast --> plan["Plan episode · 계획 비용 확인<br/>첫 컷부터 대사와 행동 대조"]
-    plan --> gen["생성 비용 확인 후 초안 생성"]
+    plan --> history{"이 회차에서 이미 접수한 컷이 있나요?"}
+    history -->|모두 미접수| gen["기본 720p와 총 크레딧 확인<br/>Generate all 한 번"]
+    history -->|일부 접수| resume["기존 작업을 조회하고<br/>미접수로 확인된 컷만 생성"]
+    history -->|상태 불명| lookup["같은 계정의 History에서 작업 확인"]
+    lookup --> history
+    resume --> check
     gen --> check{"확인표의 대사·행동·목소리와 맞나요?"}
     check -->|수정 필요| fix["History · 해당 컷 결과와 재생성 비용 확인"]
     fix --> check
@@ -84,6 +89,8 @@ flowchart TD
 ```
 
 [Google Flow 열기](https://flow.google.com/) · [Higgsfield Short Drama 열기](https://higgsfield.ai/short-drama)
+
+영상은 기본 **720p**로 만듭니다. 다른 화질을 원하면 처음에 “1080p로 만들어 줘”처럼 알려 주세요. Higgsfield에서는 “이어서 만들어 줘”라고 하면 에이전트가 같은 회차의 접수 내역부터 확인합니다. [Higgsfield에서 한 회차 만들기와 이어 만들기](WORKFLOW.md#higgsfield에서-한-회차-만들기와-이어-만들기)
 
 개별 클립으로 받은 회차는 에이전트가 편집 길이와 순서를 확인한 뒤 FFmpeg로 합쳐 작품 폴더에 `final.mp4`로 저장합니다.
 

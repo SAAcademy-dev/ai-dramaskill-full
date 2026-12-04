@@ -1162,7 +1162,7 @@ const EXPORT_TEXT = {
 export function exportPack(
   board,
   script,
-  { imageExists = () => false, sheetExists = () => false, dir = '.', protocol = 'h3', names = {}, constraints = [], lang = null } = {},
+  { imageExists = () => false, sheetExists = () => false, dir = '.', protocol = 'h3', names = {}, constraints = [], lang = null, resolution = '720p' } = {},
 ) {
   const X = EXPORT_TEXT[lang ?? board?.lang ?? 'ko'] ?? EXPORT_TEXT.ko;
   const cl = contentLangOf(board);
@@ -1189,9 +1189,10 @@ export function exportPack(
         const head = attachments.length
           ? attachments.map((a) => `- ${a.ref} = ${a.label} → ${a.path.slice(prefix.length + seg.id.length + 1)}${a.present ? '' : X.missing}`).join('\n')
           : X.noAttach;
-        const md = `${X.sdTitle(seg.id)}\n\n${X.sdIntro}\n\n${head}\n\n${X.sdNote}\n\n---\n\n${prompt}\n`;
+        const settings = `생성 해상도는 ${resolution}입니다. 선택한 모델이 이 해상도를 지원하는지 확인하세요. 지원하지 않으면 제출 전에 선택 가능한 해상도를 이 채팅에 알려 주세요.`;
+        const md = `${X.sdTitle(seg.id)}\n\n${X.sdIntro}\n\n${head}\n\n${settings}\n\n${X.sdNote}\n\n---\n\n${prompt}\n`;
         files.push({ path: `${prefix}${seg.id}/seedance.md`, content: md });
-        manifest.push({ segment: seg.id, seconds: segSeconds(seg), cuts: (seg.cuts ?? []).length, prompt: `${prefix}${seg.id}/seedance.md`, attachments, missing });
+        manifest.push({ segment: seg.id, seconds: segSeconds(seg), cuts: (seg.cuts ?? []).length, resolution, prompt: `${prefix}${seg.id}/seedance.md`, attachments, missing });
         continue;
       }
       // Prompt.md의 헤더는 먼저 어떤 파일이 첫 번째 프레임이고 각 핀의 두 번째 프레임인지를 나타냅니다.
@@ -2125,6 +2126,7 @@ const USAGE = `novel-storyboard.mjs — novel-storyboard 스킬의 결정적 도
   export <sb.json> --script <script.json>     제작 패키지 내보내기, 세그먼트마다 폴더 하나
          [--protocol h3|seedance|flow|higgsfield|handoff]
          [--episode 회차]                     Flow 자료·검증의 대상 회차. Flow 모델은 --model, 입력 모드는 --mode
+         [--resolution 해상도]                Flow·Higgsfield·Seedance 생성 해상도. 기본 720p
                                               h3(기본): <세그먼트 ID>/prompt.md + f1..fN.png, 루트에 manifest.json
                                               seedance: <세그먼트 ID>/seedance.md + 첨부, 루트에 seedance-manifest.json
          [--out .]                            출력 디렉터리
@@ -2348,7 +2350,7 @@ async function main(argv) {
       const sheets = resolve(imagesFlag);
       const pack = handoffFiles(board, ctx.script, {
         names: namer(ctx), ctx, dir, protocol, imagesDir: imagesFlag,
-        style: flag(rest, '--style'),
+        style: flag(rest, '--style'), resolution: flag(rest, '--resolution', '720p'),
         model: flag(rest, '--model'), plan: flag(rest, '--plan', ''), mode: flag(rest, '--mode'),
         references: (flag(rest, '--references', '')).split(',').map(s => s.trim()).filter(Boolean),
         registration: protocol !== 'higgsfield' && flag(rest, '--registration') ? readJson(flag(rest, '--registration')) : null,
@@ -2421,6 +2423,7 @@ async function main(argv) {
       names: namer(ctx),
       constraints: ctx.constraints,
       lang: exportLang,
+      resolution: flag(rest, '--resolution', '720p'),
     });
     for (const f of pack.files) {
       mkdirSync(resolve(f.path, '..'), { recursive: true });

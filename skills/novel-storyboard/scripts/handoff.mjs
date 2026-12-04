@@ -312,19 +312,19 @@ export function flowCardMarkdown(card, { directory, inputOnly = false, projectUr
     p.assetRef && `같은 프로젝트의 ${p.assetRef}`].filter(Boolean).join(' · '));
   const label = flowCardLabel(card);
   const rows = [`### ${label} · ${card.title}`, '', flowDestination(card, projectUrl), '',
-    `${card.model} · ${card.aspectRatio} · ${card.length ? '생성 길이 ' + card.length + '초' : '생성 길이 확인 필요'} · 편집에 쓸 길이 ${card.seconds}초`, ''];
+    `${card.model} · ${card.aspectRatio} · ${card.resolution ?? '720p'} · ${card.length ? '생성 길이 ' + card.length + '초' : '생성 길이 확인 필요'} · 편집에 쓸 길이 ${card.seconds}초`, ''];
   if (photos.length) rows.push(`${card.mode}에 넣을 사진 · ${photos.join(' / ')}`, '');
   if (card.issue) rows.push(`**입력 전 확인** · ${card.issue}`, '');
   rows.push(`${label} 입력 문장`, '', '```text', card.prompt, '```', '');
   if (inputOnly) rows.push('사진 미리보기와 입력 문장을 확인하면 마칩니다.');
-  else if (!card.issue) rows.push('기존 접수가 없으면 표시된 설정과 비용을 확인한 뒤 Generate를 누르세요.', '', `결과를 받으면 ${card.ep}화 ${pad2(card.number)}번 카드 MP4를 이 채팅에 첨부하세요. 에이전트가 \`clips/flow/${flowCardId(card)}.mp4\`에 보관합니다.`);
+  else if (!card.issue) rows.push(`접수 이력에 없는 카드이면 생성 해상도 ${card.resolution ?? '720p'}와 비용을 확인한 뒤 Generate를 누르세요. 이 해상도를 확인할 수 없으면 생성 전에 화면에 보이는 해상도를 이 채팅에 알려 주세요.`, '', `결과를 받으면 ${card.ep}화 ${pad2(card.number)}번 카드 MP4를 이 채팅에 첨부하세요. 에이전트가 \`clips/flow/${flowCardId(card)}.mp4\`에 보관합니다.`);
   return rows.join('\n');
 }
 
 /** 경로 A — Google Flow 카드(카드 하나에 클립 하나). */
 export function flowHandoff(board, script, options = {}) {
   const { names, ctx = {}, sheetExists = () => false, fileExists = () => false, imagesDir = 'images',
-    references = [], registration, target, model, plan = '', mode, dir = '.', inputOnly = false } = options;
+    references = [], registration, target, model, plan = '', mode, resolution = '720p', dir = '.', inputOnly = false } = options;
   if (ctx.art && references.length) {
     const assets = [...(ctx.art.scenes ?? []), ...(ctx.art.props ?? [])];
     const unknown = references.filter(key => !assets.some(asset => key === asset.id || key === asset.name));
@@ -370,7 +370,7 @@ export function flowHandoff(board, script, options = {}) {
     const hasKorean = c.lines.some(line => lineSpeech({ ...line, line: line.text }).tag === 'Korean');
     return {
       ep: c.ep, number: c.number, title: c.title, segment: c.segment, shots: c.shots.length,
-      sourceCuts: c.shots.map(s => s.number), seconds: c.seconds, length, model: selectedModel, mode: inputMode, aspectRatio,
+      sourceCuts: c.shots.map(s => s.number), seconds: c.seconds, length, model: selectedModel, mode: inputMode, aspectRatio, resolution,
       speakers: [...new Set(c.lines.map(line => line.speaker))], ingredients,
       prompt: (hasKorean ? '한국어 대사 연기 · ' + dialogueDirection(script?.params?.charsPerSecond) + ' ' : '') + prompt,
       ...(issue ? { issue } : {}),
@@ -396,7 +396,7 @@ export function flowHandoff(board, script, options = {}) {
 
 
 /** 경로 B — Higgsfield Short Drama Studio: 올릴 대본, Cast & World 입력표, 초안 확인표. */
-export function higgsfieldHandoff(board, script, { names, ctx = {}, sheetExists = () => false, imagesDir = 'images', episode, style } = {}) {
+export function higgsfieldHandoff(board, script, { names, ctx = {}, sheetExists = () => false, imagesDir = 'images', episode, style, resolution = '720p' } = {}) {
   const allCuts = flattenCuts(board, script, names);
   const cuts = episode === undefined ? allCuts : allCuts.filter(c => c.ep === episode);
   const episodes = [...new Set(cuts.map(c => c.ep))];
@@ -440,10 +440,12 @@ export function higgsfieldHandoff(board, script, { names, ctx = {}, sheetExists 
   block('Props', props, artProps, names.prop);
 
   const ck = [`# ${heading} · 초안 확인표`, ''];
-  ck.push('**Episodes | 장면 계획 확인 후 생성** — Plan episode의 표시 비용을 확인하세요. 계획의 화자와 행동을 아래 컷 순서와 대조한 뒤 초안 생성 버튼의 비용을 확인하세요.', '');
+  ck.push('**Episodes → Plan episode** · 계획 비용을 확인한 뒤 계획을 여세요. 컷별 프롬프트·배역·대사 순서를 아래 콘티와 대조하세요.', '',
+    higgsfieldGeneration(board?.aspectRatio || '16:9', resolution), '');
   for (const c of cuts) {
     const say = c.lines.map((l) => `${l.speaker} “${l.text}”`).join(' / ');
-    ck.push(`- [ ] ${c.ep}화 콘티 컷 ${pad2(c.number)} · ${c.cut.seconds}초 · ${c.title} — ${say ? `${say}, 이 목소리로 끝까지 들리나요?` : '대사 없이 행동만 나오나요?'}`);
+    const cast = c.people.length ? ` · 등장 ${c.people.join(', ')}` : '';
+    ck.push(`- [ ] ${c.ep}화 콘티 컷 ${pad2(c.number)} · ${c.cut.seconds}초 · ${c.title}${cast} — ${say ? `${say}, 이 목소리로 끝까지 들리나요?` : '대사 없이 행동만 나오나요?'}`);
   }
   ck.push('', '**Export | 회차 영상 저장** — 모든 클립이 Ready이면 Export → Download ZIP을 선택하세요. 받은 ZIP이나 풀어 둔 폴더 하나를 채팅에 넣으세요. 회차 합본이 없으면 준비된 컷을 콘티와 대조해 잇습니다.');
 
@@ -473,11 +475,11 @@ export function higgsfieldHandoff(board, script, { names, ctx = {}, sheetExists 
     }
   }
 
-  const settings = { heading, ratio: board?.aspectRatio || '16:9', style: clean(style || board?.style || board?.visualStyle) };
+  const settings = { heading, ratio: board?.aspectRatio || '16:9', style: clean(style || board?.style || board?.visualStyle), resolution };
   return {
     settings, episodes,
     shots: cuts.map(c => ({ episode: c.ep, cut: c.number, title: c.title, seconds: c.cut.seconds,
-      referenceCut: c.cut.referenceCut, action: shotActions(c).join(' '), lines: c.lines })),
+      referenceCut: c.cut.referenceCut, cast: c.people, action: shotActions(c).join(' '), lines: c.lines })),
     images: [...people, ...places.map(names.scene), ...props.map(names.prop)].map(label => sheet(label).file),
     script: [...upload, ...continuityNotes(cuts, names, ctx)].join('\n').trimEnd() + '\n',
     common: commonSheet(board, cuts, { names, ctx }),
@@ -493,7 +495,14 @@ export function higgsfieldDestination(upload) {
   return upload ? `${INPUT_GUIDE.higgsfield}에 ${upload} 파일을 첨부하세요.` : INPUT_GUIDE.higgsfield;
 }
 
-export function higgsfieldGuide({ heading, ratio, style }, { upload = 'script.txt', current = 'script.txt', other = 'script.txt',
+function higgsfieldGeneration(ratio, resolution) {
+  return [
+    `새 회차는 모든 컷이 미접수인지 확인하세요. 화면 비율 ${ratio}, 생성 해상도 ${resolution}, 버튼의 총 크레딧을 확인하세요. ${resolution}를 선택할 수 없으면 화면에 보이는 해상도를 이 채팅에 알려 주세요. 설정이 맞으면 **Generate all**을 한 번 눌러 회차 전체를 생성하고 컷 번호별 작업 ID나 결과 링크를 보관하세요.`,
+    '이어서 만들 때는 같은 프로젝트·회차의 History와 저장한 작업 ID를 컷별로 대조하세요. 진행 중이거나 완료된 컷은 기존 작업에서 결과를 받으세요. Episodes의 남은 클립 생성 대상이 미접수로 확인한 번호들과 일치하면 그 컷만 생성하고 새 작업 ID나 결과 링크를 기록하세요. 대상이 다르거나 접수 여부가 불분명하면 이력을 먼저 확인하세요.',
+  ].join('\n\n');
+}
+
+export function higgsfieldGuide({ heading, ratio, style, resolution = '720p' }, { upload = 'script.txt', current = 'script.txt', other = 'script.txt',
   castWorld = 'cast-world.md', checklist = 'checklist.md' } = {}) {
   const link = name => `[${name.replace(/[\\\[\]]/g, '\\$&')}](<${encodeURIComponent(name)}>)`;
   const guide = [`# ${heading} · Higgsfield 회차 제작`, '', higgsfieldDestination(upload), ''];
@@ -501,8 +510,8 @@ export function higgsfieldGuide({ heading, ratio, style }, { upload = 'script.tx
     : `1. **대본 선택** · 기존 ${link(other)}와 현재 콘티에서 만든 ${link(current)}를 비교해 사용할 대본을 알려 주세요.`);
   guide.push(`2. **대본 분석** · 화면 비율은 ${ratio}, 스타일은 ${style || '작품에서 정한 스타일'}입니다. Analyze script의 표시 비용을 확인한 뒤 분석하세요.`);
   guide.push(`3. **배역과 장소** · ${link(castWorld)}와 Cast & World를 대조하세요. 참조 시트를 준비할 때 표시 비용을 확인하고 준비가 끝나면 Continue to episodes를 누르세요.`);
-  guide.push(`4. **회차 계획과 생성** · Plan episode의 비용을 먼저 확인하세요. 계획을 ${link(checklist)}와 대조한 다음 초안의 화질과 생성 비용을 확인하세요. 고칠 컷은 History에서 기존 결과와 재생성 비용을 확인하세요.`);
-  guide.push('5. **내보내기** · 모든 클립이 Ready이면 Export → Download ZIP을 선택하고 받은 ZIP이나 풀어 둔 폴더 하나를 채팅에 넣으세요.');
+  guide.push(`4. **회차 계획과 생성** · Episodes → Plan episode에서 비용을 확인하고, 컷별 프롬프트·배역·대사 순서를 ${link(checklist)}와 대조하세요.\n\n${higgsfieldGeneration(ratio, resolution)}\n`);
+  guide.push('5. **재생 확인과 내보내기** · 초안을 재생하세요. 이미 생성한 컷을 고쳐 달라는 요청이 있으면 History에서 그 컷의 결과와 재생성 비용을 확인하세요. 모든 클립이 Ready이면 Export → Download ZIP을 선택하고 받은 ZIP이나 풀어 둔 폴더 하나를 채팅에 넣으세요.');
   guide.push('', '중단했으면 같은 계정의 My projects에서 기존 작품과 마지막 확인 단계를 찾으세요. 직접 수정한 대본과 확인표는 같은 폴더에 보존됩니다.');
   if (castWorld !== 'cast-world.md') guide.push(`기존 배역 메모 · ${link('cast-world.md')}`);
   if (checklist !== 'checklist.md') guide.push(`기존 컷별 확인 기록 · ${link('checklist.md')}`);

@@ -45,7 +45,11 @@ node scripts/generate-images.mjs "output/my-drama" --model codex
 - **Google Flow** — Flow 웹에서 프로젝트를 열어 생성합니다. 이 저장소에서는 Flow 로그인이나 웹 구독 크레딧을 자동 연결하지 않습니다. Google API로 자동화할 때는 별도 프로젝트와 인증·과금이 필요한지 확인합니다. [Flow 크레딧](https://support.google.com/flow/answer/16526234?hl=ko) · [Google Cloud Veo API](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/video/generate-videos-from-an-image)
 - **fal.ai** — 환경 변수 `FAL_KEY`를 설정하고 `genmedia`를 사용합니다. `genmedia models`와 `genmedia schema`로 모델과 입력을 확인합니다. 영상은 `genmedia run --async`로 요청하고 요청 ID를 기록한 뒤 `genmedia status`에서 결과를 받습니다. Seedance API에는 이미지 목록 순서대로 `@Image1`, `@Image2`처럼 표기합니다. [CLI 안내](https://fal.ai/learn/devs/genmedia-cli-guide) · [작업 대기열](https://fal.ai/docs/documentation/model-apis/inference/queue)
 
-직접 선택할 때는 같은 해상도의 **생성당 크레딧이나 초당 단가**, **한 번에 만들 수 있는 길이**, **인물·장소 참조와 오디오 지원**을 확인하세요. 한국어 대사와 화자 구분은 실제로 생성한 클립에서 검토합니다.
+영상 생성의 기본 해상도는 **720p**이고 사용자가 지정한 화질을 우선합니다. 모델별로 가능한 생성 해상도를 화면이나 모델 설정에서 확인하세요. 직접 선택할 때는 같은 해상도의 **생성당 크레딧이나 초당 단가**, **한 번에 만들 수 있는 길이**, **인물·장소 참조와 오디오 지원**을 확인하세요. 한국어 대사와 화자 구분은 실제로 생성한 클립에서 검토합니다.
+
+Higgsfield Short Drama Studio의 **Generate all**은 새 회차의 컷을 한 번에 생성합니다. 공식 CLI를 선택하면 에이전트가 지원 모델·해상도와 `generate cost`의 비용을 확인하고 미접수 컷별로 제출해 각 요청 ID를 저장합니다. CLI는 컷마다 비용이 발생합니다. 응답이 끊기면 `higgsfield generate get <작업 ID>`로 조회합니다. Studio에서 이어갈 때는 개별 Kling·CLI 작업과 회차의 컷을 대조하세요. [Studio 회차 생성](https://higgsfield.ai/blog/how-to-make-ai-short-drama-series) · [CLI 사용법](https://higgsfield.ai/blog/higgsfield-cli)
+
+Enterprise Supercomputer 프로젝트를 사용하는 팀은 **Agent mode → Generate without asking**에서 해당 프로젝트의 생성 승인 방식을 정할 수 있습니다. 수강생의 기본 경로인 Short Drama Studio에서는 Episodes의 회차 생성 버튼을 사용합니다. [Enterprise 프로젝트 설정](https://higgsfield.ai/enterprise-help-center/manage-account/projects)
 
 ## 받은 영상을 MP4 한 파일로 합치기
 

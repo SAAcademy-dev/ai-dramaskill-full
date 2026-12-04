@@ -87,8 +87,11 @@ export function inspectFlowCards(project, manifest, { account, registration, pro
       }
       return { ...photo, present: Boolean(sha256), sha256: sha256 || asset?.sha256 || null, ...(asset ? { assetRef: asset.remote } : {}) };
     });
-    const version = hash(JSON.stringify([unit, card.sourceCuts, card.prompt, card.model, card.mode, card.aspectRatio, card.length,
-      card.seconds, account ?? '', projectRef ?? '', ingredients.map(p => [p.kind, p.label, p.file, p.sha256, p.assetRef ?? ''])]));
+    const inputs = [unit, card.sourceCuts, card.prompt, card.model, card.mode, card.aspectRatio, card.length,
+      card.seconds, account ?? '', projectRef ?? '', ingredients.map(p => [p.kind, p.label, p.file, p.sha256, p.assetRef ?? ''])];
+    // 해상도를 지정하지 않고 접수한 구작은 기존 작업에서 결과를 받는다.
+    if (card.resolution && card.resolution !== '720p') inputs.push(card.resolution);
+    const version = hash(JSON.stringify(inputs));
     const expected = { service: 'flow', unit, version, ...(url ? { projectUrl: url } : {}),
       ...(projectRef && !projectRef.includes('://') ? { projectId: projectRef } : {}) };
     const receipt = readReceipt(join(project, job), expected);
@@ -157,7 +160,7 @@ export function flowStep(project, browser, cards, { inputOnly, browserStatus, pr
   if (browserStatus === '로그인 필요') return { ...base, stage: '로그인', actor: 'user',
     destination: `[Google Flow 열기](${url})`, next: '열려 있는 같은 Flow 탭에서 지정한 계정으로 로그인하세요.' };
   if (!inputOnly && card.receipt.state === 'stale') {
-    stage = '옛 버전 확인'; next = `${label}의 이전 접수와 현재 카드의 문장·사진을 대조하세요.`;
+    stage = '옛 버전 확인'; next = `${label}의 이전 접수와 현재 카드의 문장·사진·생성 해상도를 대조하세요.`;
   } else if (!inputOnly && card.receipt.state === 'unverified') {
     stage = '기존 작업 확인'; next = card.manualReturn === false
       ? `${label}의 수동 안내가 바뀌었거나 없습니다. 보관한 입력 자료와 Flow 이력을 대조하세요.`
@@ -170,7 +173,7 @@ export function flowStep(project, browser, cards, { inputOnly, browserStatus, pr
   } else {
     stage = inputOnly ? '화면 입력' : '영상 생성';
     next = inputOnly ? `${label}의 문장과 사진을 입력한 뒤 미리보기를 확인하면 마칩니다.` :
-      `같은 프로젝트의 접수 이력을 대조한 뒤 ${label}을 생성하고 접수 결과를 기록하세요.`;
+      `같은 프로젝트의 접수 이력을 대조하세요. 해상도 ${card.resolution ?? '720p'}와 표시 비용을 확인한 뒤 ${label}을 생성하고 접수 결과를 기록하세요. 이 해상도를 지원하는지 확인할 수 없으면 생성 전에 선택 가능한 해상도를 알려 주세요.`;
   }
   const result = { ...base, stage, next };
   if (!['영상 생성', '화면 입력'].includes(stage)) result.destination = `[Google Flow 열기](${url}) → 같은 프로젝트 → ${stage === 'Flow 설정 확인' ? 'Video 설정' : '생성 이력'} → ${label}`;
