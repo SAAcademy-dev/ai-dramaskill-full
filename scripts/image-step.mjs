@@ -13,8 +13,9 @@ export function pendingImages(project, images, route, { sessionImages, browser, 
   if (!first.text) return { stage: '이미지 프롬프트 보완', actor: 'agent', route, file: first.kind === '인물' ? 'cast.json' : 'art.json',
     announcement: first.name + '의 기준 사진을 준비합니다.', next: first.name + '의 지정 사진을 연결하거나 이미지 프롬프트를 작성하세요.' };
   const ready = images.filter(i => i.ready);
-  const destination = route === 'higgsfield' ? '[Higgsfield Image 열기](https://higgsfield.ai/ai-image) → Image의 프롬프트 입력란' : photoDestination[route];
   const actor = (imagesInService ? browser : sessionImages) ? 'agent' : 'user';
+  const destination = route === 'higgsfield' && (imagesInService || actor === 'user')
+    ? '[Higgsfield Image 열기](https://higgsfield.ai/ai-image) → Image의 프롬프트 입력란' : undefined;
   const prompt = readingFile(project, first.name.replace(/[\\/:*?"<>|]/g, '-') + '-이미지', '# ' + first.name + '\n\n' + first.ratio + '\n\n' + first.text + '\n' + (first.negative ? '\n제외할 모습\n\n' + first.negative + '\n' : ''));
   const label = first.kind + ' ‘' + first.name + '’';
   const userNext = destination ? label + '의 프롬프트로 사진을 만들어 이 채팅에 첨부해 주세요.' : label + '의 기준 사진 한 장을 이 채팅에 첨부해 주세요.';
