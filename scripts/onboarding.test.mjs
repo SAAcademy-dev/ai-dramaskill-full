@@ -162,9 +162,17 @@ test('TXT 링크가 열려도 원본첨부 쓰기가 거부되면 기존 원문�
   assert.deepEqual(readFileSync(p.file('source.txt')), source);
 });
 
-test('O01·O09·O10 첫 ZIP에서 대본과 제작 경로를 구별한다', t => {
+test('O01·O09·O10 플러그인 시작 안내와 첫 원문 접수 경로를 확인한다', t => {
   const readme = readText(join(root, 'README.md')).split('## 제작 흐름')[0];
-  for (const text of ['Windows', 'macOS', '압축 풀기', 'Node.js', '폴더 열기', '이 대본으로']) assert.ok(readme.includes(text));
+  assert.match(readme, /docs\/plugin-install\.md/);
+  const install = readText(join(root, 'docs/plugin-install.md'));
+  for (const command of [
+    'codex plugin marketplace add yunho0000/ai-dramaskill --ref main',
+    'codex plugin add ai-drama-kit@ai-dramaskill',
+    '/plugin marketplace add yunho0000/ai-dramaskill',
+    '/plugin install ai-drama-kit@ai-dramaskill',
+  ]) assert.ok(install.includes(command));
+  assert.ok(install.includes('AI 숏드라마 제작 키트로 이 대본을 영상까지 만들어줘.'));
   const p = project(t, '');
   writeFileSync(p.file('첨부한 원문.txt'), '두 자리\n');
   let s = p.run();

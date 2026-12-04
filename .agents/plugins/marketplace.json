@@ -1,0 +1,20 @@
+{
+  "name": "ai-dramaskill",
+  "interface": {
+    "displayName": "AI 숏드라마 제작 키트"
+  },
+  "plugins": [
+    {
+      "name": "ai-drama-kit",
+      "source": {
+        "source": "local",
+        "path": "./"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

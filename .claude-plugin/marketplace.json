@@ -1,0 +1,17 @@
+{
+  "name": "ai-dramaskill",
+  "owner": {
+    "name": "yunho0000"
+  },
+  "plugins": [
+    {
+      "name": "ai-drama-kit",
+      "version": "0.1.0",
+      "description": "대본·참고 영상에서 Higgsfield 숏드라마 최종본까지 제작하는 키트",
+      "source": "./"
+    }
+  ],
+  "metadata": {
+    "description": "수강생용 AI 숏드라마 제작 플러그인"
+  }
+}

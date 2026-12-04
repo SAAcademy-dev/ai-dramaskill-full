@@ -4,24 +4,27 @@
 
 ## 바로 시작하기
 
-**처음 한 번**만 아래 순서대로 준비하세요. 프로젝트가 열려 있다면 4번부터 시작하세요.
+수강생은 [플러그인 설치와 복사해서 쓰는 명령](docs/plugin-install.md)을 열고 Codex 또는 Claude Code 중 사용하는 환경의 명령을 붙여넣으세요. 설치한 뒤 작업을 저장할 폴더를 열고 새 세션에서 시작합니다.
 
-1. Windows에서는 받은 ZIP을 우클릭해 **압축 풀기**, macOS에서는 ZIP을 더블클릭합니다. 압축을 푼 폴더 안에서 이 README와 `scripts`, `skills`가 나란히 보이는 폴더를 찾으세요.
-2. Node.js LTS를 설치합니다. Windows는 설치 프로그램(.msi), macOS는 설치 프로그램(.pkg)을 선택하세요. 설치 후 열려 있던 터미널을 다시 엽니다. [Node.js 다운로드](https://nodejs.org/en/download)
-3. 사용하는 에이전트에서 **폴더 열기**로 위 폴더를 여세요. 처음이라면 Codex 또는 Claude Code 중 하나를 설치하고 로그인합니다. Claude Code 터미널을 쓴다면 Windows는 폴더에서 우클릭 → 터미널에서 열기, macOS는 터미널에 `cd `를 쓰고 폴더를 끌어 넣어 Enter를 누른 뒤 `claude`를 입력하세요. [Codex](https://openai.com/codex/) · [Claude Code 시작하기](https://code.claude.com/docs/en/quickstart)
-4. **영상으로 시작하려면** 새 채팅에 참고 영상 한 개만 첨부하세요. 에이전트가 영상 길이와 컷별 미리보기를 보여 주고 배역과 장면을 정리합니다. **대본으로 시작하려면** 파일이나 본문과 함께 아래 한 줄을 보내세요.
+대본을 첨부하거나 붙여넣고 아래 문장을 채팅에 보냅니다.
 
-> 이 대본으로 숏드라마 만들어줘.
+```text
+AI 숏드라마 제작 키트로 이 대본을 영상까지 만들어줘.
+```
 
-Claude Code가 작품 파일 저장을 요청하면 화면의 경로가 이번 작품의 `output` 폴더인지 보고 승인하세요. 터미널에서 `claude -p`로 실행해 승인 창 없이 끝났다면, 같은 폴더에서 `claude`를 열고 위 요청을 다시 보내세요.
+참고 영상으로 시작하려면 영상 한 개를 첨부한 뒤 아래 문장을 보냅니다.
 
-터미널의 `codex exec`에서 `Not inside a trusted directory`가 보이면 Codex 앱의 **폴더 열기**로 압축을 푼 폴더를 선택하고, 위 요청을 채팅에 보내세요.
+```text
+AI 숏드라마 제작 키트로 이 영상을 참고해 숏드라마를 만들어줘.
+```
+
+같은 작품을 이어갈 때는 기존 작업 폴더에서 아래 문장을 보냅니다.
+
+```text
+AI 숏드라마 제작 키트로 이 작품을 이어서 만들어줘.
+```
 
 영상은 **Higgsfield Short Drama**에서 만듭니다. 대본만 필요하면 **“이 대본만 정리해줘”**라고 보내세요. [Higgsfield Short Drama 열기](https://higgsfield.ai/short-drama)
-
-에이전트가 이 폴더와 Node.js를 확인하고 원문에서 배우·장소·소품의 사진을 준비합니다. Higgsfield의 **Cast & World**에 사진을 등록한 뒤 촬영 대본과 콘티, 영상, 합본 검수로 이어갑니다. 이미지 생성이나 화면 입력을 연결할 수 없으면 지금 쓸 사진·입력 위치와 할 일 하나를 알려줍니다. 참고 영상 분석과 합본에는 FFmpeg와 ffprobe가 필요합니다. [운영체제별 FFmpeg 다운로드](https://ffmpeg.org/download.html)
-
-작업을 재개할 때는 같은 폴더에서 **“이 작품 이어서 만들어줘”**라고 하세요. [참조 영상·모델·재사용 캐릭터를 지정하는 방법](WORKFLOW.md#복사해서-쓰는-프롬프트)
 
 [사용자용 워크플로우](WORKFLOW.md) · [다른 작품의 캐릭터 재사용](WORKFLOW.md#다른-작품의-캐릭터-재사용) · [이미지 일괄 생성과 모델 연결](MEDIA_MODELS.md)
 
