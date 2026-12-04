@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import {
-  advanceReference, checkReference, compareToReference, cutsFromTimes, faceSwapBrief, sourceText, template,
+  advanceReference, findReferenceVideo, checkReference, compareToReference, cutsFromTimes, faceSwapBrief, sourceText, template,
 } from './reference.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -56,6 +56,17 @@ test('양식 검사: 빈 칸과 잘못된 참조를 알려 준다', () => {
   assert.ok(p.includes('01: title가 비어 있습니다') && p.includes('03: action가 비어 있습니다'));
   const ref = fill(template({ cuts: cutsFromTimes([2, 5], 7.5) }));
   assert.deepEqual(checkReference(ref), []);
+  const invalidSpeech = structuredClone(ref);
+  invalidSpeech.cuts[1].speechStatus = '무언 확인';
+  assert.match(checkReference(invalidSpeech)[0], /02:.*발화 확인/);
+  assert.throws(() => sourceText(invalidSpeech), /02번 컷의 발화/);
+  invalidSpeech.cuts[1].lines = { text: '대사 배열이 아님' };
+  assert.match(checkReference(invalidSpeech)[0], /02:.*발화 확인/);
+  assert.throws(() => sourceText(invalidSpeech), /02번 컷의 발화/);
+  const old = structuredClone(ref);
+  delete old.cuts[1].speechStatus;
+  assert.deepEqual(checkReference(old), []);
+  assert.equal(sourceText(old), sourceText(ref));
   const bad = structuredClone(ref);
   bad.cuts[1].lines[0].role = 'R9';
   bad.cuts[0].people = ['R7'];
@@ -117,6 +128,19 @@ test('제목이 같은 두 원본 컷과 분할 컷을 구별한다', () => {
   assert.ok(compare([undefined]).length);
   assert.ok(compare([1, 1]).length);
   assert.deepEqual(compare([1, 1, 2]), []);
+});
+
+test('대문자로 저장된 작업 파일이 있으면 새 영상으로 자동 접수하지 않는다', t => {
+  const project = mkdtempSync(join(tmpdir(), 'reference-existing-'));
+  t.after(() => rmSync(project, { recursive: true, force: true }));
+  const clip = join(project, 'received.MP4');
+  writeFileSync(clip, '');
+  assert.equal(findReferenceVideo(project), clip);
+  writeFileSync(join(project, 'STORYBOARD.JSON'), '{}');
+  assert.equal(findReferenceVideo(project), null);
+  const reference = join(project, 'reference.MP4');
+  writeFileSync(reference, '');
+  assert.equal(findReferenceVideo(project), reference);
 });
 
 test('작품 폴더에서 한 걸음씩: 받기 → 분석 → 채우기 → source.txt', (t) => {

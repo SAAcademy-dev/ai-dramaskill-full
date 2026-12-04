@@ -211,6 +211,17 @@ test('최종 길이·실제 자막 렌더·암전·오디오·재검수', t => {
   assert.equal(oneShot.stage, '완성');
   assert.equal(oneShot.noTransitionReason, notes.noTransitionReason);
   assert.deepEqual(oneShot.transitionEvidence, []);
+  const black = path('black.mp4');
+  ff('-f', 'lavfi', '-i', 'color=black:s=320x240:r=24:d=2', '-c:v', 'libx264', black);
+  copyFileSync(black, path('final.mp4'));
+  setCutCount([2]);
+  notes.noTransitionReason = '처음부터 끝까지 검은 화면으로 이어진다.';
+  save();
+  inspectFrames();
+  const dark = status();
+  assert.equal(dark.stage, '수정 필요');
+  assert.match(dark.next, /처음부터 끝까지 검은 화면/);
+  copyFileSync(path('original.mp4'), path('final.mp4'));
   setCutCount([1, 1]);
   save();
   const multiple = status();

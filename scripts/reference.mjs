@@ -41,8 +41,9 @@ export function findReferenceVideo(project) {
   if (!existsSync(project)) return null;
   const names = readdirSync(project, { withFileTypes: true }).filter(f => f.isFile()).map(f => f.name);
   const inputs = names.filter(isReferenceCandidate);
+  const hasProject = names.some(f => /^(?:source\.txt|script\.json|storyboard\.json|final\.mp4|reference\.json)$/i.test(f));
   const name = inputs.find(f => /^reference\./i.test(f)) || (inputs.length === 1
-    && !names.some(f => ['source.txt', 'script.json', 'storyboard.json', 'final.mp4', 'reference.json'].includes(f)) && inputs[0]);
+    && !hasProject && inputs[0]);
   return name ? join(project, name) : null;
 }
 
@@ -119,6 +120,13 @@ export function template({ source = '', file = null, link = '', total = null, cu
   };
 }
 
+function speechConfirmed(cut) {
+  const lines = cut?.lines ?? [];
+  if (!Array.isArray(lines)) return false;
+  if (lines.length) return (cut.speechStatus ?? '발화 확인') === '발화 확인';
+  return cut?.speechStatus === '무언 확인';
+}
+
 /** 채운 내용 검사. 빈 칸과 잘못된 참조를 사람이 읽을 문장으로 돌려준다. */
 export function checkReference(ref) {
   const p = [];
@@ -147,11 +155,10 @@ export function checkReference(ref) {
     if (!(c?.seconds > 0)) p.push(`${n}: seconds가 0보다 커야 합니다`);
     for (const k of ['title', 'where', 'action']) if (!clean(c?.[k])) p.push(`${n}: ${k}가 비어 있습니다`);
     for (const id of c?.people ?? []) if (!ids.has(id)) p.push(`${n}: people의 ${id}가 roles에 없습니다`);
-    const speech = c?.speechStatus ?? (c?.lines?.length ? '발화 확인' : '미확인');
-    if (ref.mode !== '얼굴만 교체' && !(speech === '발화 확인' && c?.lines?.length || speech === '무언 확인' && !c?.lines?.length)) {
+    if (ref.mode !== '얼굴만 교체' && !speechConfirmed(c)) {
       p.push(`${n}: ${c?.start}~${c?.end}초를 재생해 들은 대사와 화자를 적고 발화 확인 또는 무언 확인으로 표시하세요.`);
     }
-    for (const l of c?.lines ?? []) {
+    for (const l of Array.isArray(c?.lines) ? c.lines : []) {
       if (!ids.has(l?.role)) p.push(`${n}: 대사의 role ${l?.role ?? '(없음)'}가 roles에 없습니다`);
       if (!clean(l?.text)) p.push(`${n}: 대사 text가 비어 있습니다`);
     }
@@ -172,7 +179,7 @@ export function sourceText(ref) {
   for (const c of ref.cuts) {
     t.push(`${pad2(c.number)} ${clean(c.title)} (레퍼런스 ${c.seconds}초)`);
     const desc = [sentence(c.where), sentence(c.action), c.camera ? sentence(`카메라: ${clean(c.camera)}`) : ''].filter(Boolean).join(' ');
-    if (!c.lines?.length && c.speechStatus !== '무언 확인' || c.speechStatus === '미확인') throw new Error(`${pad2(c.number)}번 컷의 발화를 확인하세요.`);
+    if (!speechConfirmed(c)) throw new Error(`${pad2(c.number)}번 컷의 발화를 확인하세요.`);
     t.push(c.lines?.length ? desc : `${desc} 대사 없음.`);
     for (const l of c.lines ?? []) t.push(`${role.get(l.role)?.name ?? l.role} “${clean(l.text)}”`);
     if (clean(c.sound)) t.push(`소리: ${sentence(c.sound)}`);

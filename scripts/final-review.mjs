@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { approved, confirmed, fitsFrames, frameSeconds, probe, speechIssue } from './join-clips.mjs';
-import { captureFrameSheets, captureTransitions } from './transition-frames.mjs';
+import { captureFrameSheets, captureTransitions, isEntirelyBlack } from './transition-frames.mjs';
 import { bindFinal, cutPlan, projectJson, reviewVersion } from './review-inputs.mjs';
 import { detectCutTimes } from './reference.mjs';
 import { paramsOf } from '../skills/novel-storyboard/scripts/novel-storyboard.mjs';
@@ -328,6 +328,9 @@ export function reviewFinal(project, request, route, options = {}) {
   }
   const pendingFrames = checkFrames();
   if (pendingFrames) return pendingFrames;
+  if (isEntirelyBlack(path(file), video.index)) {
+    return fix('final.mp4의 처음부터 끝까지 검은 화면만 보입니다. 원본 클립과 편집 구간을 확인해 화면을 복원하세요.');
+  }
   const currentBoard = projectJson(project, 'storyboard.json');
   const currentScript = projectJson(project, 'script.json');
   const current = reviewVersion(project, request, route, options, currentBoard, currentScript,
