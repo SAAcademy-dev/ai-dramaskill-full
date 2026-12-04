@@ -4,11 +4,72 @@ import { fileSha256, readJson, readText, requestField, saveState } from './proje
 import { gateReport } from '../skills/novel-storyboard/scripts/novel-storyboard.mjs';
 import { episodeDocument } from './review-inputs.mjs';
 
+// 따옴표 안의 ‘이름:’이나 주소의 ‘://’는 화자 표기가 아니다.
+const sourceToken = /“[^”]*”|「[^」]*」|"(?:\\.|[^"\\])*"|[:：](?!\/\/)/gu;
+const directionLabel = /^(?:콜드 오픈|레퍼런스|카메라|소리|빌릴 기능|복사하지 않을 것|제목|장소|시간|장면|행동|지문|등장인물|S#)/u;
+
+function precedingRole(prefix, roles, allowUnknown) {
+  const text = prefix.trimEnd().replace(/\s*[（(\[][^)）\]]*[)）\]]$/u, '').trimEnd().replace(/\*\*$/u, '');
+  const known = roles.find(role => {
+    const start = text.length - role.length;
+    return text.endsWith(role) && (start === 0 || !/[\p{L}\d_-]/u.test(text[start - 1]));
+  });
+  if (!known && !allowUnknown) return;
+  const speaker = known ?? text.split(/[.!?。！？…”」"]/u).at(-1).trim().replace(/^\*\*/u, '');
+  if (!known && (!/^[\p{L}?][\p{L}\d_? -]{0,59}$/u.test(speaker) || directionLabel.test(speaker))) return;
+  let start = text.length - speaker.length;
+  if (text.slice(0, start).endsWith('**')) start -= 2;
+  return { speaker, start };
+}
+
+function sourceCues(line, roles, stageActions) {
+  const cues = [];
+  let speaker, start = 0;
+  function flush(end) {
+    let text = line.slice(start, end).trim();
+    if (!text) return;
+    if (!speaker) {
+      cues.push({ action: text });
+      return;
+    }
+    // 따옴표 없는 발화 뒤에는 촬영 대본과 일치하는 지문만 따로 떼어 낸다.
+    const trailing = [];
+    let action;
+    while ((action = stageActions.find(a => text.endsWith(' ' + a)))) {
+      text = text.slice(0, -action.length).trimEnd();
+      trailing.unshift({ action });
+    }
+    cues.push({ speaker, line: text }, ...trailing);
+  }
+  for (const token of line.matchAll(sourceToken)) {
+    const startToken = token.index;
+    const end = startToken + token[0].length;
+    const quoted = token[0].length > 1;
+    const prefix = line.slice(start, startToken);
+    if (!quoted && /\b\d{1,2}$/u.test(prefix) && /^\d/u.test(line.slice(end, end + 1))) continue;
+    const afterLabel = quoted && speaker && !prefix.trim();
+    if (afterLabel && /[\p{L}\d]/u.test(line[end] || '') && !roles.some(role => line.startsWith(role, end))) continue;
+    if (!afterLabel) {
+      const role = precedingRole(prefix, roles, !quoted || (!cues.length && end === line.length));
+      if (!role) continue;
+      flush(start + role.start);
+      speaker = role.speaker;
+      start = end;
+    }
+    if (quoted) {
+      cues.push({ speaker, line: token[0].slice(1, -1) });
+      speaker = undefined;
+      start = end;
+    }
+  }
+  flush(line.length);
+  return cues;
+}
+
 function firstDifference(text, script, outline, type) {
   if (['소재', '소설', '줄거리'].includes(type)) return;
   const names = new Map((outline?.characters ?? []).map(c => [c.id, c.name]));
   names.set('VO', '내레이션');
-  const speakers = new Set([...names.keys(), ...names.values()]);
   const beats = (script.episodes ?? []).flatMap(ep => (ep.scenes ?? []).flatMap((s, i) =>
     (s.flow ?? []).map((b, j) => ({ ...b, name: names.get(b.speaker) ?? b.speaker, where: ep.ep + '화 ' + (i + 1) + '장면 ' + (j + 1) + '번째 행동·대사' }))));
   const source = text.split(/^등장인물 — 얼굴은 레퍼런스와 다르게/m)[0].split(/\r?\n/).map(s => s.trim()).filter(Boolean);
@@ -18,20 +79,12 @@ function firstDifference(text, script, outline, type) {
     const firstScene = source.findIndex((line, i) => i > castStart && /^(?:#{1,6}\s*)?(?:장면\s*|씬\s*|S#\s*)\d+/i.test(line));
     if (firstScene > castStart) source.splice(castStart, firstScene - castStart);
   }
-  const dialogue = [];
-  const actions = [];
-  for (const line of source) {
-    const quoted = line.match(/^(.{1,60}?)\s*[“「"](.+)[”」"]$/u);
-    const label = line.match(/^([^:：]{1,32})\s*[:：]\s*(.+)$/u);
-    if (!quoted && (!label || /^(?:콜드 오픈|레퍼런스|카메라|소리|빌릴 기능|복사하지 않을 것|제목|장소|시간|장면|행동|지문|등장인물|S#)/.test(label[1])
-      || !(speakers.has(label[1]) || /^[\p{L}\d_-]{1,12}$/u.test(label[1]) || /대사$/.test(label[1])))) {
-      actions.push(line);
-      continue;
-    }
-    const [, role, words] = quoted || label;
-    const name = role.trim().replace(/[:：]$/, '').replace(/\*\*/g, '').replace(/\s*[（(\[][^)）\]]*[)）\]]$/, '').trim();
-    dialogue.push({ name: names.get(name) ?? name, line: words.trim().replace(/^[“「"](.+)[”」"]$/u, '$1') });
-  }
+  const roles = [...new Set(['?', ...names.keys(), ...names.values(), ...beats.map(b => b.speaker)])]
+    .filter(Boolean).sort((a, b) => b.length - a.length);
+  const stageActions = [...new Set(beats.filter(b => b.action).map(b => b.action.trim()))].filter(Boolean);
+  const cues = source.flatMap(line => sourceCues(line, roles, stageActions));
+  const dialogue = cues.filter(c => c.speaker).map(c => ({ name: names.get(c.speaker) ?? c.speaker, line: c.line }));
+  const actions = cues.filter(c => c.action).map(c => c.action);
   const lines = beats.filter(b => typeof b.line === 'string');
   if (dialogue.length) {
     let j = 0;

@@ -362,6 +362,64 @@ test('O03 장면 앞의 배역 설명과 장면 안의 실제 대사를 구분�
   assert.match(changed.difference.expected, /기다려요/);
 });
 
+test('O03 한 문단의 지문과 대사를 화자별로 대조하고 원문을 보존한다', t => {
+  const opening = '새벽 우체국. 소은이 젖은 편지를 창구에 올린다.';
+  const reply = '직원이 시계를 멈추고 대답한다.';
+  const question = { speaker: 'C01', line: '오늘도 보낼 수 있죠?' };
+  const answer = { speaker: 'C02', line: '오늘 날짜로 찍어 드릴게요.' };
+  const source = `${opening} 소은: “${question.line}” ${reply} 직원: “${answer.line}”`;
+  const p = project(t, '원문 유형: 확정 대본\n제작 범위: 콘티만', source);
+  json(p.file('outline.json'), { characters: [{ id: 'C01', name: '소은' }, { id: 'C02', name: '직원' }] });
+  const flow = [{ action: opening }, question, { action: reply }, answer];
+  const script = { episodes: [{ ep: 1, scenes: [{ flow }] }] };
+  json(p.file('script.json'), script);
+  assert.equal(p.run().file, 'cast.json');
+
+  script.sourceSha256 = fileSha256(p.file('source.txt'));
+  const first = `소은 “${question.line}”`, second = `직원 “${answer.line}”`;
+  for (const [lines, expected, actual] of [
+    [[{ ...question, speaker: 'C02' }, answer], first, `직원 “${question.line}”`],
+    [[question, { ...answer, line: '어제 날짜로요.' }], second, '직원 “어제 날짜로요.”'],
+    [[answer, question], first, second],
+    [[question], second, '(대본에서 누락)'],
+    [[question, answer, question], '(원문에 없는 대사)', first],
+  ]) {
+    script.episodes[0].scenes[0].flow = [flow[0], lines[0], flow[2], ...lines.slice(1)];
+    json(p.file('script.json'), script);
+    const s = p.run();
+    assert.equal(s.stage, '원문 대조');
+    assert.equal(s.difference.expected, expected);
+    assert.equal(s.difference.actual, actual);
+  }
+  assert.deepEqual(readFileSync(p.file('source.txt')), Buffer.from(source));
+});
+
+test('O03 한 문단에서 안내판과 대사 속 화자 표기를 새 발화로 세지 않는다', t => {
+  const action = '오전 09:30. 창구에 “직원: 접수 마감” 팻말이 걸려 있다. 주소는 https://example.com이다.';
+  const line = '여기 보세요. 직원: 접수 마감이라고 쓰였네요.';
+  const source = `${action} 소리: "${line}"직원: 「아직 열려 있어요.」`;
+  const p = project(t, '원문 유형: 확정 대본\n제작 범위: 콘티만', source);
+  json(p.file('outline.json'), { characters: [{ id: 'C01', name: '소리' }, { id: 'C02', name: '직원' }] });
+  const flow = [{ action }, { speaker: 'C01', line }, { speaker: 'C02', line: '아직 열려 있어요.' }];
+  json(p.file('script.json'), { episodes: [{ ep: 1, scenes: [{ flow }] }] });
+  assert.equal(p.run().file, 'cast.json');
+});
+
+test('O03 따옴표가 있거나 없는 한 문단에서 띄어 쓴 배역명과 대사 사이 지문을 구분한다', t => {
+  const action = '창구 문이 열린다.', pause = '직원이 시계를 본다.';
+  const ask = '오늘이죠?', answer = '네, 오늘이에요.';
+  for (const source of [
+    `${action} 주 노인 “${ask}” ${pause} 소은 「${answer}」`,
+    `${action} 주 노인：${ask} ${pause} 소은: ${answer}`,
+  ]) {
+    const p = project(t, '원문 유형: 확정 대본\n제작 범위: 콘티만', source);
+    json(p.file('outline.json'), { characters: [{ id: 'C01', name: '주 노인' }, { id: 'C02', name: '소은' }] });
+    const flow = [{ action }, { speaker: 'C01', line: ask }, { action: pause }, { speaker: 'C02', line: answer }];
+    json(p.file('script.json'), { episodes: [{ ep: 1, scenes: [{ flow }] }] });
+    assert.equal(p.run().file, 'cast.json', source);
+  }
+});
+
 test('O03 구작에서 촬영 대본만 고친 경우 이전 콘티와 합본을 보완 대상으로 돌린다', t => {
   const p = project(t, '경로: Higgsfield');
   p.copy(...Object.keys(fixtures));
