@@ -501,7 +501,7 @@ async function runProject(project, options) {
   if (!result.route && existsSync(join(project, '제작요청.md'))) {
     try { result.route = projectRoute(project, readText(join(project, '제작요청.md'))); } catch { /* 원래 읽기 오류를 전달한다. */ }
   }
-  if (result.route === 'higgsfield') result.destination ??= photoDestination.higgsfield;
+  if (result.route === 'higgsfield' && result.stage !== '참조 이미지') result.destination ??= photoDestination.higgsfield;
   if (result.stage === '자료 준비' && result.file === 'source.txt') result.announcement = result.next;
   const actor = result.actor ?? (result.stage === '완성' ? 'user' : 'agent');
   const file = [result.resultFile, result.edits?.[0]?.clip, result.file, result.upload, result.handoff?.[0], done.includes('final.mp4') && 'final.mp4']

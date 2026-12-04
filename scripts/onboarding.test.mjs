@@ -268,8 +268,13 @@ for (const [label, initialRoute] of [['기본 경로', ''], ['Higgsfield 지정'
     assert.ok(existsSync(p.file(missing.student.promptFile)));
     assert.match(missing.student.announcement, /4장/);
     assert.ok(!missing.next.includes('Codex'));
-    const active = p.run('--session-images');
+    const active = p.run('--session-images', '--browser-input');
+    assert.equal(active.stage, '참조 이미지');
     assert.equal(active.actor, 'agent');
+    assert.match(active.next, /현재 세션에 연결된 이미지 생성 도구/);
+    assert.equal(active.destination, undefined);
+    assert.equal(active.student.destination, undefined);
+    assert.equal(active.skill, undefined);
     const first = active.manual.saveAs;
     writeFileSync(first, png);
     assert.ok(!p.run().images.some(i => i.file === first));
