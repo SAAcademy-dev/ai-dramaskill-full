@@ -301,12 +301,11 @@ export function advanceHiggsfield(project, request, browser, plan, episode, inpu
   const cuts = shots.map(shot => shot.cut);
   const generationInput = { receipt: { ...receipt.data, projectUrl: receipt.projectUrl }, cuts, resolution };
   let generation = higgsfieldGeneration(project, generationInput);
-  const clipsReady = generation.clipsReady && readRecord(project, confirmationFile)?.kind === 'clips';
   const intake = receiveHiggsfield(project, { source: requestField(request, '받은 영상')?.replaceAll('\\', '/'), episode, shots,
     version: expected.version, receipt: [receipt.projectUrl, receipt.data.requestId || receipt.data.resultUrl], destination,
-    ready: ['ready', 'exported'].includes(receipt.data.lastStage) || clipsReady, generationPending: receipt.data.lastStage === 'planned' });
-  const returned = intake?.received ? cuts : intake?.media?.filter(file => file.kind === 'clip' && cuts.includes(file.cut)).map(file => file.cut);
-  if (returned?.length) generation = higgsfieldGeneration(project, { ...generationInput, returned });
+    ready: ['ready', 'exported'].includes(receipt.data.lastStage), readyJobs: generation.readyJobs, generationPending: receipt.data.lastStage === 'planned' });
+  const localCuts = [...new Set(intake?.media?.filter(file => file.kind === 'clip' && cuts.includes(file.cut)).map(file => file.cut))];
+  if (localCuts.length || intake?.confirmedCuts?.length) generation = higgsfieldGeneration(project, { ...generationInput, localCuts, confirmedCuts: intake.confirmedCuts });
   if (intake?.received) {
     save(project, delivery, provenance(project, expected, intake.files, intake.source));
     return intake;

@@ -202,6 +202,18 @@ function clipPlans(files, groups, media, shots) {
   return numbers.map(group => group.map(n => byNumber.get(n)));
 }
 
+// 같은 작업 ID는 확인한 파일 하나의 컷 묶음 안에서만 공유할 수 있다.
+function allClipJobsReady(plans, readyJobs) {
+  if (!plans?.length || !readyJobs) return false;
+  const used = new Set();
+  for (const group of plans) {
+    const id = readyJobs[group[0].cut];
+    if (!id || used.has(id) || !group.every(({ cut }) => readyJobs[cut] === id)) return false;
+    used.add(id);
+  }
+  return true;
+}
+
 export function higgsfieldRangeHash(project, shots, selection = readRecord(project, confirmationFile)) {
   if (selection?.kind !== 'clips' || !shots?.length) return fileHash(projectFile(project, rangesFile));
   const ranges = readRecord(project, rangesFile) ?? {};
@@ -220,7 +232,7 @@ export function higgsfieldRangeHash(project, shots, selection = readRecord(proje
 }
 
 // 원본 영상·ZIP은 읽기만 한다. 실제 파일과 회차를 대조한 기록이 맞아야 합본으로 진행한다.
-export function receiveHiggsfield(project, { source, episode, shots, version, receipt, destination, ready, generationPending = false }) {
+export function receiveHiggsfield(project, { source, episode, shots, version, receipt, destination, ready, readyJobs, generationPending = false }) {
   const paths = source ? [source] : sources(project);
   if (paths.length > 1) return { stage: '수신 파일 선택', candidates: paths,
     next: '이번 회차에서 받은 ZIP이나 풀어 둔 폴더 하나를 확인하세요.' };
@@ -267,6 +279,11 @@ export function receiveHiggsfield(project, { source, episode, shots, version, re
     if (partial) {
       if (generationPending && unknown.length) return { ...details, stage: '클립 대조', file: unknown[0].file, destination,
         next: `받은 ${unknown[0].name}을 열어 어느 회차의 몇 번 컷인지 확인하고 해당 번호로 연결하세요.` };
+      const readyIds = shots.map(s => readyJobs?.[s.cut]);
+      if (media.every(m => m.kind === 'clip') && readyIds.every(Boolean) && new Set(readyIds).size === media.length && media.length < shots.length) {
+        return { ...details, stage: '클립 대조', resultFile: media[0].file, destination,
+          next: `받은 클립 ${media.length}개(${media.map(m => m.name).join(', ')})를 열어 파일마다 이어지는 콘티 컷 묶음과 순서를 확인하세요.` };
+      }
       mkdirSync(projectFile(project, supplementDir), { recursive: true });
       return { ...details, stage: '영상 수신', missingCuts: missing, supplementDir, destination,
         next: `받은 클립과 기존 프로젝트의 ${episode}화 ${missing[0]}번 컷을 대조해 빠진 컷만 받으세요.` };
@@ -276,11 +293,13 @@ export function receiveHiggsfield(project, { source, episode, shots, version, re
       next: whole.length ? `받은 영상이 기존 프로젝트의 ${episode}화 완성본인지 재생해 확인하세요.`
         : `받은 클립을 재생해 ${episode}화 콘티의 컷 순서와 대조하세요.` };
   }
-  if (!ready) return { stage: '준비 상태 확인', destination, next: `기존 프로젝트에서 ${episode}화의 모든 클립이 Ready인지 확인하세요.` };
   const inputs = files.map(f => projectFile(project, f));
   const final = projectFile(project, 'final.mp4');
   const infos = files.map(f => mediaProbe(project, f));
-  if (existsSync(final)) return { stage: '기존 합본 보관', file: 'final.mp4', next: '확인한 새 회차를 저장할 수 있도록 기존 합본을 이전 판본으로 보관하세요.' };
+  const confirmedCuts = shots.map(shot => shot.cut);
+  if (!ready && !allClipJobsReady(plans, readyJobs)) return { stage: '준비 상태 확인', confirmedCuts, destination,
+    next: `기존 프로젝트에서 ${episode}화의 모든 클립이 Ready인지 확인하세요.` };
+  if (existsSync(final)) return { stage: '기존 합본 보관', confirmedCuts, file: 'final.mp4', next: '확인한 새 회차를 저장할 수 있도록 기존 합본을 이전 판본으로 보관하세요.' };
   if (checked.kind === 'episode') {
     const tmp = mkdtempSync(join(project, '.episode-'));
     try {
@@ -299,11 +318,11 @@ export function receiveHiggsfield(project, { source, episode, shots, version, re
       const reason = editRangeIssue(infos[i], ranges[i], plannedSeconds);
       if (reason) edits.push({ card, cuts: group.map(s => s.cut), clip: files[i], plannedSeconds, sourceSeconds: infos[i].duration, reason });
       const sound = (!reason || !infos[i].audio) && clipDialogueIssue(infos[i], ranges[i], group);
-      if (sound) return { stage: '수정 필요', file: files[i], next: `${episode}화 ${sound}` };
+      if (sound) return { stage: '수정 필요', confirmedCuts, file: files[i], next: `${episode}화 ${sound}` };
     }
-    if (edits.length) return { stage: '클립 편집', edits, file: rangesFile, next: `${edits[0].card}번 클립을 재생해 콘티에서 쓸 시작과 끝을 확인하세요.` };
+    if (edits.length) return { stage: '클립 편집', confirmedCuts, edits, file: rangesFile, next: `${edits[0].card}번 클립을 재생해 콘티에서 쓸 시작과 끝을 확인하세요.` };
     joinClips(final, inputs, ranges, plans);
   }
-  return { received: true, freshlyJoined: checked.kind === 'clips', source: selected || inbox,
+  return { received: true, confirmedCuts, freshlyJoined: checked.kind === 'clips', source: selected || inbox,
     files: [...new Set([...(selected && !statSync(projectFile(project, selected)).isDirectory() ? [selected] : []), ...files])] };
 }

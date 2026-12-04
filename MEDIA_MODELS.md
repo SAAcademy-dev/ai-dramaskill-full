@@ -47,6 +47,8 @@ node scripts/generate-images.mjs "output/my-drama" --model codex
 
 영상 생성의 기본 해상도는 **720p**이고 사용자가 지정한 화질을 우선합니다. 모델별로 가능한 생성 해상도를 화면이나 모델 설정에서 확인하세요. 직접 선택할 때는 같은 해상도의 **생성당 크레딧이나 초당 단가**, **한 번에 만들 수 있는 길이**, **인물·장소 참조와 오디오 지원**을 확인하세요. 한국어 대사와 화자 구분은 실제로 생성한 클립에서 검토합니다.
 
+### Higgsfield 생성 경로
+
 Higgsfield Short Drama Studio의 **Generate all**은 새 회차의 컷을 한 번에 생성합니다. 공식 CLI를 선택하면 에이전트가 지원 모델·해상도와 `generate cost`의 비용을 확인하고 미접수 컷별로 제출해 각 요청 ID를 저장합니다. CLI는 컷마다 비용이 발생합니다. 응답이 끊기면 `higgsfield generate get <작업 ID>`로 조회합니다. Studio에서 이어갈 때는 개별 Kling·CLI 작업과 회차의 컷을 대조하세요. [Studio 회차 생성](https://higgsfield.ai/blog/how-to-make-ai-short-drama-series) · [CLI 사용법](https://higgsfield.ai/blog/higgsfield-cli)
 
 Enterprise Supercomputer 프로젝트를 사용하는 팀은 **Agent mode → Generate without asking**에서 해당 프로젝트의 생성 승인 방식을 정할 수 있습니다. 수강생의 기본 경로인 Short Drama Studio에서는 Episodes의 회차 생성 버튼을 사용합니다. [Enterprise 프로젝트 설정](https://higgsfield.ai/enterprise-help-center/manage-account/projects)
