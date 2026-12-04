@@ -253,7 +253,7 @@ test('검수한 회차의 선택 대본·배우·접수·클립·구간·참고�
     { ep: 2, scenes: [{ flow: [{ speaker: '다른 배우', line: '다른 회차' }] }] }] };
   write('storyboard.json', board);
   write('script.json', script);
-  sample(path('final.mp4'), 1);
+  sample(path('final.mp4'), 1, '24', ...whiteAt(0));
   const image = 'images/배우-sheet.png';
   write(image, '이미지 바이트 A');
   const regFile = 'image-registration-higgsfield.json';

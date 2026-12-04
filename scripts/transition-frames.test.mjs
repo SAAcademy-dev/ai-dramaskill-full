@@ -4,11 +4,27 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import test from 'node:test';
-import { captureFrameSheets, captureTransitions } from './transition-frames.mjs';
+import { captureFrameSheets, captureTransitions, isEntirelyBlack } from './transition-frames.mjs';
 import { inspectFrameSheets } from './test-support/inspect-frame-sheets.mjs';
 
 const ffmpeg = (...args) => execFileSync('ffmpeg', ['-nostdin', '-v', 'error', ...args]);
 const reviewId = 'a'.repeat(64);
+
+test('전체 암전만 걸러내고 마지막 프레임의 작은 유색 영역도 보존한다', t => {
+  const project = mkdtempSync(join(tmpdir(), 'black-review-'));
+  t.after(() => rmSync(project, { recursive: true, force: true }));
+  const black = join(project, 'black.mp4');
+  ffmpeg('-f', 'lavfi', '-i', 'color=black:s=32x32:r=5:d=1', '-c:v', 'libx264', black);
+  assert.equal(isEntirelyBlack(black, 0), true);
+  for (const highlight of [false, true]) {
+    const file = join(project, `rgb-${highlight}.mp4`);
+    const pixels = Buffer.alloc(32 * 32 * 3 * 5);
+    if (highlight) pixels[pixels.length - 1] = 16;
+    execFileSync('ffmpeg', ['-v', 'error', '-f', 'rawvideo', '-pixel_format', 'rgb24', '-video_size', '32x32',
+      '-framerate', '5', '-i', 'pipe:0', '-c:v', 'libx264rgb', '-crf', '0', file], { input: pixels });
+    assert.equal(isEntirelyBlack(file, 0), !highlight);
+  }
+});
 
 test('가변 프레임의 실제 PTS로 전환 경계 양쪽의 서로 다른 화면을 추출한다', t => {
   const project = mkdtempSync(join(tmpdir(), '전환 검수-'));

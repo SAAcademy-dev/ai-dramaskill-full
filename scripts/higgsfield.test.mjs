@@ -735,11 +735,11 @@ test('H04 · 외부 합본과 실제 선택 대본을 함께 식별하고 다른
   const p = project(t, { bare: true });
   mkdirSync(p.path(dir), { recursive: true });
   const selected = dir + 'script.generated.txt';
-  p.write(selected, '검정 화면');
-  p.write('source.txt', '검정 화면');
-  p.json('script.json', { episodes: [{ ep: 1, scenes: [{ flow: [{ action: '검정 화면' }] }] }] });
-  p.json('storyboard.json', { episodes: [{ ep: 1, segments: [{ sceneIndex: 1, cuts: [{ action: '검정 화면', beats: [1, 1], seconds: 1 }] }] }] });
-  video(p.path('final.mp4'), 'black', 1);
+  p.write(selected, '흰 화면');
+  p.write('source.txt', '흰 화면');
+  p.json('script.json', { episodes: [{ ep: 1, scenes: [{ flow: [{ action: '흰 화면' }] }] }] });
+  p.json('storyboard.json', { episodes: [{ ep: 1, segments: [{ sceneIndex: 1, cuts: [{ action: '흰 화면', beats: [1, 1], seconds: 1 }] }] }] });
+  video(p.path('final.mp4'), 'white', 1);
   p.request('업로드 대본: script.generated.txt');
   const old = p.advance();
   assert.equal(old.stage, '합본 판본 대조');
@@ -748,19 +748,19 @@ test('H04 · 외부 합본과 실제 선택 대본을 함께 식별하고 다른
   assert.equal(review.stage, '검수 대기');
   assert.equal(p.advance().id, review.id);
   assert.ok(higgsfieldReviewFiles(p.folder, p.text('제작요청.md')).includes(selected));
-  const note = '0~1초의 검은 화면과 시험음을 확인했다.';
-  const notes = { id: review.id, transitions: [], noTransitionReason: '1초간 같은 검은 화면이 이어진다.',
+  const note = '0~1초의 흰 화면과 시험음을 확인했다.';
+  const notes = { id: review.id, transitions: [], noTransitionReason: '1초간 같은 흰 화면이 이어진다.',
     cutReviews: [{ cut: 1, start: 0, end: 1, reviewer: '합성 영상 대조', status: '확인', note, heard: [] }],
     ...Object.fromEntries(Object.keys(review.checks).filter(key => key !== 'frames').map(key => [key, { status: '확인', note }])) };
   p.json('최종검수.json', notes);
   const frames = p.advance();
   assert.equal(frames.stage, '검수 대기');
   assert.equal(frames.frameEvidence.count, 24);
-  notes.frames = inspectFrameSheets(p.folder, frames.frameEvidence, (n, pixels) => assert.ok(pixels.every(v => v < 5), `${n}번 검은 화면`));
+  notes.frames = inspectFrameSheets(p.folder, frames.frameEvidence, (n, pixels) => assert.ok(pixels.every(v => v > 245), `${n}번 흰 화면`));
   p.json('최종검수.json', notes);
   assert.equal(p.advance().stage, '완성');
   const approved = readFileSync(p.path('final.mp4'));
-  video(p.path('교체.mp4'), 'white', 1);
+  video(p.path('교체.mp4'), 'blue', 1);
   copyFileSync(p.path('교체.mp4'), p.path('final.mp4'));
   const replaced = p.advance();
   assert.equal(replaced.stage, '검수 대기');

@@ -2,6 +2,16 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
+export function isEntirelyBlack(video, videoIndex) {
+  // RGB 세 채널 중 하나라도 8비트 값 3을 넘는 픽셀이 있으면 그 첫 프레임에서 검사를 끝낸다.
+  const filter = 'format=gbrp,extractplanes=r+g+b[r][g][b];[r][g][b]vstack=inputs=3,'
+    + 'bbox=min_val=3,metadata=mode=select:key=lavfi.bbox.w,crop=1:1';
+  const pixel = execFileSync('ffmpeg', ['-nostdin', '-v', 'error', '-xerror', '-i', video,
+    '-map', `0:${videoIndex}`, '-vf', filter, '-fps_mode', 'passthrough', '-frames:v', '1',
+    '-pix_fmt', 'gray', '-f', 'rawvideo', 'pipe:1'], { windowsHide: true });
+  return pixel.length === 0;
+}
+
 function timecode(seconds) {
   const ms = Math.round(seconds * 1000);
   const pad = value => String(value).padStart(2, '0');
