@@ -2124,11 +2124,12 @@ const USAGE = `novel-storyboard.mjs — novel-storyboard 스킬의 결정적 도
          [--shots <카드 디렉터리>]             보고서 「레시피」 열에 카드 이름과 권장 숏 사이즈／카메라 무빙과의 차이를 표시
          [--constraints <file>]               Seedance 전역 제약, 한 줄에 하나(자막 없음·다인원 쌍둥이 금지는 프로그램이 추가)
   export <sb.json> --script <script.json>     제작 패키지 내보내기, 세그먼트마다 폴더 하나
-         [--protocol h3|seedance|flow|higgsfield|handoff]
-         [--episode 회차]                     Flow 자료·검증의 대상 회차. Flow 모델은 --model, 입력 모드는 --mode
-         [--resolution 해상도]                Flow·Higgsfield·Seedance 생성 해상도. 기본 720p
+         [--protocol h3|seedance|higgsfield|handoff|common]
+         [--episode 회차]                     내보낼 콘티의 회차
+         [--resolution 해상도]                Higgsfield·Seedance 생성 해상도. 기본 720p
                                               h3(기본): <세그먼트 ID>/prompt.md + f1..fN.png, 루트에 manifest.json
                                               seedance: <세그먼트 ID>/seedance.md + 첨부, 루트에 seedance-manifest.json
+                                              higgsfield 또는 handoff: 회차 대본·배역표·컷별 확인표, common: 대본과 콘티만 저장
          [--out .]                            출력 디렉터리
          [--frames <dir>]                     여기서 <세그먼트 ID>/f<컷 순번>.png 를 패키지로 복사. 없으면 패키지 안에 이미 있는 이미지만 인정
          [--images <dir>]                     Seedance 참조 이미지 경로용 설정화 디렉터리(기본 ./images), 찾으면 패키지로 복사
@@ -2203,28 +2204,6 @@ function keepPrevious(file, bytes) {
     if (error.code !== 'EEXIST') throw error;
     if (!readFileSync(previous).equals(bytes)) throw new Error(`직접 편집한 이전 자료를 보관한 뒤 다시 실행하세요: ${previous}`);
   }
-}
-
-function saveFlowGuide(path, content) {
-  const hash = text => createHash('sha256').update(text).digest('hex');
-  const base = resolve(path, '..', '.flow-base.sha256');
-  const current = existsSync(path) ? readFileSync(path) : null;
-  if (current && !current.equals(Buffer.from(content)) &&
-      (!existsSync(base) || readFileSync(base, 'utf8') !== hash(current))) {
-    const candidate = resolve(path, '..', 'flow.generated-' + hash(content).slice(0, 16) + '.md');
-    if (!existsSync(candidate)) writeFileSync(candidate, content, { flag: 'wx' });
-    else if (!readFileSync(candidate).equals(Buffer.from(content))) throw new Error(`비교 자료에 편집 내용이 있습니다. 원본과 함께 보관한 뒤 다시 실행하세요: ${candidate}`);
-    return candidate;
-  }
-  if (!current || !current.equals(Buffer.from(content))) {
-    const clips = resolve('clips', 'flow');
-    if (current && (existsSync(resolve('final.mp4')) || existsSync(clips) && readdirSync(clips).some(name => /(?:\.mp4|\.job\.txt)$/i.test(name)))) {
-      keepPrevious(path, current);
-    }
-    writeFileSync(path, content);
-  }
-  if (!existsSync(base) || readFileSync(base, 'utf8') !== hash(content)) writeFileSync(base, hash(content));
-  return null;
 }
 
 async function main(argv) {
@@ -2335,42 +2314,22 @@ async function main(argv) {
 
   if (cmd === 'export') {
     const [path] = rest;
-    if (!path) throw new Error('사용법: export <storyboard.json> --script <script.json> [--protocol h3|seedance|flow|higgsfield|handoff] [--out h3] [--frames <dir>] [--images <dir>] [--lang ko]');
+    if (!path) throw new Error('사용법: export <storyboard.json> --script <script.json> [--protocol h3|seedance|higgsfield|handoff|common] [--out h3] [--frames <dir>] [--images <dir>] [--lang ko]');
     const board = episodeBoard(readJson(path), rest);
     const ctx = loadCtx(rest);
     if (!ctx.script) throw new Error('대본 없는 콘티는 의미가 없습니다 — --script <script.json> 이 필요합니다');
     const dir = flag(rest, '--out', '.');
     const exportLang = flag(rest, '--lang');
     const protocol = flag(rest, '--protocol', 'h3');
-    if (!['h3', 'seedance', 'flow', 'higgsfield', 'handoff'].includes(protocol)) throw new Error(`--protocol 은 h3, seedance, flow, higgsfield, handoff 중 하나, 실제 값은 ${protocol}`);
-    if (['flow', 'higgsfield', 'handoff'].includes(protocol)) {
-      // 넘김 패키지: 사용자가 Google Flow / Higgsfield Studio 화면에 붙여넣을 자료. handoff = 둘 다.
+    if (!['h3', 'seedance', 'higgsfield', 'handoff', 'common', 'flow'].includes(protocol)) throw new Error(`알 수 없는 내보내기 형식: ${protocol}`);
+    if (['higgsfield', 'handoff', 'common', 'flow'].includes(protocol)) {
       const { handoffFiles } = await import('./handoff.mjs');
-      const imagesFlag = flag(rest, '--images', 'images');
-      const sheets = resolve(imagesFlag);
+      const imagesDir = flag(rest, '--images', 'images');
       const pack = handoffFiles(board, ctx.script, {
-        names: namer(ctx), ctx, dir, protocol, imagesDir: imagesFlag,
+        names: namer(ctx), ctx, dir, protocol, imagesDir,
         style: flag(rest, '--style'), resolution: flag(rest, '--resolution', '720p'),
-        model: flag(rest, '--model'), plan: flag(rest, '--plan', ''), mode: flag(rest, '--mode'),
-        references: (flag(rest, '--references', '')).split(',').map(s => s.trim()).filter(Boolean),
-        registration: protocol !== 'higgsfield' && flag(rest, '--registration') ? readJson(flag(rest, '--registration')) : null,
-        inputOnly: rest.includes('--input-only'),
-        target: rest.includes('--cut') ? { type: 'cut', number: Number(flag(rest, '--cut')) }
-          : rest.includes('--card') ? { type: 'card', number: Number(flag(rest, '--card')) } : null,
-        fileExists: file => existsSync(resolve(file)),
-        sheetExists: (file) => existsSync(join(sheets, file)),
+        sheetExists: file => existsSync(resolve(imagesDir, file)),
       });
-      // 수강생이 직접 고친 입력 문장을 보존하고, 대조 전에는 매니페스트도 갱신하지 않는다.
-      const guide = pack.files.find(f => f.path.endsWith('flow/flow.md'));
-      let guideConflict;
-      if (guide) {
-        mkdirSync(resolve(guide.path, '..'), { recursive: true });
-        guideConflict = saveFlowGuide(guide.path, guide.content);
-        if (guideConflict) {
-          console.log(`FLOW_GUIDE_CONFLICT ${guideConflict}`);
-          if (protocol === 'flow') return;
-        }
-      }
       if (pack.higgsfield) {
         const { publishHiggsfield } = await import('./higgsfield-files.mjs');
         const state = publishHiggsfield(resolve(dir, 'higgsfield'), pack.higgsfield, {
@@ -2378,21 +2337,15 @@ async function main(argv) {
         });
         if (!state.upload) console.log(`기존 대본을 보존했습니다. 현재 콘티의 대본: ${state.current}`);
       }
-      for (const f of pack.files) {
-        if (f === guide || guideConflict && f.path.endsWith('flow/flow-manifest.json')) continue;
-        if (f.path.startsWith(dir === '.' ? 'higgsfield/' : `${dir}/higgsfield/`)) continue;
-        mkdirSync(resolve(f.path, '..'), { recursive: true });
-        if (basename(f.path) === '대본과-콘티.txt' && existsSync(f.path)) {
-          const previous = readFileSync(f.path);
-          if (previous.equals(Buffer.from(f.content))) continue;
-          keepPrevious(f.path, previous);
-        }
-        writeFileSync(resolve(f.path), f.content, 'utf8');
+      const sheet = pack.files[0];
+      const previous = existsSync(sheet.path) ? readFileSync(sheet.path) : null;
+      if (!previous || !previous.equals(Buffer.from(sheet.content))) {
+        mkdirSync(resolve(sheet.path, '..'), { recursive: true });
+        if (previous) keepPrevious(sheet.path, previous);
+        writeFileSync(sheet.path, sheet.content);
       }
-      console.log(`✓ 대본과 콘티(교안 2쪽 형식) → ${resolve(dir, '대본과-콘티.txt')}`);
-      if (protocol !== 'higgsfield') console.log(`✓ 경로 A Google Flow 컷 카드 ${pack.flow.cards.length}개 → ${resolve(dir, 'flow', 'flow.md')}`);
-      if (protocol !== 'flow') console.log(`✓ 경로 B Higgsfield 올릴 대본·입력표·확인표 → ${resolve(dir, 'higgsfield')}/`);
-      for (const card of pack.flow?.cards ?? []) if (card.issue) console.log(`⚠️ ${card.ep}화 카드 ${card.number} · ${card.issue}`);
+      console.log(`✓ 대본과 콘티 → ${resolve(sheet.path)}`);
+      if (pack.higgsfield) console.log(`✓ Higgsfield에 올릴 대본·입력표·확인표 → ${resolve(dir, 'higgsfield')}/`);
       return;
     }
     // 스토리보드의 위치는 사용자가 지정합니다. --frames가 주어지면 발견된 스토리보드가 패키지에 복사되며 사용자는 이를 수동으로 먼저 넣을 필요가 없습니다.

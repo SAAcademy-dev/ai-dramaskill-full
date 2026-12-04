@@ -102,20 +102,17 @@ test('같은 작품의 서비스 전용 자료와 수동 메모는 경로를 바
   const commonHash = fileHash(p.path(common));
 
   p.write('제작요청.md', '경로: Google Flow\n제작 범위: 자료만\n업로드 대본: 사용하지 않는 파일.txt');
-  const flow = p.advance();
-  assert.equal(flow.stage, '넘김 자료');
-  assert.ok(flow.done.every(name => !/higgsfield|seedance/.test(name)));
-  const guide = 'production/flow/flow.md';
-  assert.ok(flow.handoff.includes(guide));
-  const saved = 'production/대본과-콘티.previous-' + commonHash.slice(0, 16) + '.txt';
-  assert.equal(fileHash(p.path(saved)), commonHash);
-  for (const [file, hash] of hfFiles) assert.equal(fileHash(p.path(file)), hash, file);
-  p.write(guide, Buffer.from('\uFEFF' + p.text(guide) + '\r\n촬영 담당 메모', 'utf16le'));
-  const flowFiles = [guide, 'production/flow/flow-manifest.json'].map(file => [file, fileHash(p.path(file))]);
-
+  const archived = p.advance();
+  assert.equal(archived.stage, '제작 경로 전환');
+  assert.equal(archived.actor, 'user');
+  assert.ok(!archived.upload && !archived.skill);
+  assert.ok(!existsSync(p.path('production/flow')));
+  for (const [file, hash] of [...originals, ...hfFiles, [common, commonHash]]) assert.equal(fileHash(p.path(file)), hash, file);
   p.request('Flow 첨부: 이 경로에서 사용하지 않는 설정');
   assert.equal(p.advance().stage, '영상 수신');
-  for (const [file, hash] of [...originals, ...flowFiles, ...hfFiles, [saved, commonHash]]) assert.equal(fileHash(p.path(file)), hash, file);
+  for (const [file, hash] of [...originals, ...hfFiles]) assert.equal(fileHash(p.path(file)), hash, file);
+  const saved = 'production/대본과-콘티.previous-' + commonHash.slice(0, 16) + '.txt';
+  assert.equal(fileHash(p.path(saved)), commonHash);
   assert.ok(!existsSync(p.path('production/seedance-manifest.json')));
 });
 

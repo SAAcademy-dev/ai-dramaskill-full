@@ -1,13 +1,4 @@
-/**
- * 생성 서비스에 넘길 자료(넘김 패키지). 수업 교안의 두 경로와 같은 순서·형식으로 만든다.
- *
- * - 공통 자료(교안 2쪽): 컷 번호, 컷 제목, 행동 또는 「화자 “대사”」, 컷이 바뀌어도 유지할 모습.
- * - 경로 A, Google Flow(교안 3쪽): 클립 한 번에 담을 콘티 컷과 지정된 참조 사진을 카드로 묶는다.
- *   입력창에는 「때와 장소. 행동. 카메라. 첨부한 얼굴과 옷을 유지한다. 대사 또는 소리」 문장.
- * - 경로 B, Higgsfield Short Drama Studio(교안 4쪽): 대본 파일, Cast & World 입력표, 초안 확인표.
- *
- * 결정적 변환만 한다(모델 호출 없음). 문장은 콘티의 shot 본문과 대본 대사를 그대로 옮긴다.
- */
+/** 콘티에서 공통 편집표와 Higgsfield에 올릴 회차 자료를 만든다. */
 
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { CAMERA_MOVES_KO, SHOT_SIZES, dialogueDirection, expandScript, lineSpeech, slug } from './novel-storyboard.mjs';
@@ -223,7 +214,7 @@ function shotActions(shot) {
   return actions;
 }
 
-/** 교안 2쪽 「공통 자료 / 대본과 콘티」 텍스트. */
+/** 대본과 콘티를 컷 순서대로 정리한 공통 편집표. */
 export function commonSheet(board, cuts, { names, ctx = {} } = {}) {
   const title = clean(board?.source) || '작품';
   const shots = cuts.flatMap(c => c.shots ?? [c]);
@@ -233,7 +224,7 @@ export function commonSheet(board, cuts, { names, ctx = {} } = {}) {
     for (const { shot, label } of shotTimeline(shots.filter(c => c.ep === ep))) {
       const action = [sentence(shot.where), sentence(shot.action)].filter(Boolean).join(' ');
       const speech = shot.lines.map(l => `${l.speaker} “${l.text}”`).join(' / ') || '대사 없음.';
-      t.push([`${label} (${shot.cut.seconds}초) · ${shot.title}`, action, speech].filter(Boolean).join(' | '));
+      t.push([`${label} (${shot.cut.seconds}초) · ${shot.title}`, action, speech, ...shotDirections(shot)].filter(Boolean).join(' | '));
     }
     t.push('');
   }
@@ -321,7 +312,7 @@ export function flowCardMarkdown(card, { directory, inputOnly = false, projectUr
   return rows.join('\n');
 }
 
-/** 경로 A — Google Flow 카드(카드 하나에 클립 하나). */
+/** 기존 Flow 작품의 컷 카드를 재현할 때 사용한다. */
 export function flowHandoff(board, script, options = {}) {
   const { names, ctx = {}, sheetExists = () => false, fileExists = () => false, imagesDir = 'images',
     references = [], registration, target, model, plan = '', mode, resolution = '720p', dir = '.', inputOnly = false } = options;
@@ -395,7 +386,7 @@ export function flowHandoff(board, script, options = {}) {
 }
 
 
-/** 경로 B — Higgsfield Short Drama Studio: 올릴 대본, Cast & World 입력표, 초안 확인표. */
+/** Higgsfield Short Drama Studio: 올릴 대본, Cast & World 입력표, 초안 확인표. */
 export function higgsfieldHandoff(board, script, { names, ctx = {}, sheetExists = () => false, imagesDir = 'images', episode, style, resolution = '720p' } = {}) {
   const allCuts = flattenCuts(board, script, names);
   const cuts = episode === undefined ? allCuts : allCuts.filter(c => c.ep === episode);
@@ -439,7 +430,7 @@ export function higgsfieldHandoff(board, script, { names, ctx = {}, sheetExists 
   block('Locations', places, artScenes, names.scene);
   block('Props', props, artProps, names.prop);
 
-  const ck = [`# ${heading} · 초안 확인표`, ''];
+  const ck = [`# ${heading} · 초안 확인표`, '', CLIP_REVIEW, ''];
   ck.push('**Episodes → Plan episode** · 계획 비용을 확인한 뒤 계획을 여세요. 컷별 프롬프트·배역·대사 순서를 아래 콘티와 대조하세요.', '',
     higgsfieldGeneration(board?.aspectRatio || '16:9', resolution), '');
   for (const c of cuts) {
@@ -504,6 +495,8 @@ function higgsfieldGeneration(ratio, resolution) {
   ].join('\n\n');
 }
 
+const CLIP_REVIEW = '각 컷을 소리 켜고 재생하세요. 같은 인물이 나오는 앞 컷과 이어 들어 목소리를 확인하고, 실제 화자·대사와 화면 속 인물·장소·행동을 콘티와 대조하세요. 다른 부분은 컷 번호와 함께 기록하고 해당 컷만 수정한 뒤 다시 재생하세요.';
+
 export function higgsfieldGuide({ heading, ratio, style, resolution = '720p' }, { upload = 'script.txt', current = 'script.txt', other = 'script.txt',
   castWorld = 'cast-world.md', checklist = 'checklist.md' } = {}) {
   const link = name => `[${name.replace(/[\\\[\]]/g, '\\$&')}](<${encodeURIComponent(name)}>)`;
@@ -513,29 +506,32 @@ export function higgsfieldGuide({ heading, ratio, style, resolution = '720p' }, 
   guide.push(`2. **대본 분석** · 화면 비율은 ${ratio}, 스타일은 ${style || '작품에서 정한 스타일'}입니다. Analyze script의 표시 비용을 확인한 뒤 분석하세요.`);
   guide.push(`3. **배역과 장소** · ${link(castWorld)}와 Cast & World를 대조하세요. 참조 시트를 준비할 때 표시 비용을 확인하고 준비가 끝나면 Continue to episodes를 누르세요.`);
   guide.push(`4. **회차 계획과 생성** · Episodes → Plan episode에서 비용을 확인하고, 컷별 프롬프트·배역·대사 순서를 ${link(checklist)}와 대조하세요.\n\n${higgsfieldGeneration(ratio, resolution)}\n`);
-  guide.push('5. **재생 확인과 내보내기** · 초안을 재생하세요. 이미 생성한 컷을 고쳐 달라는 요청이 있으면 History에서 그 컷의 결과와 재생성 비용을 확인하세요. 모든 클립이 Ready이면 Export → Download ZIP을 선택하고 받은 ZIP이나 풀어 둔 폴더 하나를 채팅에 넣으세요.');
+  guide.push(`5. **초안 재생과 내보내기** · ${CLIP_REVIEW} 이미 생성한 컷을 고쳐 달라는 요청이 있으면 History에서 그 컷의 결과와 재생성 비용을 확인하세요. 모든 클립이 Ready이면 Export → Download ZIP을 선택하고 받은 ZIP이나 풀어 둔 폴더 하나를 채팅에 넣으세요.`);
   guide.push('', '중단했으면 같은 계정의 My projects에서 기존 작품과 마지막 확인 단계를 찾으세요. 직접 수정한 대본과 확인표는 같은 폴더에 보존됩니다.');
   if (castWorld !== 'cast-world.md') guide.push(`기존 배역 메모 · ${link('cast-world.md')}`);
   if (checklist !== 'checklist.md') guide.push(`기존 컷별 확인 기록 · ${link('checklist.md')}`);
   return guide.join('\n') + '\n';
 }
 
-/** 두 경로의 파일 목록(경로는 dir 기준). */
 export function handoffFiles(board, script, opts = {}) {
+  if (opts.protocol === 'flow') throw new Error('Google Flow 신규 제작은 수업에서 제외했습니다. Higgsfield 회차 자료는 --protocol higgsfield로 내보내세요.');
   const dir = opts.dir && opts.dir !== '.' ? `${opts.dir}/` : '';
-  const flow = opts.protocol === 'higgsfield' ? null : flowHandoff(board, script, opts);
-  const hf = opts.protocol === 'flow' ? null : higgsfieldHandoff(board, script, opts);
+  if (opts.protocol === 'common') {
+    const cuts = flattenCuts(board, script, opts.names);
+    return { flow: null, higgsfield: null, files: [
+      { path: `${dir}대본과-콘티.txt`, content: commonSheet(board, cuts, opts) },
+    ] };
+  }
+  const hf = higgsfieldHandoff(board, script, opts);
   return {
-    flow,
+    flow: null,
     higgsfield: hf,
     files: [
-      { path: `${dir}대본과-콘티.txt`, content: flow?.common ?? hf.common },
-      ...(flow ? [{ path: `${dir}flow/flow.md`, content: flow.markdown },
-      { path: `${dir}flow/flow-manifest.json`, content: JSON.stringify(flow.cards, null, 2) + '\n' }] : []),
-      ...(hf ? [{ path: `${dir}higgsfield/README.md`, content: hf.guide },
+      { path: `${dir}대본과-콘티.txt`, content: hf.common },
+      { path: `${dir}higgsfield/README.md`, content: hf.guide },
       { path: `${dir}higgsfield/script.txt`, content: hf.script },
       { path: `${dir}higgsfield/cast-world.md`, content: hf.castWorld },
-      { path: `${dir}higgsfield/checklist.md`, content: hf.checklist }] : []),
+      { path: `${dir}higgsfield/checklist.md`, content: hf.checklist },
     ],
   };
 }

@@ -319,7 +319,7 @@ test('검수한 회차의 선택 대본·배우·접수·클립·구간·참고�
 
 test('외부 합본과 참고 원본을 함께 받을 때의 우선순위 및 명시한 다른 경로 재제작', t => {
   const { project, path, write, board } = fixture(t);
-  write('제작요청.md', '경로: Google Flow');
+  write('제작요청.md', '경로: 직접 생성(Seedance)');
   sample(path('final.mp4'), 2, '24', ...whiteAt(1));
   const original = readFileSync(path('final.mp4'));
   copyFileSync(path('final.mp4'), path('reference.mp4'));
