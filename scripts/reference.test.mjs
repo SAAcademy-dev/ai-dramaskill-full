@@ -165,7 +165,7 @@ test('작품 폴더에서 한 걸음씩: 받기 → 분석 → 채우기 → sou
   assert.ok(existsSync(path('얼굴교체-지시서.md')));
 });
 
-test('제작 명령은 설명 없이 받은 영상의 컷을 분석하고 경로 선택 후 기존 기록을 이어 쓴다', (t) => {
+test('제작 명령은 설명 없이 받은 영상의 컷을 분석하고 Higgsfield에서 기존 분석 기록을 이어 쓴다', (t) => {
   const project = mkdtempSync(join(tmpdir(), 'drama-reference-produce-'));
   t.after(() => rmSync(project, { recursive: true, force: true }));
   const path = (f) => join(project, f);
@@ -178,9 +178,10 @@ test('제작 명령은 설명 없이 받은 영상의 컷을 분석하고 경로
   threeCutVideo(path(filename));
   const original = readFileSync(path(filename));
   const first = produce();
-  assert.equal(first.stage, '경로 선택');
-  assert.equal(first.student.actor, 'user');
-  assert.equal(first.student.next, 'Google Flow로 만들까요, Higgsfield로 만들까요?');
+  assert.equal(first.stage, '레퍼런스 분석');
+  assert.equal(first.route, 'higgsfield');
+  assert.equal(first.student.actor, 'agent');
+  assert.match(first.student.destination, /higgsfield\.ai\/short-drama/);
   const ref = JSON.parse(readFileSync(path('reference.json'), 'utf8'));
   assert.equal(ref.reference.file, filename);
   assert.ok(Math.abs(ref.reference.duration - 7.5) < 0.05);
@@ -196,16 +197,11 @@ test('제작 명령은 설명 없이 받은 영상의 컷을 분석하고 경로
   const annotated = JSON.stringify(ref, null, 2);
   writeFileSync(path('reference.json'), annotated);
   assert.equal(produce().student.next, first.student.next);
-  for (const [service, destination] of [
-    ['Higgsfield', /https:\/\/higgsfield\.ai\/short-drama.*Cast & World/],
-    ['Google Flow', /https:\/\/flow\.google\.com\/.*Image/],
-  ]) {
-    writeFileSync(path('제작요청.md'), `경로: ${service}\n`);
-    const resumed = produce();
-    assert.equal(resumed.stage, '레퍼런스 분석');
-    assert.equal(resumed.student.actor, 'agent');
-    assert.match(resumed.student.destination, destination);
-  }
+  writeFileSync(path('제작요청.md'), '경로: Higgsfield\n');
+  const resumed = produce();
+  assert.equal(resumed.stage, '레퍼런스 분석');
+  assert.equal(resumed.student.actor, 'agent');
+  assert.match(resumed.student.destination, /higgsfield\.ai\/short-drama.*Cast & World/);
   assert.deepEqual(readFileSync(path(filename)), original);
   assert.equal(readFileSync(path('reference.json'), 'utf8'), annotated);
   writeFileSync(path('reference.json'), JSON.stringify(fill(ref), null, 2));

@@ -89,7 +89,7 @@ async function denied(project, method, target, code) {
 }
 
 test('운영체제가 작품 폴더나 자료 쓰기를 거부해도 이전 진행을 보존하고 다음 행동을 출력한다', async t => {
-  const p = project(t, '경로: Google Flow', '두 자리');
+  const p = project(t, '경로: Higgsfield', '두 자리');
   const fresh = p.file('새 작품');
   const creation = await denied(fresh, 'mkdirSync', fresh, 'EACCES');
   assert.equal(creation.student.file, undefined);
@@ -125,7 +125,7 @@ test('진행 기록의 임시 쓰기와 교체가 거부돼도 실제 대본을 
 });
 
 test('제작 보고서의 자식 명령이 쓰지 못한 파일을 확인하고 같은 폴더에서 복구한다', async t => {
-  const p = project(t, '경로: Google Flow\n제작 범위: 콘티만');
+  const p = project(t, '경로: Higgsfield\n제작 범위: 콘티만');
   p.run();
   const progress = readFileSync(p.file('progress.json'));
   p.copy(...Object.keys(fixtures));
@@ -139,7 +139,7 @@ test('제작 보고서의 자식 명령이 쓰지 못한 파일을 확인하고 
 });
 
 test('TXT 링크가 열려도 원본첨부 쓰기가 거부되면 기존 원문·진행을 보존한다', async t => {
-  const p = project(t, '경로: Google Flow', '기존 원문');
+  const p = project(t, '경로: Higgsfield', '기존 원문');
   p.run();
   const source = readFileSync(p.file('source.txt'));
   const progress = readFileSync(p.file('progress.json'));
@@ -151,7 +151,7 @@ test('TXT 링크가 열려도 원본첨부 쓰기가 거부되면 기존 원문�
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   t.after(() => new Promise(resolve => server.close(resolve)));
-  writeFileSync(p.file('제작요청.md'), `경로: Google Flow\n원문 링크: http://127.0.0.1:${server.address().port}/대본.txt`);
+  writeFileSync(p.file('제작요청.md'), `경로: Higgsfield\n원문 링크: http://127.0.0.1:${server.address().port}/대본.txt`);
   const blocked = await denied(p.dir, 'mkdirSync', p.file('원본첨부'), 'EROFS');
   assert.equal(requests, 1);
   assert.equal(blocked.student.file, 'source.txt');
@@ -164,18 +164,18 @@ test('TXT 링크가 열려도 원본첨부 쓰기가 거부되면 기존 원문�
 
 test('O01·O09·O10 첫 ZIP에서 대본과 제작 경로를 구별한다', t => {
   const readme = readText(join(root, 'README.md')).split('## 제작 흐름')[0];
-  for (const text of ['Windows', 'macOS', '압축 풀기', 'Node.js', '폴더 열기', '이 대본으로 Google Flow']) assert.ok(readme.includes(text));
+  for (const text of ['Windows', 'macOS', '압축 풀기', 'Node.js', '폴더 열기', '이 대본으로']) assert.ok(readme.includes(text));
   const p = project(t, '');
   writeFileSync(p.file('첨부한 원문.txt'), '두 자리\n');
   let s = p.run();
-  assert.equal(s.stage, '경로 선택');
+  assert.equal(s.route, 'higgsfield');
   assert.equal(readText(p.file('source.txt')), '두 자리\n');
-  assert.match(s.student.announcement, /컷별.*대본을 올려 회차/);
-  writeFileSync(p.file('제작요청.md'), '경로: Google Flow');
+  assert.equal(s.file, 'outline.json');
+  writeFileSync(p.file('제작요청.md'), '경로: Higgsfield');
   s = p.run();
   assert.equal(s.file, 'outline.json');
   assert.equal(s.student.file, 'source.txt');
-  assert.match(s.student.destination, /flow.google.com.*Image/);
+  assert.match(s.student.destination, /higgsfield\.ai\/short-drama.*Upload your script/);
   p.copy('outline');
   s = p.run();
   assert.equal(s.file, 'cast.json');
@@ -221,88 +221,87 @@ test('O02 Higgsfield가 먼저 요구할 원문은 소재와 분리한다', t =>
   assert.equal(s.sourceSha256, fileSha256(p.file(s.upload)));
 });
 
-for (const [name, route] of [['Google Flow', 'flow'], ['Higgsfield', 'higgsfield']]) {
-  test('O02·O05·O08·O09·O13 ' + name + '에서 기존 사진과 도구로 콘티 전에 등록하고 같은 작품에서 재개한다', t => {
-    const p = project(t, '경로: ' + name + '\n기준 이미지: 제공 배우.jpg, 제공 장소.png, 제공 소품.png\n계정: 원래 계정', '원문 두 자리');
-    p.copy('outline', 'cast', 'art');
-    writeFileSync(p.file('제공 장소.png'), png);
-    writeFileSync(p.file('제공 소품.png'), solidPng(16, 16, [20, 30, 40]));
-    ffmpeg(['-i', p.file('제공 장소.png'), '-frames:v', '1', p.file('제공 배우.jpg')]);
-    const inputHash = fileSha256(p.file('제공 배우.jpg'));
-    let s = p.run();
-    assert.equal(s.stage, '기준 사진 연결');
-    assert.ok(!existsSync(p.file('images')));
-    const cast = readJson(p.file('cast.json')), art = readJson(p.file('art.json'));
-    cast.characters[0].image = { file: '제공 배우.jpg' };
-    art.scenes[0].image = { file: '제공 장소.png' };
-    art.props[0].image = { file: '제공 소품.png' };
-    json(p.file('cast.json'), cast); json(p.file('art.json'), art);
-    mkdirSync(p.file('이전 작품'));
-    writeFileSync(p.file('이전 작품/기준.png'), solidPng(16, 12));
-    const role = cast.characters[1].name;
-    json(p.file('character-reuse.json'), { [role]: '이전 작품' });
-    json(p.file('이전 작품/asset.json'), { outfits: { default: { views: { 'front-full': { versions: [{ v: 1, file: '기준.png' }], current: 1 } } } } });
-    const missing = p.run();
-    assert.equal(missing.stage, '참조 이미지', missing.next);
-    assert.equal(missing.actor, 'user');
-    assert.equal(missing.images.length, 5);
-    assert.ok(existsSync(missing.resultFile));
-    assert.deepEqual(readFileSync(p.file('images/' + art.scenes[0].name.replace(/ /g, '-') + '-sheet.png')), png);
-    assert.ok(missing.manual.prompt && missing.manual.saveAs && missing.manual.resume && missing.manual.destination);
-    const photo = missing.images[0];
-    assert.ok(missing.student.next.includes(photo.name));
-    assert.match(missing.student.next, /이 채팅에 첨부/);
-    assert.deepEqual([missing.student.prompt, missing.student.ratio], [photo.text, photo.ratio]);
-    assert.equal(missing.student.destination, missing.manual.destination);
-    assert.ok(missing.student.destination.includes(route === 'flow' ? 'https://flow.google.com/' : 'https://higgsfield.ai/ai-image'));
-    assert.match(missing.student.destination, /→ .*Image/);
-    assert.ok(existsSync(p.file(missing.student.promptFile)));
-    assert.match(missing.student.announcement, /4장/);
-    assert.ok(!missing.next.includes('Codex'));
-    const active = p.run('--session-images');
-    assert.equal(active.actor, 'agent');
-    const first = active.manual.saveAs;
-    writeFileSync(first, png);
-    assert.ok(!p.run().images.some(i => i.file === first));
-    json(p.file('model-config.json'), { models: { custom: { local: { cmd: 'ffmpeg -v error -f lavfi -i color=red:s=12x16 -frames:v 1 {out}' } } } });
-    s = p.run('--image-model', 'custom:local', '--browser-input');
-    assert.equal(s.stage, '기준 사진 등록', s.next);
-    assert.equal(s.images.length, 9);
-    assert.equal(s.actor, 'agent');
-    assert.ok(!existsSync(p.file('script.json')));
-    assert.equal(fileSha256(p.file('제공 배우.jpg')), inputHash);
-    assert.deepEqual(readFileSync(first), png);
-    assert.match(readText(p.file('제작요청.md')), /계정: 원래 계정/);
-    if (route === 'flow') assert.ok(readText(p.file('제작요청.md')).includes('Flow 첨부: ' + art.scenes[0].name + ', ' + art.props[0].name));
-    else { assert.equal(s.upload, 'source.txt'); assert.equal(s.sourceSha256, fileSha256(p.file(s.upload))); }
-    const record = { route, project: 'project-123', images: s.images.map(i => ({ ...i, remote: '소재 ' + i.name })), sourceSha256: s.sourceSha256 };
-    const firstPhoto = record.images.shift();
-    json(p.file(s.registrationFile), record);
-    assert.deepEqual(p.run('--browser-input').images.map(i => i.name), [firstPhoto.name]);
-    record.images.push({ ...firstPhoto, remote: '미확인' });
-    json(p.file(s.registrationFile), record);
-    assert.equal(p.run().stage, '기준 사진 등록');
-    record.images.pop();
-    record.images.push(firstPhoto);
-    json(p.file(s.registrationFile), record);
-    const ready = p.run();
-    assert.equal(ready.file, 'script.json');
-    assert.equal(ready.serviceProject, record.project);
-    assert.match(ready.announcement, /등록 확인/);
-    writeFileSync(p.file('제작요청.md'), '경로: ' + name + '\n제작 범위: 입력만');
-    assert.equal(p.run().stage, '화면 입력 완료');
-    writeFileSync(p.file('제작요청.md'), '경로: ' + name + '\n제작 범위: 참조 이미지까지');
-    assert.ok(existsSync(p.run().file));
-    writeFileSync(p.file('제작요청.md'), '경로: ' + name);
-    writeFileSync(first, solidPng(12, 12, [55, 60, 20]));
-    const changed = p.run();
-    assert.equal(changed.stage, '기준 사진 등록');
-    assert.deepEqual(changed.images.map(i => basename(i.file)), [basename(first)]);
-  });
-}
+test('O02·O05·O08·O09·O13 Higgsfield에서 기존 사진과 도구로 콘티 전에 등록하고 같은 작품에서 재개한다', t => {
+  const route = 'higgsfield';
+  const p = project(t, '기준 이미지: 제공 배우.jpg, 제공 장소.png, 제공 소품.png\n계정: 원래 계정', '원문 두 자리');
+  p.copy('outline', 'cast', 'art');
+  writeFileSync(p.file('제공 장소.png'), png);
+  writeFileSync(p.file('제공 소품.png'), solidPng(16, 16, [20, 30, 40]));
+  ffmpeg(['-i', p.file('제공 장소.png'), '-frames:v', '1', p.file('제공 배우.jpg')]);
+  const inputHash = fileSha256(p.file('제공 배우.jpg'));
+  let s = p.run();
+  assert.equal(s.stage, '기준 사진 연결');
+  assert.ok(!existsSync(p.file('images')));
+  const cast = readJson(p.file('cast.json')), art = readJson(p.file('art.json'));
+  cast.characters[0].image = { file: '제공 배우.jpg' };
+  art.scenes[0].image = { file: '제공 장소.png' };
+  art.props[0].image = { file: '제공 소품.png' };
+  json(p.file('cast.json'), cast); json(p.file('art.json'), art);
+  mkdirSync(p.file('이전 작품'));
+  writeFileSync(p.file('이전 작품/기준.png'), solidPng(16, 12));
+  const role = cast.characters[1].name;
+  json(p.file('character-reuse.json'), { [role]: '이전 작품' });
+  json(p.file('이전 작품/asset.json'), { outfits: { default: { views: { 'front-full': { versions: [{ v: 1, file: '기준.png' }], current: 1 } } } } });
+  const missing = p.run();
+  assert.equal(missing.stage, '참조 이미지', missing.next);
+  assert.equal(missing.actor, 'user');
+  assert.equal(missing.images.length, 5);
+  assert.ok(existsSync(missing.resultFile));
+  assert.deepEqual(readFileSync(p.file('images/' + art.scenes[0].name.replace(/ /g, '-') + '-sheet.png')), png);
+  assert.ok(missing.manual.prompt && missing.manual.saveAs && missing.manual.resume && missing.manual.destination);
+  const photo = missing.images[0];
+  assert.ok(missing.student.next.includes(photo.name));
+  assert.match(missing.student.next, /이 채팅에 첨부/);
+  assert.deepEqual([missing.student.prompt, missing.student.ratio], [photo.text, photo.ratio]);
+  assert.equal(missing.student.destination, missing.manual.destination);
+  assert.ok(missing.student.destination.includes('https://higgsfield.ai/ai-image'));
+  assert.match(missing.student.destination, /→ .*Image/);
+  assert.ok(existsSync(p.file(missing.student.promptFile)));
+  assert.match(missing.student.announcement, /4장/);
+  assert.ok(!missing.next.includes('Codex'));
+  const active = p.run('--session-images');
+  assert.equal(active.actor, 'agent');
+  const first = active.manual.saveAs;
+  writeFileSync(first, png);
+  assert.ok(!p.run().images.some(i => i.file === first));
+  json(p.file('model-config.json'), { models: { custom: { local: { cmd: 'ffmpeg -v error -f lavfi -i color=red:s=12x16 -frames:v 1 {out}' } } } });
+  s = p.run('--image-model', 'custom:local', '--browser-input');
+  assert.equal(s.stage, '기준 사진 등록', s.next);
+  assert.equal(s.images.length, 9);
+  assert.equal(s.actor, 'agent');
+  assert.ok(!existsSync(p.file('script.json')));
+  assert.equal(fileSha256(p.file('제공 배우.jpg')), inputHash);
+  assert.deepEqual(readFileSync(first), png);
+  assert.match(readText(p.file('제작요청.md')), /계정: 원래 계정/);
+  assert.equal(s.upload, 'source.txt');
+  assert.equal(s.sourceSha256, fileSha256(p.file(s.upload)));
+  const record = { route, project: 'project-123', images: s.images.map(i => ({ ...i, remote: '소재 ' + i.name })), sourceSha256: s.sourceSha256 };
+  const firstPhoto = record.images.shift();
+  json(p.file(s.registrationFile), record);
+  assert.deepEqual(p.run('--browser-input').images.map(i => i.name), [firstPhoto.name]);
+  record.images.push({ ...firstPhoto, remote: '미확인' });
+  json(p.file(s.registrationFile), record);
+  assert.equal(p.run().stage, '기준 사진 등록');
+  record.images.pop();
+  record.images.push(firstPhoto);
+  json(p.file(s.registrationFile), record);
+  const ready = p.run();
+  assert.equal(ready.file, 'script.json');
+  assert.equal(ready.serviceProject, record.project);
+  assert.match(ready.announcement, /등록 확인/);
+  writeFileSync(p.file('제작요청.md'), '제작 범위: 입력만');
+  assert.equal(p.run().stage, '화면 입력 완료');
+  writeFileSync(p.file('제작요청.md'), '제작 범위: 참조 이미지까지');
+  assert.ok(existsSync(p.run().file));
+  writeFileSync(p.file('제작요청.md'), '경로: Higgsfield');
+  writeFileSync(first, solidPng(12, 12, [55, 60, 20]));
+  const changed = p.run();
+  assert.equal(changed.stage, '기준 사진 등록');
+  assert.deepEqual(changed.images.map(i => basename(i.file)), [basename(first)]);
+});
 
 test('O03 원문 한 줄·화자·순서 변경을 옛 카드와 외부 합본보다 먼저 대조한다', t => {
-  const p = project(t, '경로: Google Flow\n제작 범위: 콘티만');
+  const p = project(t, '경로: Higgsfield\n제작 범위: 콘티만');
   p.copy(...Object.keys(fixtures));
   const source = confirmed(p), old = '강 건널 분은 서둘러요.', changed = '강 건널 분은 기다려요.';
   writeFileSync(p.file('source.txt'), source.replace(old, changed));
@@ -321,16 +320,10 @@ test('O03 원문 한 줄·화자·순서 변경을 옛 카드와 외부 합본�
     const text = readText(p.file(file));
     assert.ok(text.includes(changed) && !text.includes(old), file);
   };
-  const flow = 'production/flow/flow.md';
   checkLine('production/대본과-콘티.txt');
-  checkLine(flow);
-  const flowBytes = readFileSync(p.file(flow));
-  assert.ok(!existsSync(p.file('production/higgsfield')));
-  assert.ok(!existsSync(p.file('production/seedance-manifest.json')));
-  writeFileSync(p.file('제작요청.md'), '경로: Higgsfield\n제작 범위: 콘티만');
-  assert.equal(p.run().stage, '넘김 자료');
   checkLine('production/higgsfield/script.txt');
-  assert.deepEqual(readFileSync(p.file(flow)), flowBytes);
+  assert.ok(!existsSync(p.file('production/flow')));
+  assert.ok(!existsSync(p.file('production/seedance-manifest.json')));
   writeFileSync(p.file('제작요청.md'), '경로: Higgsfield');
   writeFileSync(p.file('final.mp4'), '이전 합본 보존');
   writeFileSync(p.file('source.txt'), source.replace('주 노인 “', '다른 화자 “').replace(old, changed));
@@ -353,7 +346,7 @@ test('O03 원문 한 줄·화자·순서 변경을 옛 카드와 외부 합본�
 });
 
 test('O03 장면 앞의 배역 설명과 장면 안의 실제 대사를 구분한다', t => {
-  const p = project(t, '경로: Google Flow\n제작 범위: 콘티만');
+  const p = project(t, '경로: Higgsfield\n제작 범위: 콘티만');
   p.copy(...Object.keys(fixtures));
   const source = '등장인물\n주 노인: 강을 건네주는 뱃사공.\n\n장면 1. 나루터\n' + confirmed(p);
   writeFileSync(p.file('source.txt'), source);
@@ -368,7 +361,7 @@ test('O03 장면 앞의 배역 설명과 장면 안의 실제 대사를 구분�
 });
 
 test('O03 구작에서 촬영 대본만 고친 경우 이전 콘티와 합본을 보완 대상으로 돌린다', t => {
-  const p = project(t, '경로: Google Flow');
+  const p = project(t, '경로: Higgsfield');
   p.copy(...Object.keys(fixtures));
   const before = '강 건널 분은 서둘러요.', after = '강 건널 분은 기다려요.';
   writeFileSync(p.file('source.txt'), confirmed(p).replace(before, after));
@@ -385,11 +378,11 @@ test('O03 구작에서 촬영 대본만 고친 경우 이전 콘티와 합본을
 });
 
 test('O04·O07 일반 이름 영상에서 확인한 무언과 미확인을 구별한다', t => {
-  const p = project(t, '경로: Google Flow');
+  const p = project(t, '경로: Higgsfield');
   ffmpeg(['-f', 'lavfi', '-i', 'color=white:s=32x32:d=1', '-f', 'lavfi', '-i', 'sine=d=1', '-shortest', p.file('보낸 영상.mp4')]);
   const first = p.run();
   assert.equal(first.stage, '레퍼런스 분석');
-  assert.match(first.student.destination, /flow.google.com/);
+  assert.match(first.student.destination, /higgsfield\.ai\/short-drama/);
   assert.ok(existsSync(p.file(first.student.file)));
   const ref = readJson(p.file(first.file));
   ref.source = '표';
@@ -435,14 +428,14 @@ test('O07 DOCX 본문, 링크 원문·접근 실패와 대체 파일 접수', as
   const q = project(t, '경로: Higgsfield', base + '/text');
   assert.equal((await q.runWeb()).file, 'outline.json');
   assert.equal(readText(q.file('source.txt')), '선희 “기다려요.”');
-  const v = project(t, '경로: Google Flow\n참고 영상: ' + base + '/clip');
+  const v = project(t, '경로: Higgsfield\n참고 영상: ' + base + '/clip');
   assert.equal((await v.runWeb()).stage, '레퍼런스 분석');
   assert.equal(readJson(v.file('reference.json')).reference.link, base + '/clip');
   const h = project(t, '경로: Higgsfield\n참고 영상: ' + base + '/missing');
   assert.equal((await h.runWeb()).next, '영상 파일을 첨부해 주세요.');
   copyFileSync(video, h.file('보충 자료.mp4'));
   assert.equal((await h.runWeb()).stage, '레퍼런스 분석');
-  const page = project(t, '경로: Google Flow\n원문 링크: ' + base + '/page');
+  const page = project(t, '경로: Higgsfield\n원문 링크: ' + base + '/page');
   assert.equal((await page.runWeb('--browser-input')).stage, '링크 확인');
   assert.equal((await page.runWeb()).next, '대본 본문을 채팅에 붙여 주세요.');
   assert.ok(!existsSync(page.file('source.txt')));
@@ -450,19 +443,19 @@ test('O07 DOCX 본문, 링크 원문·접근 실패와 대체 파일 접수', as
   assert.equal((await page.runWeb()).file, 'outline.json');
   assert.equal((await page.runWeb()).file, 'outline.json');
   assert.equal(readText(page.file('source.txt')), '채팅으로 보낸 실제 대사');
-  const prior = project(t, '경로: Google Flow\n원문 링크: ' + base + '/missing', '이전 대본');
+  const prior = project(t, '경로: Higgsfield\n원문 링크: ' + base + '/missing', '이전 대본');
   assert.equal((await prior.runWeb()).stage, '원문 접수');
   assert.equal((await prior.runWeb()).stage, '원문 접수');
   writeFileSync(prior.file('source.txt'), '다시 보낸 원문');
   assert.equal((await prior.runWeb()).file, 'outline.json');
-  const shortcut = project(t, '경로: Google Flow');
+  const shortcut = project(t, '경로: Higgsfield');
   writeFileSync(shortcut.file('대본 주소.url'), '[InternetShortcut]\nURL=' + base + '/text');
   assert.equal((await shortcut.runWeb()).file, 'outline.json');
   assert.equal(readText(shortcut.file('source.txt')), '선희 “기다려요.”');
 });
 
 test('O07 외부 원문 업데이트와 작품 안의 편집이 겹치면 비교본을 남긴다', t => {
-  const p = project(t, '경로: Google Flow\n원문 파일: 신청서.txt');
+  const p = project(t, '경로: Higgsfield\n원문 파일: 신청서.txt');
   writeFileSync(p.file('신청서.txt'), '첫 원문');
   assert.equal(p.run().file, 'outline.json');
   writeFileSync(p.file('신청서.txt'), '고친 원문');
@@ -477,7 +470,7 @@ test('O07 외부 원문 업데이트와 작품 안의 편집이 겹치면 비교
 });
 
 test('O11 Windows의 UTF-16 JSON과 UTF-8 BOM 콘티가 검증·보고서·이미지 단계까지 이어진다', t => {
-  const p = project(t, '경로: Google Flow', '나루터');
+  const p = project(t, '경로: Higgsfield', '나루터');
   p.copy(...Object.keys(fixtures));
   for (const key of ['cast', 'art', 'outline', 'script', 'staging']) {
     const file = p.file(key + '.json');
@@ -498,7 +491,7 @@ test('O11 Windows의 UTF-16 JSON과 UTF-8 BOM 콘티가 검증·보고서·이�
 });
 
 test('O12 손상 PNG를 대상 하나로 지목하고 원본을 보존한 채 복구한다', t => {
-  const p = project(t, '경로: Google Flow', '나루터');
+  const p = project(t, '경로: Higgsfield', '나루터');
   p.copy('outline', 'cast', 'art');
   const first = p.run().images[0].file;
   mkdirSync(p.file('images'));

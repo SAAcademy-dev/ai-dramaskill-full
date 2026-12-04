@@ -85,7 +85,7 @@ test('최종 길이·실제 자막 렌더·암전·오디오·재검수', t => {
   const run = (name, ...args) => execFileSync(process.execPath, [fileURLToPath(new URL(name, import.meta.url)), ...args]);
   const status = () => JSON.parse(run('produce.mjs', project));
   const ff = (...args) => execFileSync('ffmpeg', ['-v', 'error', ...args]);
-  writeFileSync(path('제작요청.md'), '경로: Google Flow\n최종 분량: 68초');
+  writeFileSync(path('제작요청.md'), '경로: 직접 생성(Seedance)\n최종 분량: 68초');
   ff('-f','lavfi','-i','color=white:s=320x240:r=24:d=2','-f','lavfi','-i','sine=duration=2','-c:v','libx264','-c:a','aac',path('original.mp4'));
   copyFileSync(path('original.mp4'), path('final.mp4'));
   writeFileSync(path('storyboard.json'), JSON.stringify({ episodes: [{ segments: [{ cuts: [{ seconds: 2, action: '흰 화면' }] }] }] }));
@@ -100,7 +100,7 @@ test('최종 길이·실제 자막 렌더·암전·오디오·재검수', t => {
   assert.ok(frame('1.5').every(v => v > 250), '페이드 후 화면 복원');
   const audio = name => ff('-i',path(name),'-map','0:a:0','-c:a','copy','-f','adts','pipe:1');
   assert.deepEqual(audio('original.mp4'), audio('final.mp4'));
-  writeFileSync(path('제작요청.md'), '경로: Google Flow\n최종 분량: 2초');
+  writeFileSync(path('제작요청.md'), '경로: 직접 생성(Seedance)\n최종 분량: 2초');
   const setBoard = seconds => writeFileSync(path('storyboard.json'), JSON.stringify({ episodes: [
     { segments: [{ cuts: seconds.map((s, i) => ({ seconds: s, action: `색 화면 ${i + 1}` })) }] }] }));
   setBoard([1, 1]);
@@ -174,7 +174,7 @@ test('최종 길이·실제 자막 렌더·암전·오디오·재검수', t => {
   notes.확인한전환ID = revised.transitionSetId;
   save();
   assert.equal(status().stage, '완성');
-  writeFileSync(path('제작요청.md'), '경로: Google Flow\r\n최종 분량: 2초\r\n- 편집 기준: 테스트 참고 화면 → 1초 경계에서 암전\r\n');
+  writeFileSync(path('제작요청.md'), '경로: 직접 생성(Seedance)\r\n최종 분량: 2초\r\n- 편집 기준: 테스트 참고 화면 → 1초 경계에서 암전\r\n');
   assert.equal(status().stage, '검수 대기');
   notes.id = status().id;
   writeFileSync(path('최종검수.json'), JSON.stringify(notes));
@@ -192,7 +192,7 @@ test('최종 길이·실제 자막 렌더·암전·오디오·재검수', t => {
   copyFileSync(path('original.mp4'), path('final.mp4'));
   assert.notEqual(status().id, pending.id);
 
-  writeFileSync(path('제작요청.md'), '경로: Google Flow\n최종 분량: 2초');
+  writeFileSync(path('제작요청.md'), '경로: 직접 생성(Seedance)\n최종 분량: 2초');
   const setCutCount = seconds => {
     setBoard(seconds);
     notes.id = status().id;

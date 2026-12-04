@@ -1174,7 +1174,7 @@ non_diegetic_music: N/A`;
 }
 
 {
-  const { handoffFiles } = await import('./handoff.mjs');
+  const { flowHandoff, handoffFiles } = await import('./handoff.mjs');
   const board = { source: '닫히는 창구', episodes: [{ ep: 1, segments: [{
     id: 'E01-01', sceneIndex: 1, soundscape: '환풍기 소리', cuts: [
       { seconds: 3, beats: [1, 1], characters: ['C01'], action: '고개를 든다.', sfx: '종이 넘기는 소리', note: '제작자 내부 메모' },
@@ -1183,7 +1183,10 @@ non_diegetic_music: N/A`;
   }] }] };
   const script = { episodes: [{ ep: 1, scenes: [{ flow: [{ speaker: 'C01', line: '마감입니다.' }, { action: '창구를 닫는다.' }] }] }] };
   const names = { char: () => '서연', scene: () => '창구', prop: id => id };
-  const { flow, higgsfield } = handoffFiles(board, script, { names });
+  const { files, higgsfield } = handoffFiles(board, script, { names });
+  ok(files.every(f => !f.path.startsWith('flow/')), '수강생에게는 Higgsfield 넘김 자료만 제공');
+  ok([higgsfield.guide, higgsfield.checklist].every(text => text.includes('목소리') && text.includes('인물·장소·행동')), '학생이 각 컷의 목소리와 장면을 확인할 기준');
+  const flow = flowHandoff(board, script, { names });
   eq(flow.cards.length, 1, '대사와 무언 반응 한 카드');
   for (const text of [higgsfield.guide, higgsfield.checklist]) {
     ok(text.includes('그 요청 한 건') && text.includes('선택한 회차 전체'), '개별 Kling 승인과 Studio의 Generate all 범위 안내');
@@ -1192,9 +1195,9 @@ non_diegetic_music: N/A`;
   for (const resolution of ['720p', '1080p']) {
     const options = resolution === '720p' ? { names } : { names, resolution };
     const pack = handoffFiles(board, script, options);
-    eq(pack.flow.cards[0].resolution, resolution, 'Flow 카드 생성 해상도');
+    eq(pack.flow, null, '새 회차는 Flow 카드 생성 생략');
     eq(pack.higgsfield.settings.resolution, resolution, 'Higgsfield 회차 생성 해상도');
-    ok([pack.flow.markdown, pack.higgsfield.guide, pack.higgsfield.checklist].every(text => text.includes(resolution)), '서비스별 화면 입력 자료에 생성 해상도 표시');
+    ok([pack.higgsfield.guide, pack.higgsfield.checklist].every(text => text.includes(resolution)), '서비스별 화면 입력 자료에 생성 해상도 표시');
     ok([pack.higgsfield.guide, pack.higgsfield.checklist].every(text => text.includes('Generate all') && text.includes('미접수로 확인한 번호')), 'Higgsfield의 새 회차 일괄 생성과 부분 접수 재개 구분');
     const direct = exportPack(board, script, { ...options, protocol: 'seedance' });
     eq(direct.manifest[0].resolution, resolution, 'Seedance 생성 설정의 해상도');
@@ -1213,7 +1216,7 @@ non_diegetic_music: N/A`;
   ok(flow.cards[0].prompt.indexOf('마감입니다.') < flow.cards[0].prompt.indexOf('종이 넘기는 소리'), '말하는 컷의 효과음 보존');
   board.episodes[0].segments[0].music = '승인한 피아노 한 음';
   const musical = handoffFiles(board, script, { names });
-  ok([musical.flow.cards[0].prompt, musical.higgsfield.script].every(s => s.includes('승인한 피아노 한 음')), '지정된 음악 전달');
+  ok([flowHandoff(board, script, { names }).cards[0].prompt, musical.higgsfield.script].every(s => s.includes('승인한 피아노 한 음')), '지정된 음악 전달');
 
   const seg = board.episodes[0].segments[0];
   seg.h3Prompt = '[Shot 1] Holding her breath before the final word, she says <d>[Korean] 마감입니다.</d>';
@@ -1221,7 +1224,7 @@ non_diegetic_music: N/A`;
   function generationPrompts() {
     const pack = handoffFiles(board, script, { names });
     return [
-      pack.flow.cards[0].prompt, pack.higgsfield.script,
+      flowHandoff(board, script, { names }).cards[0].prompt, pack.higgsfield.script,
       exportPack(board, script, { protocol: 'seedance', names }).files[0].content,
       exportPack(board, script, { protocol: 'h3', names }).files[0].content,
     ];

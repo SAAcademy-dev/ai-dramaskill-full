@@ -154,8 +154,8 @@ export function reviewFinal(project, request, route, options = {}) {
   if (pacingCues.length) result.pacingCues = pacingCues;
   const checks = {
     scenes: '콘티 순서대로 모든 장면과 지정한 교체 샷이 있는지',
-    picture: '기준 인물·얼굴, 화자의 입 모양, 지정 전환과 장면 연결이 맞는지',
-    sound: '대사 컷마다 실제 음성을 대본과 대조해 발음과 말끝을 확인했는지, 배경음·자막 타이밍이 작품 지시와 맞는지, 첫 대사와 밝고 어두운 대사 컷에서 자막이 화면 중앙에 한두 줄로 읽히는지(지정 위치·서체·무자막 지시 우선)',
+    picture: '화면의 인물·장소·행동이 해당 컷의 콘티와 일치하는지, 기준 얼굴과 화자의 입 모양, 지정 전환과 장면 연결이 맞는지',
+    sound: '같은 배역의 앞 컷과 이어 들었을 때 목소리가 유지되는지, 대사 컷마다 실제 음성을 대본과 대조해 발음과 말끝을 확인했는지, 배경음·자막 타이밍이 작품 지시와 맞는지, 첫 대사와 밝고 어두운 대사 컷에서 자막이 화면 중앙에 한두 줄로 읽히는지(지정 위치·서체·무자막 지시 우선)',
     pacing: '도입 행동에서 첫 갈등으로 넘어간 시각, 중복 표정이나 설명용 이동을 덜거나 남긴 구간, 결말의 말끝·행동과 반응이 끝난 시각을 가편집과 비교했는지'
       + (cuts.length ? `. 실제 전환을 빠짐없이 기록하고 각 컷이 콘티 상한 ${paramsOf(board).maxCutSeconds}초 안에 드는지` : '')
       + (pacingCues.length ? '. pacingCues의 콘티 지시와 같은 컷을 재생해 실제 시각과 편집 판단을 기록했는지' : ''),
@@ -231,7 +231,7 @@ export function reviewFinal(project, request, route, options = {}) {
   const play = (cut, entry, sound = false) => {
     const lines = cut.lines.map(line => `${line.speaker}의 “${line.text}”`).join(', ');
     const end = Math.min(cut.end, videoStart + info.duration);
-    const dialogue = `${lines} 대사가 말끝까지 정확히 발음되는지`;
+    const dialogue = `${lines} 대사가 말끝까지 정확히 발음되는지, 같은 배역의 앞 컷과 목소리가 이어지는지`;
     const action = `‘${cut.action || '콘티에 적힌 행동'}’ 장면이 보이는지`;
     const expected = sound ? (lines ? dialogue : '계획한 대로 대사 없이 이어지는지')
       : (lines ? `${action}, ${dialogue}` : action);

@@ -1,6 +1,6 @@
 # AI 숏드라마 제작 키트
 
-아이디어 한 줄, 소설, 대본, 참고 영상 중 하나로 **숏드라마 한 편**을 만들 수 있습니다. Codex나 Claude Code에서 촬영 대본과 장면별 콘티, 등장인물 이미지를 준비합니다. Google Flow나 Higgsfield에서 장면을 영상으로 만든 뒤, 컷을 편집하고 화면과 소리를 확인해 최종 영상(MP4)을 완성합니다.
+아이디어 한 줄, 소설, 대본, 참고 영상 중 하나로 **숏드라마 한 편**을 만들 수 있습니다. Codex나 Claude Code에서 촬영 대본과 장면별 콘티, 등장인물 이미지를 준비합니다. Higgsfield에서 장면을 영상으로 만든 뒤, 컷을 편집하고 화면과 소리를 확인해 최종 영상(MP4)을 완성합니다.
 
 ## 바로 시작하기
 
@@ -9,17 +9,17 @@
 1. Windows에서는 받은 ZIP을 우클릭해 **압축 풀기**, macOS에서는 ZIP을 더블클릭합니다. 압축을 푼 폴더 안에서 이 README와 `scripts`, `skills`가 나란히 보이는 폴더를 찾으세요.
 2. Node.js LTS를 설치합니다. Windows는 설치 프로그램(.msi), macOS는 설치 프로그램(.pkg)을 선택하세요. 설치 후 열려 있던 터미널을 다시 엽니다. [Node.js 다운로드](https://nodejs.org/en/download)
 3. 사용하는 에이전트에서 **폴더 열기**로 위 폴더를 여세요. 처음이라면 Codex 또는 Claude Code 중 하나를 설치하고 로그인합니다. Claude Code 터미널을 쓴다면 Windows는 폴더에서 우클릭 → 터미널에서 열기, macOS는 터미널에 `cd `를 쓰고 폴더를 끌어 넣어 Enter를 누른 뒤 `claude`를 입력하세요. [Codex](https://openai.com/codex/) · [Claude Code 시작하기](https://code.claude.com/docs/en/quickstart)
-4. **영상으로 시작하려면** 새 채팅에 참고 영상 한 개만 첨부하세요. 설명을 쓰지 않아도 에이전트가 영상 길이와 컷별 미리보기를 보여 줍니다. 제작 경로를 물으면 Google Flow와 Higgsfield 중 하나를 고르세요. **대본으로 시작하려면** 파일이나 본문과 함께 아래 한 줄을 보내세요.
+4. **영상으로 시작하려면** 새 채팅에 참고 영상 한 개만 첨부하세요. 에이전트가 영상 길이와 컷별 미리보기를 보여 주고 배역과 장면을 정리합니다. **대본으로 시작하려면** 파일이나 본문과 함께 아래 한 줄을 보내세요.
 
-> 이 대본으로 Google Flow에서 숏드라마 만들어줘.
+> 이 대본으로 숏드라마 만들어줘.
 
 Claude Code가 작품 파일 저장을 요청하면 화면의 경로가 이번 작품의 `output` 폴더인지 보고 승인하세요. 터미널에서 `claude -p`로 실행해 승인 창 없이 끝났다면, 같은 폴더에서 `claude`를 열고 위 요청을 다시 보내세요.
 
 터미널의 `codex exec`에서 `Not inside a trusted directory`가 보이면 Codex 앱의 **폴더 열기**로 압축을 푼 폴더를 선택하고, 위 요청을 채팅에 보내세요.
 
-컷별로 만들려면 **Google Flow**, 대본을 올려 회차로 만들려면 **Higgsfield**를 쓰세요. 대본만 필요하면 **“이 대본만 정리해줘”**라고 보내세요. [Google Flow 열기](https://flow.google.com/) · [Higgsfield Short Drama 열기](https://higgsfield.ai/short-drama)
+영상은 **Higgsfield Short Drama**에서 만듭니다. 대본만 필요하면 **“이 대본만 정리해줘”**라고 보내세요. [Higgsfield Short Drama 열기](https://higgsfield.ai/short-drama)
 
-에이전트가 이 폴더와 Node.js를 확인하고 원문에서 배우·장소·소품의 사진을 준비합니다. 선택한 서비스에 사진이 등록된 것을 확인한 뒤 촬영 대본과 콘티, 영상, 합본 검수로 이어갑니다. 이미지 생성이나 화면 입력을 연결할 수 없으면 지금 쓸 사진·입력 위치와 할 일 하나를 알려줍니다. 참고 영상 분석과 합본에는 FFmpeg와 ffprobe가 필요합니다. [운영체제별 FFmpeg 다운로드](https://ffmpeg.org/download.html)
+에이전트가 이 폴더와 Node.js를 확인하고 원문에서 배우·장소·소품의 사진을 준비합니다. Higgsfield의 **Cast & World**에 사진을 등록한 뒤 촬영 대본과 콘티, 영상, 합본 검수로 이어갑니다. 이미지 생성이나 화면 입력을 연결할 수 없으면 지금 쓸 사진·입력 위치와 할 일 하나를 알려줍니다. 참고 영상 분석과 합본에는 FFmpeg와 ffprobe가 필요합니다. [운영체제별 FFmpeg 다운로드](https://ffmpeg.org/download.html)
 
 작업을 재개할 때는 같은 폴더에서 **“이 작품 이어서 만들어줘”**라고 하세요. [참조 영상·모델·재사용 캐릭터를 지정하는 방법](WORKFLOW.md#복사해서-쓰는-프롬프트)
 
@@ -31,12 +31,12 @@ Claude Code가 작품 파일 저장을 요청하면 화면의 경로가 이번 �
 
 ## 제작 흐름
 
-대본이나 참고 자료를 보내고 **Google Flow 또는 Higgsfield**를 한 번 선택하세요. Codex와 Claude Code는 한 단계를 마칠 때마다 완료한 작업과 다음 작업을 알려주고, 맡긴 범위 안에서 계속 진행합니다.
+**대본·참고 영상 → 기준 이미지 준비 → Higgsfield에 사진 등록 → 촬영 대본·콘티 → 영상 생성 → 합본과 검수** 순서로 진행합니다. Codex와 Claude Code는 한 단계를 마칠 때마다 완료한 작업과 다음 작업을 알려줍니다. [수업에서 Higgsfield를 쓰는 이유와 컷 확인 방법](WORKFLOW.md#수업에서-higgsfield를-쓰는-이유)
 
 ```mermaid
 flowchart TD
     subgraph prep["Codex 또는 Claude Code · 공통 준비"]
-    start["작품 폴더 열기 · 제작 경로 선택"] --> input{"시작 자료"}
+    start["작품 폴더 열기"] --> input{"시작 자료"}
     input -->|소설 또는 줄거리| adapt["각색 개요 · 사건과 결말 정리"]
     input -->|확정 대본| keep["대사·사건 순서·결말 보존"]
     input -->|참고 영상 파일 또는 링크| ref["컷별 행동·대사·카메라 확인<br/>얼굴 교체 지시와 유지할 연출 기록"]
@@ -47,20 +47,11 @@ flowchart TD
     outline --> art["미술 설정 · 장소·조명·소품"]
     cast --> refs["기존 참조 이미지 재사용 · 필요한 인물·장소·소품 PNG 생성"]
     art --> refs
-    refs --> register["같은 작품에 사진 등록 · 미리보기 확인<br/>Flow Image 또는 Higgsfield Cast &amp; World<br/>Higgsfield가 대본을 먼저 요구하면 확정 원문 업로드"]
+    refs --> register["Higgsfield Cast &amp; World · 같은 작품에 사진 등록<br/>대본이 먼저 필요하면 Upload your script에 확정 원문 첨부"]
     register --> script["촬영 대본 · 장면별 행동과 대사"]
     script --> staging["씬 시작 배치 · 인물 위치·시선·동선"]
     staging --> board["컷별 콘티 · 구도·카메라·행동·대사"]
-    board --> pack["원문 대사와 컷 순서 검증 · 선택한 서비스에서 생성 시작"]
-    end
-    subgraph flow["Google Flow · 컷별 제작"]
-    kit["같은 Flow 프로젝트 · 남은 컷의 제작 카드 열기"] --> video["Flow Video · 해당 카드의 사진 첨부<br/>모델·화면 비율·생성 길이 확인"]
-    video --> render["컷별 생성 · 독립 컷은 동시 작업 한도 안에서 제출<br/>앞 컷 결과가 필요한 컷은 해당 결과를 받은 뒤 제출"]
-    render --> review{"얼굴·의상·행동·대사가 콘티와 맞나요?"}
-    review -->|수정 필요| retry["기존 접수를 조회해 수정할 컷 확인"]
-    retry --> review
-    review -->|확인 완료| edit["카드 MP4를 채팅으로 반납<br/>여러 카드는 Scenebuilder 합본도 가능"]
-    edit --> download["전체 장면 다운로드"]
+    board --> pack["원문 대사와 컷 순서 검증"]
     end
     subgraph higgs["Higgsfield Short Drama · 회차 제작"]
     hfKit["Codex / Claude Code · 업로드 대본과 설정표 준비<br/>script.txt · cast-world.md · checklist.md"]
@@ -79,16 +70,11 @@ flowchart TD
     fix --> check
     check -->|모든 클립 Ready| exportZip["Export → Download ZIP · 받은 ZIP을 채팅에 넣기"]
     end
-    pack -->|Google Flow| kit
-    pack -->|Higgsfield| hfKit
-    download --> finalVideo["작품 폴더에 final.mp4 저장<br/>재생하며 장면 순서와 대사 확인"]
-    exportZip --> finalVideo
+    pack --> hfKit
+    exportZip --> finalVideo["Codex / Claude Code · 컷을 콘티 순서대로 합치기<br/>화면과 소리를 검수한 final.mp4 전달"]
     style prep fill:#f3f6fd,stroke:#537198,color:#14283e
-    style flow fill:#ecf7ef,stroke:#397146,color:#183b20
     style higgs fill:#faf1fd,stroke:#81578f,color:#42264c
 ```
-
-[Google Flow 열기](https://flow.google.com/) · [Higgsfield Short Drama 열기](https://higgsfield.ai/short-drama)
 
 영상은 기본 **720p**로 만듭니다. 다른 화질을 원하면 처음에 “1080p로 만들어 줘”처럼 알려 주세요. Higgsfield에서는 “이어서 만들어 줘”라고 하면 에이전트가 같은 회차의 접수 내역부터 확인합니다. [Higgsfield에서 한 회차 만들기와 이어 만들기](WORKFLOW.md#higgsfield에서-한-회차-만들기와-이어-만들기)
 
