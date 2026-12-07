@@ -1,10 +1,10 @@
 # AI 숏드라마 제작 키트
 
-아이디어 한 줄, 소설, 대본, 참고 영상 중 하나로 **숏드라마 한 편**을 만들 수 있습니다. Codex나 Claude Code에서 촬영 대본과 장면별 콘티, 등장인물 이미지를 준비합니다. Higgsfield에서 장면을 영상으로 만든 뒤, 컷을 편집하고 화면과 소리를 확인해 최종 영상(MP4)을 완성합니다.
+아이디어 한 줄, 소설, 대본, 참고 영상 중 하나로 **숏드라마 한 편**을 만들 수 있습니다. Codex에서 촬영 대본과 장면별 콘티, 등장인물 이미지를 준비합니다. Higgsfield에서 장면을 영상으로 만든 뒤, 컷을 편집하고 화면과 소리를 확인해 최종 영상(MP4)을 완성합니다.
 
 ## 바로 시작하기
 
-수강생은 [플러그인 설치와 복사해서 쓰는 명령](docs/plugin-install.md)을 열고 Codex 또는 Claude Code 중 사용하는 환경의 명령을 붙여넣으세요. 설치한 뒤 작업을 저장할 폴더를 열고 새 세션에서 시작합니다.
+수강생은 [Codex 플러그인 설치 안내](docs/plugin-install.md)의 명령을 한 줄씩 실행하세요. 설치한 뒤 작업을 저장할 폴더를 열고 새 세션에서 시작합니다.
 
 대본을 첨부하거나 붙여넣고 아래 문장을 채팅에 보냅니다.
 
@@ -24,18 +24,20 @@ AI 숏드라마 제작 키트로 이 영상을 참고해 숏드라마를 만들�
 AI 숏드라마 제작 키트로 이 작품을 이어서 만들어줘.
 ```
 
-영상은 **Higgsfield Short Drama**에서 만듭니다. 대본만 필요하면 **“이 대본만 정리해줘”**라고 보내세요. [Higgsfield Short Drama 열기](https://higgsfield.ai/short-drama)
+대본 분석·인물 설정·콘티는 Codex에서 진행합니다. 컷별 영상은 **Higgsfield Create Video**에서 만듭니다. 대본만 필요하면 **“이 대본만 정리해줘”**라고 보내세요. [Higgsfield Create Video 열기](https://higgsfield.ai/ai/video)
 
 [사용자용 워크플로우](WORKFLOW.md) · [다른 작품의 캐릭터 재사용](WORKFLOW.md#다른-작품의-캐릭터-재사용) · [이미지 일괄 생성과 모델 연결](MEDIA_MODELS.md)
 
 ## 플러그인 버전별 업데이트 내역
 
-Codex와 Claude Code용 제작 키트의 최신 버전은 **0.1.3**입니다.
+Codex용 제작 키트의 최신 버전은 **0.1.4**입니다.
+
+- **0.1.4 · 자동 제작과 다음 작업 안내** — Codex에서 대본·배역·콘티를 준비하고 승인한 크레딧 한도 안에서 Higgsfield 개별 컷 생성과 합본을 이어갑니다. 새 제작이나 재개 답변의 마지막 줄에 ‘다음에 할 일’이 빠지면 플러그인이 한 번 보완을 요청합니다. [자동 제작 방식](WORKFLOW.md#자동-제작-모드)
 
 - **0.1.3 · 참고 영상 접수와 최종 검수** — 기존 작품에 받은 클립이 새 참고 영상으로 접수되는 경우를 줄였습니다. 확인되지 않은 발화는 제작용 대본에 옮기지 않습니다. 처음부터 끝까지 검은 합본에는 수정이 필요하다고 안내합니다. [변경 내역](https://github.com/yunho0000/ai-dramaskill/commit/42b5acf65a4c5a8ccc023816fbf8ab15f6356877)
 - **0.1.2 · 제작 지침 자동 불러오기** — 새 세션에서 제작 지침을 불러옵니다. “이 대본으로 영상 만들어줘”라고 요청하거나 파일을 첨부하는 방식으로 같은 제작 흐름을 시작할 수 있습니다. [변경 내역](https://github.com/yunho0000/ai-dramaskill/commit/f9f155954b0cd76ef8421d68ec4d336ba36b11bb)
 - **0.1.1 · Codex에서 기준 이미지 준비** — 영상 제작을 요청하면 기존 사진을 재사용합니다. 이미지 도구를 쓸 수 있으면 빠진 인물·장소·소품 이미지를 만들고, 도구가 없으면 필요한 사진과 프롬프트를 안내합니다. [변경 내역](https://github.com/yunho0000/ai-dramaskill/commit/f17bed7c2f6e438610eb36a9363adac1fe1fc84f)
-- **0.1.0 · 플러그인 첫 배포** — Codex와 Claude Code에서 제작 키트를 설치할 수 있게 했습니다. 대본이나 참고 영상으로 새 작품을 시작하고, 같은 작품 폴더에서 이어갈 수 있습니다. [변경 내역](https://github.com/yunho0000/ai-dramaskill/commit/f6fc8b05e850c087a69d9b00e73b43905d4f155c)
+- **0.1.0 · 플러그인 첫 배포** — 제작 키트를 플러그인으로 배포하기 시작했습니다. 대본이나 참고 영상으로 새 작품을 시작하고, 같은 작품 폴더에서 이어갈 수 있습니다. [변경 내역](https://github.com/yunho0000/ai-dramaskill/commit/f6fc8b05e850c087a69d9b00e73b43905d4f155c)
 
 기존 사용자는 [업데이트 명령](docs/plugin-install.md#업데이트)을 실행한 뒤 작품 폴더에서 새 채팅을 열어 이어갈 수 있습니다.
 
@@ -45,11 +47,11 @@ Codex와 Claude Code용 제작 키트의 최신 버전은 **0.1.3**입니다.
 
 ## 제작 흐름
 
-**대본·참고 영상 → 기준 이미지 준비 → Higgsfield에 사진 등록 → 촬영 대본·콘티 → 영상 생성 → 합본과 검수** 순서로 진행합니다. Codex와 Claude Code는 한 단계를 마칠 때마다 완료한 작업과 다음 작업을 알려줍니다. [수업에서 Higgsfield를 쓰는 이유와 컷 확인 방법](WORKFLOW.md#수업에서-higgsfield를-쓰는-이유)
+**대본·참고 영상 → 캐릭터·장소 설정 → 기준 이미지 준비 → 촬영 대본·콘티 → 영상 생성 → 합본과 검수** 순서로 진행합니다. Codex는 한 단계를 마칠 때마다 완료한 작업과 다음 작업을 알려줍니다. [수업에서 Higgsfield를 쓰는 이유와 컷 확인 방법](WORKFLOW.md#수업에서-higgsfield를-쓰는-이유)
 
 ```mermaid
 flowchart TD
-    subgraph prep["Codex 또는 Claude Code · 공통 준비"]
+    subgraph prep["Codex · 공통 준비"]
     start["작품 폴더 열기"] --> input{"시작 자료"}
     input -->|소설 또는 줄거리| adapt["각색 개요 · 사건과 결말 정리"]
     input -->|확정 대본| keep["대사·사건 순서·결말 보존"]
@@ -61,38 +63,32 @@ flowchart TD
     outline --> art["미술 설정 · 장소·조명·소품"]
     cast --> refs["기존 참조 이미지 재사용 · 필요한 인물·장소·소품 PNG 생성"]
     art --> refs
-    refs --> register["Higgsfield Cast &amp; World · 같은 작품에 사진 등록<br/>대본이 먼저 필요하면 Upload your script에 확정 원문 첨부"]
-    register --> script["촬영 대본 · 장면별 행동과 대사"]
+    refs --> script["촬영 대본 · 장면별 행동과 대사"]
     script --> staging["씬 시작 배치 · 인물 위치·시선·동선"]
     staging --> board["컷별 콘티 · 구도·카메라·행동·대사"]
-    board --> pack["원문 대사와 컷 순서 검증"]
+    board --> pack["원문과 콘티 대조 · 컷별 프롬프트와 참조 사진 목록"]
     end
-    subgraph higgs["Higgsfield Short Drama · 회차 제작"]
-    hfKit["Codex / Claude Code · 업로드 대본과 설정표 준비<br/>script.txt · cast-world.md · checklist.md"]
-    hfKit --> upload["같은 프로젝트 · Upload your script<br/>편집본과 새 생성본을 비교해 선택한 파일 첨부"]
-    upload --> analyze["Analyze script · 표시된 분석 비용 확인<br/>작품 비율·스타일로 회차 분석"]
-    analyze --> hfCast["Cast & World · 등록한 배우 사진 대조<br/>추가 참조 시트의 준비 비용 확인<br/>준비가 끝나면 Continue to episodes"]
-    hfCast --> plan["Plan episode · 계획 비용 확인<br/>첫 컷부터 대사와 행동 대조"]
-    plan --> history{"이 회차에서 이미 접수한 컷이 있나요?"}
-    history -->|모두 미접수| gen["기본 720p와 총 크레딧 확인<br/>Generate all 한 번"]
-    history -->|일부 접수| resume["기존 작업을 조회하고<br/>미접수로 확인된 컷만 생성"]
+    subgraph higgs["Higgsfield Create Video · 컷 생성"]
+    history{"같은 계정의 Assets에 접수한 컷이 있나요?"}
+    history -->|모두 미접수| gen["컷별 프롬프트와 참조 이미지 입력<br/>기본 720p · 크레딧 확인 후 한 컷씩 생성"]
+    history -->|일부 접수| resume["기존 작업을 조회하고<br/>미접수로 확인된 컷만 한 컷씩 생성"]
     history -->|상태 불명| lookup["같은 계정의 History에서 작업 확인"]
     lookup --> history
     resume --> check
     gen --> check{"확인표의 대사·행동·목소리와 맞나요?"}
     check -->|수정 필요| fix["History · 해당 컷 결과와 재생성 비용 확인"]
     fix --> check
-    check -->|모든 클립 Ready| exportZip["Export → Download ZIP · 받은 ZIP을 채팅에 넣기"]
+    check -->|모든 클립 Ready| exportZip["개별 MP4 저장 · 01.mp4, 02.mp4<br/>ZIP으로 받은 경우 Episode clips 사용"]
     end
-    pack --> hfKit
-    exportZip --> finalVideo["Codex / Claude Code · 컷을 콘티 순서대로 합치기<br/>화면과 소리를 검수한 final.mp4 전달"]
+    pack --> history
+    exportZip --> finalVideo["Codex · 컷을 콘티 순서대로 합치기<br/>화면과 소리를 검수한 final.mp4 전달"]
     style prep fill:#f3f6fd,stroke:#537198,color:#14283e
     style higgs fill:#faf1fd,stroke:#81578f,color:#42264c
 ```
 
 영상은 기본 **720p**로 만듭니다. 다른 화질을 원하면 처음에 “1080p로 만들어 줘”처럼 알려 주세요. Higgsfield에서는 “이어서 만들어 줘”라고 하면 에이전트가 같은 회차의 접수 내역부터 확인합니다. [Higgsfield에서 한 회차 만들기와 이어 만들기](WORKFLOW.md#higgsfield에서-한-회차-만들기와-이어-만들기)
 
-개별 클립으로 받은 회차는 에이전트가 편집 길이와 순서를 확인한 뒤 FFmpeg로 합쳐 작품 폴더에 `final.mp4`로 저장합니다.
+에이전트는 개별 클립의 편집 길이와 순서를 확인한 뒤 FFmpeg로 합쳐 작품 폴더에 `final.mp4`로 저장합니다.
 
 완성본의 재생 시간을 콘티와 대조하고, 목표 분량을 지정한 작품은 그 시간도 확인합니다. 대사·입 모양·빠진 컷과 장면 연결은 실제로 재생해 확인합니다. [편집과 최종 검수 방법](WORKFLOW.md#작품별-제작-지시와-최종-검수)
 
@@ -110,7 +106,7 @@ flowchart TD
 
 ## 선택 설치
 
-Node.js 18 이상과 스킬을 실행할 수 있는 에이전트 환경이 필요합니다. 별도 npm 패키지 설치는 필요하지 않습니다.
+Node.js 18 이상과 Codex가 필요합니다. 별도 npm 패키지 설치는 필요하지 않습니다.
 
 ```bash
 git clone https://github.com/yunho0000/ai-dramaskill.git
@@ -118,11 +114,10 @@ cd ai-dramaskill
 ./scripts/install.sh
 ```
 
-설치 스크립트는 Claude Code와 Codex의 스킬 폴더를 찾아 심볼릭 링크를 만듭니다. 저장소를 옮기면 새 위치에서 설치 스크립트를 다시 실행하세요. 다른 에이전트에서는 스킬 폴더를 통째로 복사하거나 `SKILL.md`를 읽게 하면 됩니다.
+설치 스크립트는 Codex의 스킬 폴더에 심볼릭 링크를 만듭니다. 저장소를 옮기면 새 위치에서 설치 스크립트를 다시 실행하세요.
 
 ```bash
 ./scripts/install.sh novel-characters   # 스킬 하나만 설치
-./scripts/install.sh --claude           # Claude Code에만 설치
 ./scripts/install.sh --uninstall        # 심볼릭 링크 제거
 ```
 

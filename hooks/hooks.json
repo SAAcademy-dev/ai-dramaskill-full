@@ -5,7 +5,38 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node -e \"const root = process.env.PLUGIN_ROOT || process.env.CLAUDE_PLUGIN_ROOT; import(require('node:url').pathToFileURL(require('node:path').join(root, 'hooks', 'session-start.mjs')).href)\""
+            "command": "node -e \"const root = process.env.PLUGIN_ROOT; import(require('node:url').pathToFileURL(require('node:path').join(root, 'hooks', 'session-start.mjs')).href)\""
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node -e \"const root = process.env.PLUGIN_ROOT; import(require('node:url').pathToFileURL(require('node:path').join(root, 'hooks', 'next-action.mjs')).href)\""
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node -e \"const root = process.env.PLUGIN_ROOT; import(require('node:url').pathToFileURL(require('node:path').join(root, 'hooks', 'next-action.mjs')).href)\""
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node -e \"const root = process.env.PLUGIN_ROOT; import(require('node:url').pathToFileURL(require('node:path').join(root, 'hooks', 'next-action.mjs')).href)\""
           }
         ]
       }

@@ -205,7 +205,7 @@ test('제작 명령은 설명 없이 받은 영상의 컷을 분석하고 Higgsf
   assert.equal(first.stage, '레퍼런스 분석');
   assert.equal(first.route, 'higgsfield');
   assert.equal(first.student.actor, 'agent');
-  assert.match(first.student.destination, /higgsfield\.ai\/short-drama/);
+  assert.match(first.student.destination, /higgsfield\.ai\/ai\/video.*Prompt/);
   const ref = JSON.parse(readFileSync(path('reference.json'), 'utf8'));
   assert.equal(ref.reference.file, filename);
   assert.ok(Math.abs(ref.reference.duration - 7.5) < 0.05);
@@ -225,7 +225,7 @@ test('제작 명령은 설명 없이 받은 영상의 컷을 분석하고 Higgsf
   const resumed = produce();
   assert.equal(resumed.stage, '레퍼런스 분석');
   assert.equal(resumed.student.actor, 'agent');
-  assert.match(resumed.student.destination, /higgsfield\.ai\/short-drama.*Cast & World/);
+  assert.match(resumed.student.destination, /higgsfield\.ai\/ai\/video.*Prompt/);
   assert.deepEqual(readFileSync(path(filename)), original);
   assert.equal(readFileSync(path('reference.json'), 'utf8'), annotated);
   writeFileSync(path('reference.json'), JSON.stringify(fill(ref), null, 2));

@@ -162,26 +162,58 @@ test('TXT 링크가 열려도 원본첨부 쓰기가 거부되면 기존 원문�
   assert.deepEqual(readFileSync(p.file('source.txt')), source);
 });
 
-test('Codex와 Claude Code의 세션 시작에서 같은 제작 지침을 불러온다', t => {
+test('Codex의 세션 시작에서 제작 지침을 불러온다', t => {
   const { hooks: { SessionStart } } = readJson(join(root, 'hooks/hooks.json'));
   const [{ hooks: [{ command }] }] = SessionStart;
   const p = project(t, '');
-  const env = { ...process.env };
-  delete env.PLUGIN_ROOT;
-  delete env.CLAUDE_PLUGIN_ROOT;
-  for (const variable of ['PLUGIN_ROOT', 'CLAUDE_PLUGIN_ROOT']) {
-    const run = spawnSync(command, {
-      cwd: p.dir, shell: true, encoding: 'utf8', env: { ...env, [variable]: root },
-    });
-    assert.equal(run.status, 0, run.stderr);
-    const { hookSpecificOutput } = JSON.parse(run.stdout);
-    assert.equal(hookSpecificOutput.hookEventName, 'SessionStart');
-    assert.match(hookSpecificOutput.additionalContext, /첨부만.*자연어.*슬래시 명령.*같은 제작 순서/);
-    assert.ok(hookSpecificOutput.additionalContext.includes(root));
-    assert.match(hookSpecificOutput.additionalContext, /기준 이미지 준비 → Higgsfield 사진 등록 → 촬영 대본·콘티/);
-    assert.match(hookSpecificOutput.additionalContext, /--session-images/);
-    assert.match(hookSpecificOutput.additionalContext, /명령을 먼저 실행/);
-  }
+  const run = spawnSync(command, {
+    cwd: p.dir, shell: true, encoding: 'utf8', env: { ...process.env, PLUGIN_ROOT: root },
+  });
+  assert.equal(run.status, 0, run.stderr);
+  const { hookSpecificOutput } = JSON.parse(run.stdout);
+  assert.equal(hookSpecificOutput.hookEventName, 'SessionStart');
+  assert.match(hookSpecificOutput.additionalContext, /첨부만.*자연어.*슬래시 명령.*같은 제작 순서/);
+  assert.ok(hookSpecificOutput.additionalContext.includes(root));
+  assert.match(hookSpecificOutput.additionalContext, /대본 분석·배역 설정·기준 이미지·콘티 준비 → Higgsfield Create Video에서 한 컷씩 생성/);
+  assert.match(hookSpecificOutput.additionalContext, /--session-images/);
+  assert.match(hookSpecificOutput.additionalContext, /명령을 먼저 실행/);
+  assert.match(hookSpecificOutput.additionalContext, /다음에 할 일.*student.next/);
+});
+
+test('플러그인이 새 제작과 재개 응답에서 빠진 마지막 줄을 한 번 보완한다', t => {
+  const { hooks } = readJson(join(root, 'hooks/hooks.json'));
+  const p = project(t, '');
+  const env = { ...process.env, PLUGIN_ROOT: root, TEMP: p.dir, TMP: p.dir };
+  const run = (event, fields) => {
+    const command = hooks[event][0].hooks[0].command;
+    const result = spawnSync(command, { cwd: p.dir, shell: true, encoding: 'utf8', env,
+      input: JSON.stringify({ hook_event_name: event, session_id: 'codex-footer-test', ...fields }) });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout.trim() ? JSON.parse(result.stdout) : undefined;
+  };
+  const stop = (reply, fields) => run('Stop', { last_assistant_message: reply, ...fields });
+  const missing = '대본을 저장했습니다.';
+  const next = '**다음에 할 일** · 윤서 사진 한 장을 이 채팅에 첨부해 주세요.';
+  assert.ok(run('UserPromptSubmit', { prompt: '이 대본으로 영상 만들어줘' }));
+  assert.match(stop(missing).reason, /student.next/);
+  assert.equal(stop(missing, { stop_hook_active: true }), undefined);
+  assert.equal(stop(missing + '\n\n' + next), undefined);
+  assert.equal(stop(next + '\n' + missing).decision, 'block');
+  assert.equal(stop(next + '\n' + next).decision, 'block');
+  assert.ok(run('UserPromptSubmit', { prompt: '계속 진행해 줘' }));
+  assert.equal(stop(missing).decision, 'block');
+
+  assert.equal(run('UserPromptSubmit', { prompt: '대본 본문만 출력해 줘.' }), undefined);
+  const tool_input = { command: 'node "' + join(root, 'scripts/produce.mjs') + '" "output/작품"' };
+  assert.equal(run('PostToolUse', { tool_input }), undefined);
+  assert.equal(stop(missing), undefined);
+  run('UserPromptSubmit', { prompt: '첨부 파일로 시작해 줘.' });
+  assert.ok(run('PostToolUse', { tool_input }));
+  assert.equal(stop(missing).decision, 'block');
+  run('UserPromptSubmit', { prompt: '내일 일정 알려 줘.' });
+  assert.equal(stop('내일 오후 두 시입니다.'), undefined);
+  assert.ok(run('UserPromptSubmit', { prompt: '캐릭터\n소은: 회사원\n첫장면: 소은이 결재서류를 건넨다.' }));
+  assert.equal(stop(missing).decision, 'block');
 });
 
 test('O01·O09·O10 플러그인 시작 안내와 첫 원문 접수 경로를 확인한다', t => {
@@ -191,8 +223,7 @@ test('O01·O09·O10 플러그인 시작 안내와 첫 원문 접수 경로를 �
   for (const command of [
     'codex plugin marketplace add yunho0000/ai-dramaskill --ref main',
     'codex plugin add ai-drama-kit@ai-dramaskill',
-    '/plugin marketplace add yunho0000/ai-dramaskill',
-    '/plugin install ai-drama-kit@ai-dramaskill',
+    'codex plugin marketplace upgrade ai-dramaskill',
   ]) assert.ok(install.includes(command));
   assert.ok(install.includes('AI 숏드라마 제작 키트로 이 대본을 영상까지 만들어줘.'));
   const p = project(t, '');
@@ -205,7 +236,7 @@ test('O01·O09·O10 플러그인 시작 안내와 첫 원문 접수 경로를 �
   s = p.run();
   assert.equal(s.file, 'outline.json');
   assert.equal(s.student.file, 'source.txt');
-  assert.match(s.student.destination, /higgsfield\.ai\/short-drama.*Upload your script/);
+  assert.match(s.student.destination, /higgsfield\.ai\/ai\/video.*Prompt/);
   p.copy('outline');
   s = p.run();
   assert.equal(s.file, 'cast.json');
@@ -234,11 +265,17 @@ test('O06·O10 대본 한정은 기존 JSON도 검증하고 읽을 대본으로 
   assert.equal(p.run().stage, '대본 완료');
 });
 
-test('O02 Higgsfield가 먼저 요구할 원문은 소재와 분리한다', t => {
+test('O02 소재를 받은 새 작품은 대본 업로드를 거치지 않고 로컬에서 준비한다', t => {
   const p = project(t, '경로: Higgsfield\n원문 유형: 소재', '표 한 장 때문에 둘이 만난다.');
   let s = p.run();
-  assert.equal(s.file, '회차원문.txt');
+  assert.equal(s.file, 'outline.json');
+  assert.ok(!existsSync(p.file('회차원문.txt')));
+  writeFileSync(p.file('제작요청.md'), '경로: Higgsfield\n원문 유형: 소재\n제작 범위: 입력만\n대상: 배역 사진');
+  assert.equal(p.run().stage, '원문 접수');
+  p.copy('script');
+  assert.equal(p.run().file, '회차원문.txt');
   writeFileSync(p.file('회차원문.txt'), '선희 “기다려요.”');
+  rmSync(p.file('script.json'));
   s = p.run();
   assert.equal(s.file, 'outline.json');
   assert.equal(readText(p.file('source.txt')), '표 한 장 때문에 둘이 만난다.');
@@ -279,14 +316,13 @@ for (const [label, initialRoute] of [['기본 경로', ''], ['Higgsfield 지정'
     assert.equal(missing.images.length, 5);
     assert.ok(existsSync(missing.resultFile));
     assert.deepEqual(readFileSync(p.file('images/' + art.scenes[0].name.replace(/ /g, '-') + '-sheet.png')), png);
-    assert.ok(missing.manual.prompt && missing.manual.saveAs && missing.manual.resume && missing.manual.destination);
+    assert.ok(missing.manual.prompt && missing.manual.saveAs && missing.manual.resume);
     const photo = missing.images[0];
     assert.ok(missing.student.next.includes(photo.name));
     assert.match(missing.student.next, /이 채팅에 첨부/);
     assert.deepEqual([missing.student.prompt, missing.student.ratio], [photo.text, photo.ratio]);
     assert.equal(missing.student.destination, missing.manual.destination);
-    assert.ok(missing.student.destination.includes('https://higgsfield.ai/ai-image'));
-    assert.match(missing.student.destination, /→ .*Image/);
+    assert.equal(missing.student.destination, undefined);
     assert.ok(existsSync(p.file(missing.student.promptFile)));
     assert.match(missing.student.announcement, /4장/);
     assert.ok(!missing.next.includes('Codex'));
@@ -302,6 +338,13 @@ for (const [label, initialRoute] of [['기본 경로', ''], ['Higgsfield 지정'
     assert.ok(!p.run().images.some(i => i.file === first));
     json(p.file('model-config.json'), { models: { custom: { local: { cmd: 'ffmpeg -v error -f lavfi -i color=red:s=12x16 -frames:v 1 {out}' } } } });
     s = p.run('--image-model', 'custom:local', '--browser-input');
+    assert.equal(s.stage, '자료 준비', s.next);
+    assert.equal(s.file, 'script.json');
+    assert.equal(s.upload, undefined);
+    assert.ok(!existsSync(p.file('image-registration-higgsfield.json')));
+    const request = readText(p.file('제작요청.md'));
+    writeFileSync(p.file('제작요청.md'), request + '\n제작 범위: 입력만\n대상: 배역 사진\n');
+    s = p.run('--browser-input');
     assert.equal(s.stage, '기준 사진 등록', s.next);
     assert.equal(s.images.length, 9);
     assert.equal(s.actor, 'agent');
@@ -321,6 +364,7 @@ for (const [label, initialRoute] of [['기본 경로', ''], ['Higgsfield 지정'
     record.images.pop();
     record.images.push(firstPhoto);
     json(p.file(s.registrationFile), record);
+    writeFileSync(p.file('제작요청.md'), request);
     const ready = p.run();
     assert.equal(ready.file, 'script.json');
     assert.equal(ready.serviceProject, record.project);
@@ -477,7 +521,7 @@ test('O04·O07 일반 이름 영상에서 확인한 무언과 미확인을 구�
   ffmpeg(['-f', 'lavfi', '-i', 'color=white:s=32x32:d=1', '-f', 'lavfi', '-i', 'sine=d=1', '-shortest', p.file('보낸 영상.mp4')]);
   const first = p.run();
   assert.equal(first.stage, '레퍼런스 분석');
-  assert.match(first.student.destination, /higgsfield\.ai\/short-drama/);
+  assert.match(first.student.destination, /higgsfield\.ai\/ai\/video.*Prompt/);
   assert.ok(existsSync(p.file(first.student.file)));
   const ref = readJson(p.file(first.file));
   ref.source = '표';

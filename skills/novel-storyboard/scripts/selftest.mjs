@@ -1186,10 +1186,14 @@ non_diegetic_music: N/A`;
   const { files, higgsfield } = handoffFiles(board, script, { names });
   ok(files.every(f => !f.path.startsWith('flow/')), '수강생에게는 Higgsfield 넘김 자료만 제공');
   ok([higgsfield.guide, higgsfield.checklist].every(text => text.includes('목소리') && text.includes('인물·장소·행동')), '학생이 각 컷의 목소리와 장면을 확인할 기준');
+  const prompts = [...higgsfield.checklist.matchAll(/```text\n([\s\S]*?)```/g)].map(match => match[1]);
+  eq(prompts.length, 2, '콘티 컷마다 복사할 프롬프트 하나');
+  ok(prompts[0]?.includes('서연: “마감입니다.”') && prompts[0]?.includes('고개를 든다'), '첫 컷 프롬프트의 화자와 행동');
+  ok(prompts[1]?.includes('대사 없음.') && prompts[1]?.includes('창구를 닫는다') && !prompts[1]?.includes('마감입니다.'), '둘째 컷 프롬프트는 해당 컷의 행동만 포함');
   const flow = flowHandoff(board, script, { names });
   eq(flow.cards.length, 1, '대사와 무언 반응 한 카드');
   for (const text of [higgsfield.guide, higgsfield.checklist]) {
-    ok(text.includes('그 요청 한 건') && text.includes('선택한 회차 전체'), '개별 Kling 승인과 Studio의 Generate all 범위 안내');
+    ok(text.includes('그 요청 한 건') && text.includes('한 컷씩'), '개별 Kling 승인과 컷별 생성 안내');
     ok(text.includes('Kling 생성 이력') && text.includes('CLI 작업 ID') && text.includes('연결 여부를 확인'), '원래 제출한 경로에서 Studio 연결 여부를 대조하도록 안내');
   }
   for (const resolution of ['720p', '1080p']) {
@@ -1198,7 +1202,7 @@ non_diegetic_music: N/A`;
     eq(pack.flow, null, '새 회차는 Flow 카드 생성 생략');
     eq(pack.higgsfield.settings.resolution, resolution, 'Higgsfield 회차 생성 해상도');
     ok([pack.higgsfield.guide, pack.higgsfield.checklist].every(text => text.includes(resolution)), '서비스별 화면 입력 자료에 생성 해상도 표시');
-    ok([pack.higgsfield.guide, pack.higgsfield.checklist].every(text => text.includes('Generate all') && text.includes('미접수로 확인한 번호')), 'Higgsfield의 새 회차 일괄 생성과 부분 접수 재개 구분');
+    ok([pack.higgsfield.guide, pack.higgsfield.checklist].every(text => text.includes('한 컷씩') && text.includes('미접수로 확인한 번호')), 'Higgsfield의 최초 생성과 재개 모두 개별 컷을 사용');
     const direct = exportPack(board, script, { ...options, protocol: 'seedance' });
     eq(direct.manifest[0].resolution, resolution, 'Seedance 생성 설정의 해상도');
     ok(direct.files[0].content.split('---')[0].includes(resolution), 'Seedance 프롬프트 앞에 제출할 해상도 표시');

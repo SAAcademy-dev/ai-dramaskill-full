@@ -17,7 +17,7 @@ export function serviceProjectUrl(value, service) {
 }
 
 /** 기존 텍스트와 빈/불완전한 기록도 결제 이력이 있을 수 있으므로 그대로 보존한다. */
-export function readReceipt(file, { service, unit, version, projectUrl, projectId }) {
+export function readReceipt(file, { service, unit, version, projectUrl, projectId, historyUrl }) {
   let raw;
   try { raw = readFileSync(file); }
   catch (error) { if (error.code === 'ENOENT') return { state: 'new' }; throw error; }
@@ -41,7 +41,8 @@ export function readReceipt(file, { service, unit, version, projectUrl, projectI
   const resultUrl = serviceProjectUrl(record.resultUrl, service);
   const requestId = text(record.requestId);
   const hasId = requestId && !/^(?:unknown|unverified|pending|n\/a|none|미확인|확인 중|대기|없음)$/i.test(requestId);
-  if (!actualProject || !(hasId || (resultUrl && resultUrl !== actualProject))) {
+  const checkedHistory = historyUrl && actualProject === historyUrl && record.lastStage === 'planned' && record.historyChecked === true;
+  if (!actualProject || !(hasId || (resultUrl && resultUrl !== actualProject) || checkedHistory)) {
     return { state: 'unverified', record };
   }
   return { state: 'valid', record };
