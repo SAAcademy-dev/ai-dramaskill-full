@@ -90,3 +90,34 @@ test('자막·효과음·배경음악을 합치고 원본 대사와 영상 길�
   assert.equal(existsSync(path('실패.mp4')), false);
   assert.throws(() => edit('원본.mp4', '원본.mp4', ...mix), /이미 있습니다/);
 });
+
+test('투명 PNG를 지정 구간에서만 합성하며 음원과 함께 사용할 수 있다', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'drama-png-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const path = name => join(dir, name);
+  const ffmpeg = (...args) => execFileSync('ffmpeg', ['-v', 'error', ...args]);
+  const edit = (output, ...args) => execFileSync(process.execPath,
+    [fileURLToPath(new URL('./edit-final.mjs', import.meta.url)), path('원본.mp4'), path(output), ...args],
+    { stdio: 'pipe' });
+  ffmpeg('-f', 'lavfi', '-i', 'color=black:s=32x32:r=12:d=2', '-c:v', 'libx264', path('원본.mp4'));
+  ffmpeg('-f', 'lavfi', '-i', 'sine=frequency=440:duration=0.5', path('효과음.wav'));
+  const png = path('카톡 % 표기.png');
+  ffmpeg('-f', 'lavfi', '-i', "nullsrc=s=32x32,format=rgba,geq=r=255:g=0:b=0:a='if(lt(X,16),255,0)'",
+    '-frames:v', '1', '-update', '1', png);
+  edit('완성.mp4', '--overlay-png', png, '0.5', '1', '--overlay-png', png, '1.5', '1.75',
+    '--sfx', path('효과음.wav'), '0.5', '-6');
+  const pixel = time => {
+    const frame = ffmpeg('-ss', time, '-i', path('완성.mp4'), '-frames:v', '1', '-pix_fmt', 'rgb24',
+      '-f', 'rawvideo', 'pipe:1');
+    return [frame[3 * (8 + 8 * 32)], frame[3 * (24 + 8 * 32)]];
+  };
+  for (const time of ['0', '1', '1.75']) assert.ok(pixel(time).every(red => red < 30), time);
+  for (const time of ['0.5', '1.5']) {
+    const [solid, transparent] = pixel(time);
+    assert.ok(solid > 170 && transparent < 30, time);
+  }
+  assert.equal(probe(path('완성.mp4')).duration, 2);
+  assert.ok(probe(path('완성.mp4')).audio);
+  assert.throws(() => edit('실패.mp4', '--overlay-png', png, '1', '3'), /시작 초/);
+  assert.equal(existsSync(path('실패.mp4')), false);
+});
