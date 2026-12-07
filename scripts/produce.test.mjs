@@ -219,8 +219,8 @@ test('대본 접수부터 요청 재개와 합본 전달까지', t => {
   assert.equal(hf.stage, '영상 생성');
   assert.equal(hf.route, 'higgsfield');
   assert.equal(hf.skill, 'drama-browser-input');
-  assert.equal(hf.upload, 'production/higgsfield/script.txt');
-  assert.match(hf.destination, /https:\/\/higgsfield\.ai\/short-drama.*Upload your script/);
+  assert.equal(hf.upload, undefined);
+  assert.match(hf.destination, /https:\/\/higgsfield\.ai\/ai\/video.*Prompt/);
   assert.ok(readFileSync(path('production/higgsfield/README.md'), 'utf8').includes(hf.destination));
   writeFileSync(path(hf.job), JSON.stringify({ ...hf.receiptExpected, projectUrl: 'https://higgsfield.ai/short-drama/project/test-1',
     requestId: 'test-1', lastStage: 'ready' }));
@@ -261,9 +261,10 @@ test('대본 접수부터 요청 재개와 합본 전달까지', t => {
   writeFileSync(path('제작요청.md'), '경로: Higgsfield\n제작 범위: 입력만\n업로드 대본: script.txt');
   const input = advance();
   assert.equal(input.stage, '화면 입력');
-  assert.equal(input.upload, hf.upload);
+  assert.equal(input.upload, 'production/higgsfield/script.txt');
   assert.deepEqual(readFileSync(uploadPath), edited);
   assert.equal(readFileSync(path('production/higgsfield/script.generated.txt'), 'utf8'), upload);
   rmSync(path('outline.json'));
-  assert.match(advance().destination, /higgsfield\.ai\/short-drama.*Upload your script/, '경로 선택 직후에도 입력 위치를 미리 안내한다');
+  writeFileSync(path('제작요청.md'), '경로: Higgsfield');
+  assert.match(advance().destination, /higgsfield\.ai\/ai\/video.*Prompt/, '경로 선택 직후에도 입력 위치를 미리 안내한다');
 });

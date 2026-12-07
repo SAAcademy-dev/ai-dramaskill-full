@@ -29,7 +29,6 @@ metadata:
     bins:
       - node
   runtimes:
-    - claude-code
     - codex
 ---
 

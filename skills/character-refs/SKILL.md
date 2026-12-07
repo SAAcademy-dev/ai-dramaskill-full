@@ -23,7 +23,6 @@ metadata:
     bins:
       - node          # >= 18, 표준 라이브러리만 사용, npm 의존성 없음
   runtimes:
-    - claude-code
     - codex
 ---
 

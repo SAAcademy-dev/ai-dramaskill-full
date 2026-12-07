@@ -4,6 +4,9 @@ import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { CAMERA_MOVES_KO, SHOT_SIZES, dialogueDirection, expandScript, lineSpeech, slug } from './novel-storyboard.mjs';
 
 /** Flow 영상 길이 선택지(초). */
+export const HIGGSFIELD_VIDEO = 'https://higgsfield.ai/ai/video';
+export const higgsfieldVideoDestination = `[Higgsfield Create Video 열기](${HIGGSFIELD_VIDEO}) → Prompt와 참조 이미지 입력란`;
+
 export const INPUT_GUIDE = {
   flow: '[Google Flow 열기](https://flow.google.com/) → 프로젝트 → Video. 컷별 영상 문장과 참조 사진을 넣을 위치입니다.',
   flowPhoto: '[Google Flow 열기](https://flow.google.com/) → 같은 프로젝트 → Image → 이미지 프롬프트 입력란',
@@ -386,7 +389,7 @@ export function flowHandoff(board, script, options = {}) {
 }
 
 
-/** Higgsfield Short Drama Studio: 올릴 대본, Cast & World 입력표, 초안 확인표. */
+/** Higgsfield 컷별 영상용 프롬프트와 참조 자료. */
 export function higgsfieldHandoff(board, script, { names, ctx = {}, sheetExists = () => false, imagesDir = 'images', episode, style, resolution = '720p' } = {}) {
   const allCuts = flattenCuts(board, script, names);
   const cuts = episode === undefined ? allCuts : allCuts.filter(c => c.ep === episode);
@@ -402,8 +405,8 @@ export function higgsfieldHandoff(board, script, { names, ctx = {}, sheetExists 
   const artProps = new Map((ctx?.art?.props ?? []).map((p) => [p.id, p]));
 
   const heading = `${title} ${episodes.map(n => n + '화').join('·')}`;
-  const cw = [`# ${heading} · Cast & World 입력표`, ''];
-  cw.push('**Cast & World | 배우와 장소 정하기** — Characters에 준비한 배우 사진을 올리고 Locations와 Props에서 아래 설정과 참조 이미지를 확인하세요. 서비스에서 얼굴을 정하기로 했다면 얼굴 후보를 선택하세요.', '');
+  const cw = [`# ${heading} · 참조 이미지 목록`, ''];
+  cw.push('Codex에서 확정한 배우·장소·소품 설정입니다. 각 컷에 지정된 파일을 영상 모델의 참조 이미지 입력란에 첨부하세요.', '');
   cw.push('## Characters', '');
   for (const name of people) {
     const c = castEntry(ctx, name);
@@ -411,7 +414,7 @@ export function higgsfieldHandoff(board, script, { names, ctx = {}, sheetExists 
     const look = lookOf(ctx, name);
     cw.push(`### ${name}`, '');
     if (look) cw.push(`- 유지할 모습: ${look}`);
-    cw.push(`- 사진: \`${s.file}\`${s.present ? '' : ' (아직 없음 — 아래 프롬프트로 기준 사진 생성)'}`);
+    cw.push(`- 사진: \`${s.file}\`${s.present ? '' : ' (아래 프롬프트로 Codex에서 준비)'}`);
     if (clean(c?.image?.prompt)) cw.push('', '```text', clean(c.image.prompt), '```');
     cw.push('');
   }
@@ -431,16 +434,26 @@ export function higgsfieldHandoff(board, script, { names, ctx = {}, sheetExists 
   block('Props', props, artProps, names.prop);
 
   const ck = [`# ${heading} · 초안 확인표`, '', CLIP_REVIEW, ''];
-  ck.push('**Episodes → Plan episode** · 계획 비용을 확인한 뒤 계획을 여세요. 컷별 프롬프트·배역·대사 순서를 아래 콘티와 대조하세요.', '',
+  ck.push('아래 프롬프트·참조 이미지를 컷 번호에 맞춰 사용하세요.', '',
     higgsfieldGeneration(board?.aspectRatio || '16:9', resolution), '');
   for (const c of cuts) {
-    const say = c.lines.map((l) => `${l.speaker} “${l.text}”`).join(' / ');
     const cast = c.people.length ? ` · 등장 ${c.people.join(', ')}` : '';
-    ck.push(`- [ ] ${c.ep}화 콘티 컷 ${pad2(c.number)} · ${c.cut.seconds}초 · ${c.title}${cast} — ${say ? `${say}, 이 목소리로 끝까지 들리나요?` : '대사 없이 행동만 나오나요?'}`);
+    ck.push(`- [ ] ${c.ep}화 콘티 컷 ${pad2(c.number)} · ${c.cut.seconds}초 · ${c.title}${cast} — ${c.lines.length ? '아래 화자의 대사가 끝까지 들리나요?' : '대사 없이 행동만 나오나요?'}`);
+    const refs = [...c.people, ...(c.sceneId ? [names.scene(c.sceneId)] : []), ...c.props.map(names.prop)];
+    if (refs.length) ck.push(`  - 참조 이미지 · ${[...new Set(refs)].map(n => '`' + sheet(n).file + '`').join(', ')}`);
+    const lines = c.lines.map(l => `${l.speaker}${l.delivery ? ` (${l.delivery})` : ''}: “${l.text}”`);
+    ck.push('', '  ```text',
+      `  ${c.ep}화 ${pad2(c.number)}번 컷 · 사용할 길이 ${c.cut.seconds}초. 아래 행동과 대사로 이어지는 한 컷만 생성한다.`,
+      ...[c.where, c.people.length && `등장 배우: ${c.people.join(', ')}. 등록한 참조 이미지의 얼굴과 의상을 유지한다.`,
+        c.props.length && `소품: ${c.props.map(names.prop).join(', ')}.`, ...shotActions(c), framingOf(c.cut),
+        ...segmentAudio(c), clean(c.cut.sfx) && `효과음: ${sentence(c.cut.sfx)}`,
+        ...(lines.length ? [dialogueDirection(script?.params?.charsPerSecond), ...lines] : ['대사 없음.'])]
+        .filter(Boolean).map(s => `  ${s}`),
+      '  ```', '');
     const next = cuts[cuts.indexOf(c) + 1];
-    if (next?.ep === c.ep) ck.push(`  - [ ] ${pad2(c.number)}→${pad2(next.number)} 전환 — ${clean(c.cut.editCue) || '콘티에 전환 신호·효과와 길이·앞뒤 화면·소리 연결을 먼저 지정하세요.'} 컷별 프롬프트에 반영됐는지 확인하고, 결과를 이어 재생해 대사 말끝과 화면·소리 연결을 확인하세요. 빠진 효과는 합본 편집에서 적용하세요.`);
+    if (next?.ep === c.ep) ck.push(`  - [ ] ${pad2(c.number)}→${pad2(next.number)} 전환 — ${clean(c.cut.editCue) || '콘티에 전환 신호·효과와 길이·앞뒤 화면·소리 연결을 먼저 지정하세요.'} 컷을 이어 재생해 대사 말끝과 화면·소리 연결을 확인하고 합본 편집에서 전환을 적용하세요.`);
   }
-  ck.push('', '**Export | 회차 영상 저장** — 모든 클립이 Ready이면 Export → Download ZIP을 선택하세요. 받은 ZIP이나 풀어 둔 폴더 하나를 채팅에 넣으세요. 회차 합본이 없으면 준비된 컷을 콘티와 대조해 잇습니다.');
+  ck.push('', '**개별 MP4 저장** · 같은 회차의 클립을 01.mp4, 02.mp4 순으로 받으세요. Export → Download ZIP으로 받았으면 Episode clips 폴더를 확인하세요. 받은 컷을 채팅에 넣으면 에이전트가 콘티 순으로 합쳐 final.mp4를 만듭니다.');
 
   const upload = [];
   for (const episode of expandScript(script).values()) {
@@ -491,26 +504,22 @@ export function higgsfieldDestination(upload) {
 
 function higgsfieldGeneration(ratio, resolution) {
   return [
-    `새 회차는 모든 컷이 미접수인지 확인하세요. 화면 비율 ${ratio}, 생성 해상도 ${resolution}, 버튼의 총 크레딧을 확인하세요. ${resolution}를 선택할 수 없으면 화면에 보이는 해상도를 이 채팅에 알려 주세요. 설정이 맞으면 **Generate all**을 한 번 눌러 회차 전체를 생성하고 컷 번호별 작업 ID나 결과 링크를 보관하세요.`,
-    '개별 Kling 화면에 “Approval is for this request only”가 표시되면 승인은 그 요청 한 건에 적용됩니다. Studio의 Generate all은 선택한 회차 전체에 적용됩니다.',
-    '이어서 만들 때는 같은 프로젝트·회차의 History를 여세요. Kling에서 제출한 컷은 Kling 생성 이력에서, CLI로 제출한 컷은 CLI 작업 ID로 조회하세요. Studio에 컷이 없어도 이미 접수됐을 수 있으므로 원래 작업의 ID나 결과 링크로 연결 여부를 확인하세요.',
-    '진행 중이거나 완료된 컷은 기존 작업에서 결과를 받으세요. Episodes의 남은 클립 생성 대상이 미접수로 확인한 번호들과 일치하면 그 컷만 생성하고 새 작업 ID나 결과 링크를 기록하세요. 대상이 다르거나 접수 여부가 불분명하면 이력을 먼저 확인하세요.',
+    `미접수로 확인한 번호 순서대로 한 컷씩 생성하세요. 컷별 프롬프트를 [Create Video](${HIGGSFIELD_VIDEO})의 Prompt에 붙여넣고 지정된 사진을 참조 이미지 입력란에 첨부하세요. 매번 화면 비율 ${ratio}, 생성 해상도 ${resolution}와 표시 크레딧을 확인하고 작업 ID나 결과 링크를 보관하세요. ${resolution}를 선택할 수 없으면 표시된 옵션을 채팅에 알려 주세요.`,
+    '개별 Kling 화면에 “Approval is for this request only”가 표시되면 승인은 그 요청 한 건에 적용됩니다.',
+    '이어서 만들 때는 같은 계정의 Assets에서 이 회차의 컷을 찾으세요. Kling에서 제출한 컷은 Kling 생성 이력에서, CLI로 제출한 컷은 CLI 작업 ID로 조회하세요. Studio에 컷이 없어도 이미 접수됐을 수 있으므로 원래 작업의 ID나 결과 링크로 연결 여부를 확인하세요.',
+    '진행 중이거나 완료된 컷은 기존 작업에서 결과를 받으세요. 접수 여부가 불분명한 컷은 기존 이력을 먼저 확인하세요.',
   ].join('\n\n');
 }
 
 const CLIP_REVIEW = '각 컷을 소리 켜고 재생하세요. 같은 인물이 나오는 앞 컷과 이어 들어 목소리를 확인하고, 실제 화자·대사와 화면 속 인물·장소·행동을 콘티와 대조하세요. 다른 부분은 컷 번호와 함께 기록하고 해당 컷만 수정한 뒤 다시 재생하세요.';
 
-export function higgsfieldGuide({ heading, ratio, style, resolution = '720p' }, { upload = 'script.txt', current = 'script.txt', other = 'script.txt',
-  castWorld = 'cast-world.md', checklist = 'checklist.md' } = {}) {
+export function higgsfieldGuide({ heading, ratio, style, resolution = '720p' }, { castWorld = 'cast-world.md', checklist = 'checklist.md' } = {}) {
   const link = name => `[${name.replace(/[\\\[\]]/g, '\\$&')}](<${encodeURIComponent(name)}>)`;
-  const guide = [`# ${heading} · Higgsfield 회차 제작`, '', higgsfieldDestination(upload), ''];
-  guide.push(upload ? `1. **대본 첨부** · ${link(upload)}의 파일명이 화면에 보이는지 확인하세요. 입력만 요청했으면 여기서 마칩니다.`
-    : `1. **대본 선택** · 기존 ${link(other)}와 현재 콘티에서 만든 ${link(current)}를 비교해 사용할 대본을 알려 주세요.`);
-  guide.push(`2. **대본 분석** · 화면 비율은 ${ratio}, 스타일은 ${style || '작품에서 정한 스타일'}입니다. Analyze script의 표시 비용을 확인한 뒤 분석하세요.`);
-  guide.push(`3. **배역과 장소** · ${link(castWorld)}와 Cast & World를 대조하세요. 참조 시트를 준비할 때 표시 비용을 확인하고 준비가 끝나면 Continue to episodes를 누르세요.`);
-  guide.push(`4. **회차 계획과 생성** · Episodes → Plan episode에서 비용을 확인하고, 컷별 프롬프트·배역·대사 순서를 ${link(checklist)}와 대조하세요.\n\n${higgsfieldGeneration(ratio, resolution)}\n`);
-  guide.push(`5. **초안 재생과 내보내기** · ${CLIP_REVIEW} 이미 생성한 컷을 고쳐 달라는 요청이 있으면 History에서 그 컷의 결과와 재생성 비용을 확인하세요. 모든 클립이 Ready이면 Export → Download ZIP을 선택하고 받은 ZIP이나 풀어 둔 폴더 하나를 채팅에 넣으세요.`);
-  guide.push('', '중단했으면 같은 계정의 My projects에서 기존 작품과 마지막 확인 단계를 찾으세요. 직접 수정한 대본과 확인표는 같은 폴더에 보존됩니다.');
+  const guide = [`# ${heading} · Higgsfield 컷별 영상 생성`, '', higgsfieldVideoDestination, ''];
+  guide.push(`1. **Codex에서 준비** · 촬영 대본, 콘티, ${link(castWorld)}의 기준 이미지를 확정합니다. 화면 비율은 ${ratio}, 스타일은 ${style || '작품에서 정한 스타일'}입니다.`);
+  guide.push(`2. **컷별 생성** · ${link(checklist)}에서 해당 컷의 프롬프트와 사진을 확인하세요.\n\n${higgsfieldGeneration(ratio, resolution)}\n`);
+  guide.push(`3. **초안 재생과 내보내기** · ${CLIP_REVIEW} 이미 생성한 컷을 고쳐 달라는 요청이 있으면 History에서 그 컷의 결과와 재생성 비용을 확인하세요. 컷을 번호대로 내려받으세요. Studio에서 ZIP으로 받았으면 Episode clips의 개별 MP4를 채팅에 넣으세요. 에이전트가 사용 구간을 확인한 뒤 콘티 순으로 합쳐 final.mp4를 만듭니다.`);
+  guide.push('', '중단했으면 같은 계정의 Assets에서 작업 ID로 이전 컷을 찾으세요. 직접 수정한 대본과 확인표는 같은 폴더에 보존됩니다.');
   if (castWorld !== 'cast-world.md') guide.push(`기존 배역 메모 · ${link('cast-world.md')}`);
   if (checklist !== 'checklist.md') guide.push(`기존 컷별 확인 기록 · ${link('checklist.md')}`);
   return guide.join('\n') + '\n';

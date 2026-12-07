@@ -87,7 +87,7 @@ export function publishHiggsfield(dir, pack, { choice, confirmation } = {}) {
   const upload = selectedBytes?.length && (!differs || confirmation === choiceKey) ? selected : null;
   const castWorld = publishSheet(dir, 'cast-world.md', pack.castWorld, prior?.castWorld);
   const checklist = publishSheet(dir, 'checklist.md', pack.checklist, prior?.checklist);
-  const guide = higgsfieldGuide(pack.settings, { upload, current, other: choice || 'script.txt', castWorld: castWorld.file, checklist: checklist.file });
+  const guide = higgsfieldGuide(pack.settings, { castWorld: castWorld.file, checklist: checklist.file });
   const state = { title: pack.settings.heading, settings: pack.settings, episodes: pack.episodes, shots: pack.shots, images: pack.images,
     current, upload, choiceBasis, selectionId: choiceKey, choiceKey: upload ? null : choiceKey, castWorld, checklist, guideHash: digest(guide) };
   const readme = join(dir, 'README.md');

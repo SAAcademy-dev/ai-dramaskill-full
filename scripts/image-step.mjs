@@ -1,9 +1,10 @@
 import { existsSync, writeFileSync } from 'node:fs';
 import { basename, join, relative, sep } from 'node:path';
 import { fileSha256, readJson, readingFile } from './project-files.mjs';
+import { higgsfieldVideoDestination } from '../skills/novel-storyboard/scripts/handoff.mjs';
 
 export const photoDestination = {
-  higgsfield: '[Higgsfield Short Drama 열기](https://higgsfield.ai/short-drama) → Upload your script에서 원문이 필요하면 올린 뒤 Cast & World에서 배역과 사진을 연결합니다.',
+  higgsfield: higgsfieldVideoDestination,
 };
 
 export function pendingImages(project, images, route, { sessionImages, browser, imagesInService }) {
@@ -14,7 +15,7 @@ export function pendingImages(project, images, route, { sessionImages, browser, 
     announcement: first.name + '의 기준 사진을 준비합니다.', next: first.name + '의 지정 사진을 연결하거나 이미지 프롬프트를 작성하세요.' };
   const ready = images.filter(i => i.ready);
   const actor = (imagesInService ? browser : sessionImages) ? 'agent' : 'user';
-  const destination = route === 'higgsfield' && (imagesInService || actor === 'user')
+  const destination = route === 'higgsfield' && imagesInService
     ? '[Higgsfield Image 열기](https://higgsfield.ai/ai-image) → Image의 프롬프트 입력란' : undefined;
   const prompt = readingFile(project, first.name.replace(/[\\/:*?"<>|]/g, '-') + '-이미지', '# ' + first.name + '\n\n' + first.ratio + '\n\n' + first.text + '\n' + (first.negative ? '\n제외할 모습\n\n' + first.negative + '\n' : ''));
   const label = first.kind + ' ‘' + first.name + '’';
@@ -82,7 +83,7 @@ export function registerImages(project, images, route, browser, inputOnly, manus
   const next = upload ? 'Upload your script에서 확정 원문을 첨부하세요.'
     : '같은 작품의 Cast & World에서 ' + (pending[0]?.name ?? first.name) + ' 사진의 등록 미리보기를 확인하세요.';
   return { stage: '기준 사진 등록', actor: browser ? 'agent' : 'user', route, skill: 'drama-browser-input', registrationFile: recordFile,
-    ...(sameProject ? { serviceProject: record.project } : {}), upload, sourceSha256, images: pending, destination: photoDestination[route],
+    ...(sameProject ? { serviceProject: record.project } : {}), upload, sourceSha256, images: pending, destination: '[Higgsfield Short Drama 열기](https://higgsfield.ai/short-drama) → Cast & World',
     resultFile: first.file, file: upload || pending[0]?.file || first.file,
     announcement: '기준 사진 ' + images.length + '장을 준비했습니다.',
     next: browser ? next + ' 화면에서 확인한 사진별 표시명 또는 소재 ID를 remote로 기록하세요. 영상 생성 전에 제작 명령으로 돌아오세요.'

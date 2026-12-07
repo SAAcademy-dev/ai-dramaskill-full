@@ -263,12 +263,14 @@ export function receiveHiggsfield(project, { source, episode, shots, version, re
   const missing = [...groups].filter(([, files]) => !files.length).map(([cut]) => cut);
   const whole = media.filter(m => m.kind === 'episode');
   const unknown = media.filter(m => m.kind === 'unknown');
-  const partial = (!whole.length || media.some(m => m.kind === 'clip')) && missing.length > unknown.length;
-  const proposed = whole.length === 1 && !partial ? [whole[0].file]
+  const individual = media.filter(m => m.kind !== 'episode');
+  const useClips = !whole.length || individual.length > 0;
+  const partial = useClips && missing.length > unknown.length;
+  const proposed = !useClips && whole.length === 1 ? [whole[0].file]
     : [...groups.values()].every(files => files.length === 1) ? [...groups.values()].map(files => files[0].file) : [];
   if (hashes.some(([, hash]) => !hash)) throw new Error('풀어 둔 수신 영상이 빠졌습니다. 받은 원본 ZIP을 새 폴더에 풀어 확인하세요.');
   const id = digest(JSON.stringify([version, receipt, selected, hashes]));
-  const confirmation = { id, kind: whole.length && !partial ? 'episode' : 'clips', files: proposed };
+  const confirmation = { id, kind: useClips ? 'clips' : 'episode', files: proposed };
   const checked = readRecord(project, confirmationFile);
   const files = checked?.files;
   const known = checked?.id === id && Array.isArray(files) && new Set(files).size === files.length && files.every(f => media.some(m => m.file === f));
@@ -280,18 +282,18 @@ export function receiveHiggsfield(project, { source, episode, shots, version, re
       if (generationPending && unknown.length) return { ...details, stage: '클립 대조', file: unknown[0].file, destination,
         next: `받은 ${unknown[0].name}을 열어 어느 회차의 몇 번 컷인지 확인하고 해당 번호로 연결하세요.` };
       const readyIds = shots.map(s => readyJobs?.[s.cut]);
-      if (media.every(m => m.kind === 'clip') && readyIds.every(Boolean) && new Set(readyIds).size === media.length && media.length < shots.length) {
-        return { ...details, stage: '클립 대조', resultFile: media[0].file, destination,
-          next: `받은 클립 ${media.length}개(${media.map(m => m.name).join(', ')})를 열어 파일마다 이어지는 콘티 컷 묶음과 순서를 확인하세요.` };
+      if (individual.every(m => m.kind === 'clip') && readyIds.every(Boolean) && new Set(readyIds).size === individual.length && individual.length < shots.length) {
+        return { ...details, stage: '클립 대조', resultFile: individual[0].file, destination,
+          next: `받은 클립 ${individual.length}개(${individual.map(m => m.name).join(', ')})를 열어 파일마다 이어지는 콘티 컷 묶음과 순서를 확인하세요.` };
       }
       mkdirSync(projectFile(project, supplementDir), { recursive: true });
       return { ...details, stage: '영상 수신', missingCuts: missing, supplementDir, destination,
         next: `받은 클립과 기존 프로젝트의 ${episode}화 ${missing[0]}번 컷을 대조해 빠진 컷만 받으세요.` };
     }
     const preview = proposed.map(file => ({ file, sourceSeconds: mediaProbe(project, file).duration }));
-    return { ...details, preview, stage: whole.length ? '회차 대조' : '클립 대조',
-      next: whole.length ? `받은 영상이 기존 프로젝트의 ${episode}화 완성본인지 재생해 확인하세요.`
-        : `받은 클립을 재생해 ${episode}화 콘티의 컷 순서와 대조하세요.` };
+    return { ...details, preview, stage: useClips ? '클립 대조' : '회차 대조',
+      next: useClips ? `받은 클립을 재생해 ${episode}화 콘티의 컷 순서와 대조하세요.`
+        : `받은 영상이 기존 프로젝트의 ${episode}화 완성본인지 재생해 확인하세요.` };
   }
   const inputs = files.map(f => projectFile(project, f));
   const final = projectFile(project, 'final.mp4');

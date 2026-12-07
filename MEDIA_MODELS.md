@@ -1,6 +1,6 @@
 # 이미지·영상 모델 선택 안내
 
-필요한 기준 이미지는 기존 파일을 쓰거나 Codex·Claude Code에 연결한 이미지 도구로 만듭니다. 수업에서 영상은 Higgsfield Short Drama로 생성합니다. 사용하고 싶은 모델이 있으면 대본과 함께 알려 주세요. [공용 프롬프트](WORKFLOW.md#복사해서-쓰는-프롬프트)
+필요한 기준 이미지는 기존 파일을 쓰거나 Codex에 연결한 이미지 도구로 만듭니다. 수업에서 컷별 영상은 Higgsfield Create Video에서 생성합니다. 사용하고 싶은 모델이 있으면 대본과 함께 알려 주세요. [공용 프롬프트](WORKFLOW.md#복사해서-쓰는-프롬프트)
 
 ## 이미지 만들기
 
@@ -9,7 +9,7 @@
 | 환경 | 선택할 모델 | 사용 방법 |
 | --- | --- | --- |
 | Codex 이미지 생성 | 세션에 연결된 이미지 생성 모델 | 이미지 생성 도구가 보이면 채팅에서 바로 요청합니다. 인물당 기준 이미지 한 장과 필요한 장소·소품 이미지를 파일로 저장합니다. |
-| Higgsfield | Soul, Nano Banana 2 또는 Pro | 웹에서 프롬프트를 붙여넣거나, 공식 CLI를 연결해 Codex·Claude Code에서 요청합니다. Soul은 인물, Nano Banana는 인물·장소·소품 생성과 이미지 편집에 쓸 수 있습니다. [공식 CLI 안내](https://higgsfield.ai/creator-hub/help-center/integrations/how-do-i-access-higgsfield-via-cli) |
+| Higgsfield | Soul, Nano Banana 2 또는 Pro | 웹에서 프롬프트를 붙여넣거나, 공식 CLI를 연결해 Codex에서 요청합니다. Soul은 인물, Nano Banana는 인물·장소·소품 생성과 이미지 편집에 쓸 수 있습니다. [공식 CLI 안내](https://higgsfield.ai/creator-hub/help-center/integrations/how-do-i-access-higgsfield-via-cli) |
 | fal.ai | Nano Banana 계열 등 계정에서 이용 가능한 이미지 모델 | `genmedia` CLI나 fal API를 연결합니다. 모델을 지정한 경우 CLI에서 모델을 조회하고 입력 형식을 확인합니다. [fal CLI 안내](https://fal.ai/learn/devs/genmedia-cli-guide) |
 
 ## 인물·장소·소품 이미지 한 번에 만들기
@@ -36,7 +36,7 @@ node scripts/generate-images.mjs "output/my-drama" --model codex
 
 콘티에 필요한 생성 길이, 참조 사진 수, 오디오를 지원하는지 해당 계정 화면에서 확인하세요. 모델의 생성 길이가 콘티보다 길면 편집에 쓸 구간을 고릅니다. 원본의 동작·편집을 유지하면서 얼굴만 바꾸려면 영상 입력과 인물 변경을 함께 지원하는 모드를 확인하세요.
 
-## Codex·Claude Code에 연결하기
+## Codex에 연결하기
 
 - **Higgsfield** — 공식 안내에 따라 CLI를 설치하고 `higgsfield auth login`으로 로그인합니다. 웹과 동일 계정의 크레딧을 쓰며, 웹 전용 무료·무제한 혜택은 CLI에 적용되지 않습니다. `higgsfield generate cost`로 생성 전에 차감량을 확인할 수 있습니다. [설치 및 비용 조회](https://higgsfield.ai/blog/higgsfield-cli)
 
@@ -44,9 +44,9 @@ node scripts/generate-images.mjs "output/my-drama" --model codex
 
 ### Higgsfield 생성 경로
 
-Higgsfield Short Drama Studio의 **Generate all**은 새 회차의 컷을 한 번에 생성합니다. 공식 CLI를 선택하면 에이전트가 지원 모델·해상도와 `generate cost`의 비용을 확인하고 미접수 컷별로 제출해 각 요청 ID를 저장합니다. CLI는 컷마다 비용이 발생합니다. 응답이 끊기면 `higgsfield generate get <작업 ID>`로 조회합니다. Studio에서 이어갈 때는 개별 Kling·CLI 작업과 회차의 컷을 대조하세요. [Studio 회차 생성](https://higgsfield.ai/blog/how-to-make-ai-short-drama-series) · [CLI 사용법](https://higgsfield.ai/blog/higgsfield-cli)
+Higgsfield에서 콘티의 프롬프트와 배우 참조 이미지를 사용해 한 컷씩 생성합니다. Create Video의 Prompt에 해당 컷의 프롬프트를 넣고 준비한 참조 이미지를 첨부합니다. 공식 CLI를 선택하면 에이전트가 지원 모델·해상도와 `generate cost`의 비용을 확인하고 미접수 컷별로 제출해 각 요청 ID를 저장합니다. CLI는 컷마다 비용이 발생합니다. 응답이 끊기면 `higgsfield generate get <작업 ID>`로 조회합니다. Studio에서 이어갈 때는 개별 Kling·CLI 작업과 회차의 컷을 대조하세요. [Create Video 열기](https://higgsfield.ai/ai/video) · [CLI 사용법](https://higgsfield.ai/blog/higgsfield-cli)
 
-Enterprise Supercomputer 프로젝트를 사용하는 팀은 **Agent mode → Generate without asking**에서 해당 프로젝트의 생성 승인 방식을 정할 수 있습니다. 수강생의 기본 경로인 Short Drama Studio에서는 Episodes의 회차 생성 버튼을 사용합니다. [Enterprise 프로젝트 설정](https://higgsfield.ai/enterprise-help-center/manage-account/projects)
+Enterprise Supercomputer 프로젝트를 사용하는 팀은 **Agent mode → Generate without asking**에서 해당 프로젝트의 생성 승인 방식을 정할 수 있습니다. 수강생의 개별 컷 제출과 재개는 위의 절차를 따릅니다. [Enterprise 프로젝트 설정](https://higgsfield.ai/enterprise-help-center/manage-account/projects)
 
 <details>
 <summary>별도로 fal.ai 직접 생성을 요청한 경우</summary>

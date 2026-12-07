@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, statSync } from 'node:fs';
 import { basename } from 'node:path';
-import { higgsfieldDestination } from '../skills/novel-storyboard/scripts/handoff.mjs';
+import { HIGGSFIELD_VIDEO, higgsfieldDestination, higgsfieldVideoDestination } from '../skills/novel-storyboard/scripts/handoff.mjs';
 import { expandScript } from '../skills/novel-storyboard/scripts/novel-storyboard.mjs';
 import { uploadName } from '../skills/novel-storyboard/scripts/higgsfield-files.mjs';
 import { confirmationFile, digest, fileHash, hasReceivedMedia, higgsfieldRangeHash, inbox, projectFile, rangesFile, readRecord, receiveHiggsfield } from './higgsfield-media.mjs';
@@ -91,7 +91,7 @@ export function higgsfieldHandoffState(project) {
   const plan = readPlan(project);
   const handoff = [dir + 'README.md', ...(plan.upload ? [dir + plan.upload] : []),
     dir + plan.castWorld.file, dir + plan.checklist.file];
-  return { plan, handoff, destination: higgsfieldDestination(plan.upload) };
+  return { plan, handoff, destination: higgsfieldVideoDestination };
 }
 
 function identity(project, request, plan, episode) {
@@ -102,7 +102,7 @@ function identity(project, request, plan, episode) {
     registration, ...new Set(plan?.images ?? [])];
   const inputs = Object.fromEntries(files.map(file => [file, hash(project, file)]));
   const uploadSha256 = hash(project, upload);
-  const settings = request.split(/\r?\n/).filter(line => !/^\s*[-*> ]*(?:업로드 대본(?: 확인)?|받은 영상|합본 출처 확인|원문 대조|제작 범위|프로젝트 주소)\**\s*[:：]/u.test(line)).join('\n').trim();
+  const settings = request.split(/\r?\n/).filter(line => !/^\s*[-*> ]*(?:업로드 대본(?: 확인)?|받은 영상|합본 출처 확인|원문 대조|제작 범위|제작 모드|자동 생성 한도|프로젝트 주소)\**\s*[:：]/u.test(line)).join('\n').trim();
   const fingerprint = materials => digest(JSON.stringify([route, unit, materials, upload, uploadSha256, settings]));
   let version = fingerprint(inputs);
   const board = readRecord(project, 'storyboard.json');
@@ -131,7 +131,7 @@ function identity(project, request, plan, episode) {
 export function readHiggsfieldReceipt(project, expected, expectedProject) {
   const registered = projectUrl(expected.serviceProject);
   const { state, record: data } = readReceipt(projectFile(project, job), { ...expected,
-    projectId: registered ? undefined : expected.serviceProject });
+    projectId: registered ? undefined : expected.serviceProject, historyUrl: HIGGSFIELD_VIDEO });
   const url = projectUrl(data?.projectUrl);
   if (url && (expectedProject && url !== projectUrl(expectedProject) || registered && url !== registered)) {
     return { status: 'stale', projectUrl: url };
@@ -264,22 +264,30 @@ export function higgsfieldFinalStep(project, request, episode) {
   return null;
 }
 
-export function advanceHiggsfield(project, request, browser, plan, episode, inputOnly) {
+export function advanceHiggsfield(project, request, browser, plan, episode, inputOnly, studio) {
   const common = { ...browser, episode };
   const issue = sourceIssue(project, plan, episode, request);
   if (issue) return { ...common, ...issue };
   if (!plan.upload) return { ...common, stage: '대본 선택', actor: 'user',
     choices: [...new Set(['script.txt', plan.current, requestField(request, '업로드 대본')].filter(Boolean))].map(name => dir + name),
     comparisonId: plan.choiceKey,
-    next: `기존 ${requestField(request, '업로드 대본') || 'script.txt'}와 현재 콘티에서 만든 ${plan.current}를 비교해 이번에 첨부할 대본 하나를 알려 주세요.` };
+    next: `기존 ${requestField(request, '업로드 대본') || 'script.txt'}와 현재 콘티에서 만든 ${plan.current}를 비교해 이번 제작에 쓸 대본을 알려 주세요.` };
   const upload = dir + plan.upload;
-  if (inputOnly) return { ...common, stage: '화면 입력', upload, next: '선택한 대본을 첨부하고 화면에서 파일명을 확인하면 마칩니다.' };
+  if (inputOnly) return { ...common, stage: '화면 입력', upload, destination: higgsfieldDestination(plan.upload), next: '선택한 대본을 첨부하고 화면에서 파일명을 확인하면 마칩니다.' };
   const expected = identity(project, request, plan, episode);
   const previous = previousReceipt(project);
   const receipt = readHiggsfieldReceipt(project, expected, requestField(request, '프로젝트 주소') || previous?.projectUrl);
   mkdirSync(projectFile(project, inbox), { recursive: true });
   const resolution = videoResolution(request);
-  const state = { ...common, upload, job, file: 'final.mp4', resolution, receiptExpected: expected, serviceProject: expected.serviceProject };
+  const direct = receipt.projectUrl ? receipt.projectUrl === HIGGSFIELD_VIDEO
+    : !studio && (!previous || previous.projectUrl === HIGGSFIELD_VIDEO);
+  const checklist = dir + plan.checklist.file;
+  const historyCheck = { projectUrl: HIGGSFIELD_VIDEO, lastStage: 'planned', historyChecked: true };
+  const state = { ...common, ...(direct ? { destination: higgsfieldVideoDestination } : { upload, destination: higgsfieldDestination(plan.upload) }),
+    job, file: 'final.mp4', resolution, receiptExpected: expected, serviceProject: expected.serviceProject };
+  if (direct && receipt.status !== 'valid') return { ...state, stage: '영상 생성', receiptStatus: receipt.status,
+    resultFile: checklist, historyCheck,
+    next: '같은 계정의 Assets에서 이 회차의 기존 접수를 컷 번호별로 확인하세요.' };
   if (receipt.status === 'new' && (requestField(request, '받은 영상') || hasReceivedMedia(project, episode))) {
     return { ...state, ...recoverReceipt(expected, receipt, previous) };
   }
@@ -292,14 +300,15 @@ export function advanceHiggsfield(project, request, browser, plan, episode, inpu
       : '같은 계정의 My projects에서 이 작품의 기존 프로젝트를 먼저 확인하세요.' };
   if (receipt.status !== 'valid') return { ...state, ...recoverReceipt(expected, receipt, previous) };
   save(project, lastJob, { projectUrl: receipt.projectUrl, unit: expected.unit, version: expected.version });
-  const destination = `[기존 Higgsfield 작품 열기](${receipt.projectUrl})`;
+  const destination = direct ? higgsfieldVideoDestination : `[기존 Higgsfield 작품 열기](${receipt.projectUrl})`;
   const resume = { ...state, destination, receiptStatus: 'valid', lastStage: receipt.data.lastStage };
   if (['attached', 'analyzed', 'cast'].includes(receipt.data.lastStage)) return { ...resume, stage: '회차 준비',
     next: `기존 작품에서 ${{ attached: '첨부한 대본과 분석 비용', analyzed: '분석된 배역과 배우 사진', cast: 'Episodes → Plan episode의 회차 계획과 표시 크레딧' }[receipt.data.lastStage]}을 확인하세요.` };
   const shots = cutPlan(project, projectJson(project, 'storyboard.json'), projectJson(project, 'script.json'), episode);
   if (!shots.length) return { ...resume, stage: '콘티 대조 준비', file: 'storyboard.json', next: '이번 회차에서 쓸 콘티 컷과 길이를 확인하세요.' };
   const cuts = shots.map(shot => shot.cut);
-  const generationInput = { receipt: { ...receipt.data, projectUrl: receipt.projectUrl }, cuts, resolution };
+  const creditLimit = requestField(request, '제작 모드') === '자동' ? requestField(request, '자동 생성 한도') ?? null : undefined;
+  const generationInput = { receipt: { ...receipt.data, projectUrl: receipt.projectUrl }, cuts, resolution, creditLimit };
   let generation = higgsfieldGeneration(project, generationInput);
   const intake = receiveHiggsfield(project, { source: requestField(request, '받은 영상')?.replaceAll('\\', '/'), episode, shots,
     version: expected.version, receipt: [receipt.projectUrl, receipt.data.requestId || receipt.data.resultUrl], destination,
@@ -311,9 +320,11 @@ export function advanceHiggsfield(project, request, browser, plan, episode, inpu
     return intake;
   }
   // 같은 판본의 원격 접수와 이번 회차의 실제 클립을 함께 보아야 미접수 컷을 판별할 수 있다.
-  const partial = intake?.missingCuts?.length && intake.media?.every(file => file.kind === 'clip' && shots.some(shot => shot.cut === file.cut));
+  const partial = intake?.missingCuts?.length && intake.media?.filter(file => file.kind !== 'episode').every(file => file.kind === 'clip' && cuts.includes(file.cut));
   if ((!intake || partial) && receipt.data.lastStage === 'planned') {
-    return { ...resume, ...intake, stage: '회차 준비', generation, next: generation.next };
+    return { ...resume, ...intake, stage: '회차 준비', generation,
+      ...(generation.eligibleCuts.length && { resultFile: checklist }),
+      ...(generation.mode === 'budget' && { actor: 'user' }), next: generation.next };
   }
   return { ...resume, stage: '영상 수신', next: '기존 프로젝트에서 아직 Ready가 아닌 컷을 확인하세요.', ...intake };
 }

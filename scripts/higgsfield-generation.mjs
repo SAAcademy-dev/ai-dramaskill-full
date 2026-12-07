@@ -67,7 +67,7 @@ function receiptCuts(receipt, cuts) {
 }
 
 function jobEvidence(row, projectUrl) {
-  if (!row || !['studio', 'cli', 'kling'].includes(row.provider ?? 'studio')) return null;
+  if (!row || !['studio', 'video', 'cli', 'kling'].includes(row.provider ?? 'studio')) return null;
   const text = typeof row.requestId === 'string' && row.requestId.trim();
   const requestId = text && !/^(?:unknown|unverified|pending|n\/a|none|미확인|확인 중|대기|없음)$/i.test(text) && text;
   const url = serviceProjectUrl(row.resultUrl, 'higgsfield');
@@ -102,7 +102,14 @@ function observe(folder, receipt, rows, returned) {
   }
 }
 
-export function higgsfieldGeneration(project, { receipt, cuts, resolution, confirmedCuts = [], localCuts = [] }) {
+function creditUnits(value) {
+  const match = typeof value === 'string' && value.match(/^(\d+)(?:\.(\d{1,3}))?$/);
+  if (!match) return null;
+  const units = Number(match[1]) * 1000 + Number((match[2] ?? '').padEnd(3, '0'));
+  return Number.isSafeInteger(units) ? units : null;
+}
+
+export function higgsfieldGeneration(project, { receipt, cuts, resolution, creditLimit, confirmedCuts = [], localCuts = [] }) {
   const folder = historyFolder(project, receipt.unit, receipt.projectUrl);
   const rows = receiptCuts(receipt, cuts);
   const { revision, data } = observe(folder, receipt, rows, confirmedCuts);
@@ -127,19 +134,28 @@ export function higgsfieldGeneration(project, { receipt, cuts, resolution, confi
       if (claim) claims.push({ cut, id: claim.id });
     }
   }
-  const all = cuts.length > 0 && eligibleCuts.length === cuts.length && receipt.lastStage === 'planned';
-  const mode = all ? 'all' : eligibleCuts.length ? 'remaining' : unknownCuts.length ? 'verify' : 'wait';
+  const limit = creditUnits(creditLimit);
+  const reserved = data.reservedCreditUnits ?? 0;
+  const budget = creditLimit === undefined ? undefined : {
+    limit: limit === null ? null : limit / 1000,
+    reserved: reserved / 1000,
+    remaining: limit === null ? null : Math.max(0, limit - reserved) / 1000,
+  };
+  const mode = eligibleCuts.length ? (budget?.limit === null ? 'budget' : 'remaining') : unknownCuts.length ? 'verify' : 'wait';
   const next = {
-    all: `Episodes → Plan episode에서 콘티 순서·배역·대사와 화면 비율, ${resolution}, 표시 크레딧을 확인하고 이 회차의 Generate all을 한 번 실행하세요.`,
-    remaining: `기존 프로젝트에서 미접수로 확인한 ${eligibleCuts.join(', ')}번 컷만 ${resolution}로 생성하세요. 각 컷의 크레딧과 작업 ID를 확인하세요.`,
-    verify: `기존 프로젝트의 Episodes와 사용한 Kling·CLI 작업 내역을 열어 ${unknownCuts.join(', ')}번 컷의 접수 여부를 대조하세요.`,
-    wait: '기존 요청의 생성 상태를 확인하고 준비된 회차 영상이나 컷을 받으세요.',
+    budget: '이번 회차에서 추가 생성에 쓸 크레딧 한도를 채팅에 알려 주세요.',
+    remaining: budget
+      ? `미접수 ${eligibleCuts[0]}번 컷의 ${resolution} 설정과 표시 크레딧을 확인하세요. 남은 한도는 ${budget.remaining}크레딧입니다.`
+      : `미접수로 확인한 ${eligibleCuts.join(', ')}번 컷을 콘티 번호순으로 한 컷씩 생성하세요. 각 컷의 화면 비율, ${resolution}, 크레딧을 확인하고 작업 ID를 기록하세요.`,
+    verify: `같은 계정의 생성 내역과 사용한 CLI 작업 내역을 열어 ${unknownCuts.join(', ')}번 컷의 접수 여부를 대조하세요.`,
+    wait: '기존 요청의 생성 상태를 확인하고 준비된 컷의 MP4를 받으세요.',
   }[mode];
-  return { mode, resolution, eligibleCuts, submittedCuts, unknownCuts, localCuts, claims, readyJobs, revision, projectUrl: receipt.projectUrl, next };
+  return { mode, resolution, eligibleCuts, submittedCuts, unknownCuts, localCuts, claims, readyJobs, revision, projectUrl: receipt.projectUrl, budget, next };
 }
 
 // CLI는 제작 진입점에서 원문·콘티·프로젝트·판본·이미 수신한 파일을 다시 대조한 다음 선점한다.
-function claim(project, target, version, projectUrl) {
+function claim(project, target, version, projectUrl, credits) {
+  if (!/^[1-9]\d*$/.test(target)) throw new Error('지금 제출할 미접수 컷 번호 하나를 지정하세요.');
   const producer = fileURLToPath(new URL('./produce.mjs', import.meta.url));
   const step = JSON.parse(execFileSync(process.execPath, [producer, project, '--browser-input'],
     { encoding: 'utf8', windowsHide: true, maxBuffer: 16 * 1024 * 1024 }));
@@ -149,27 +165,39 @@ function claim(project, target, version, projectUrl) {
       || generation.projectUrl !== higgsfieldProjectUrl(projectUrl)) {
     throw new Error('현재 회차의 판본과 미접수 컷을 다시 확인하세요.');
   }
-  const all = target === 'all';
-  const cuts = all ? generation.eligibleCuts : [Number(target)];
-  if (all ? generation.mode !== 'all' : !/^[1-9]\d*$/.test(target) || !generation.eligibleCuts.includes(cuts[0])) {
-    throw new Error('선택한 범위에 확인된 미접수 컷만 포함해야 합니다.');
+  const cut = Number(target);
+  if (!generation.eligibleCuts.includes(cut)) {
+    throw new Error('미접수로 확인된 컷 번호를 지정하세요.');
   }
   const folder = historyFolder(project, unit, generation.projectUrl);
   const { revision, data } = readHistory(folder);
   if (revision !== generation.revision) throw new Error('다른 제출 기록이 추가되었습니다. 현재 컷 상태를 다시 확인하세요.');
+  const units = creditUnits(credits);
+  if (generation.budget) {
+    if (generation.budget.limit === null) throw new Error('이번 회차의 자동 생성 크레딧 한도를 먼저 확인하세요.');
+    if (units === null) throw new Error('제출 화면에 표시된 이 컷의 크레딧을 숫자로 지정하세요.');
+    if (units > Math.round(generation.budget.remaining * 1000)) {
+      throw new Error(`${target}번 컷의 ${credits}크레딧이 남은 한도 ${generation.budget.remaining}크레딧을 넘습니다.`);
+    }
+    // 접수 여부가 불확실한 시도도 합계에 남겨 재개 중 중복 차감을 방지한다.
+    data.reservedCreditUnits = (data.reservedCreditUnits ?? 0) + units;
+  } else if (credits !== undefined) {
+    throw new Error('크레딧 한도로 생성하려면 작품의 제작 모드를 자동으로 기록하세요.');
+  }
   const id = randomUUID();
-  for (const cut of cuts) data.claims[cut] = { id, version };
+  data.claims[cut] = { id, version, ...(generation.budget && { credits: units / 1000 }) };
   if (!appendHistory(folder, revision, data)) throw new Error('다른 제출이 먼저 기록되었습니다. 기존 접수 상태를 확인하세요.');
-  return { id, unit, version, projectUrl: generation.projectUrl, resolution: generation.resolution, cuts };
+  return { id, unit, version, projectUrl: generation.projectUrl, resolution: generation.resolution, cuts: [cut],
+    ...(generation.budget && { credits: units / 1000 }) };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    const [project, command, target, version, projectUrl] = process.argv.slice(2);
-    if (!project || command !== 'claim' || !target || !version || !projectUrl) {
-      throw new Error('사용법: node scripts/higgsfield-generation.mjs "<작품 폴더>" claim all|컷번호 판본ID "<프로젝트 URL>"');
+    const [project, command, target, version, projectUrl, credits, ...extra] = process.argv.slice(2);
+    if (!project || command !== 'claim' || !target || !version || !projectUrl || extra.length) {
+      throw new Error('사용법: node scripts/higgsfield-generation.mjs "<작품 폴더>" claim 컷번호 판본ID "<프로젝트 URL>" [표시 크레딧]');
     }
-    console.log(JSON.stringify(claim(resolve(project), target, version, projectUrl)));
+    console.log(JSON.stringify(claim(resolve(project), target, version, projectUrl, credits)));
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;
