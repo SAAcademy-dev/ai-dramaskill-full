@@ -437,6 +437,8 @@ export function higgsfieldHandoff(board, script, { names, ctx = {}, sheetExists 
     const say = c.lines.map((l) => `${l.speaker} “${l.text}”`).join(' / ');
     const cast = c.people.length ? ` · 등장 ${c.people.join(', ')}` : '';
     ck.push(`- [ ] ${c.ep}화 콘티 컷 ${pad2(c.number)} · ${c.cut.seconds}초 · ${c.title}${cast} — ${say ? `${say}, 이 목소리로 끝까지 들리나요?` : '대사 없이 행동만 나오나요?'}`);
+    const next = cuts[cuts.indexOf(c) + 1];
+    if (next?.ep === c.ep) ck.push(`  - [ ] ${pad2(c.number)}→${pad2(next.number)} 전환 — ${clean(c.cut.editCue) || '콘티에 전환 신호·효과와 길이·앞뒤 화면·소리 연결을 먼저 지정하세요.'} 컷별 프롬프트에 반영됐는지 확인하고, 결과를 이어 재생해 대사 말끝과 화면·소리 연결을 확인하세요. 빠진 효과는 합본 편집에서 적용하세요.`);
   }
   ck.push('', '**Export | 회차 영상 저장** — 모든 클립이 Ready이면 Export → Download ZIP을 선택하세요. 받은 ZIP이나 풀어 둔 폴더 하나를 채팅에 넣으세요. 회차 합본이 없으면 준비된 컷을 콘티와 대조해 잇습니다.');
 
@@ -456,7 +458,8 @@ export function higgsfieldHandoff(board, script, { names, ctx = {}, sheetExists 
       }
       upload.push('');
     }
-    upload.push('컷별 연출', '시간은 회차 시작 기준이다. 각 컷의 시작 시점에 화면을 전환하고 대사는 앞의 대본 순서대로 말한다.');
+    upload.push('컷별 연출', '시간은 회차 시작 기준이다. 각 컷의 시작 시점에 화면을 전환하고 대사는 앞의 대본 순서대로 말한다.',
+      '장면 전환 지시 — 각 경계의 편집 지시에 적힌 전환 신호·효과와 길이·다음 화면·소리 연결을 따른다. 페이드아웃·페이드인이나 크로스 디졸브는 지정한 구간에서만 적용한다. 같은 시공간의 직접 컷은 시선·동작·소품 위치를 맞추고 현장음을 이어 준다. 대사의 마지막 음절과 필수 반응을 보존하며, 원본 편집 보존과 작품별 전환 지시를 우선한다.');
     let previousSegment;
     for (const { shot, label } of shotTimeline(cuts.filter(s => s.ep === episode.ep))) {
       upload.push(`[${label}] ${shot.title}`, shot.lines.length ? `화자 순서 · ${shot.lines.map(l => l.speaker).join(' → ')}` : '대사 없음.');
