@@ -4,7 +4,7 @@
 
 ## 바로 시작하기
 
-수강생은 [Codex 플러그인 설치 안내](docs/plugin-install.md)의 명령을 한 줄씩 실행하세요. 설치한 뒤 작업을 저장할 폴더를 열고 새 세션에서 시작합니다.
+수강생은 [조직 저장소 기준 Codex 플러그인 설치 안내](docs/plugin-install.md#첫-설치)의 명령을 한 줄씩 실행하세요. 설치한 뒤 작업을 저장할 폴더를 열고 새 세션에서 시작합니다.
 
 대본을 첨부하거나 붙여넣고 아래 문장을 채팅에 보냅니다.
 
@@ -30,7 +30,9 @@ AI 숏드라마 제작 키트로 이 작품을 이어서 만들어줘.
 
 ## 플러그인 버전별 업데이트 내역
 
-Codex용 제작 키트의 최신 버전은 **0.1.5**입니다.
+Codex용 제작 키트의 최신 버전은 **0.1.6**입니다.
+
+- **0.1.6 · 조직 저장소 배포와 투명 PNG 합성** · SAAcademy-dev 조직 저장소에서 플러그인을 설치하고 업데이트할 수 있습니다. 대화·상황 자막과 카톡 문구를 투명 PNG로 만들어 원하는 구간에 합성합니다. [설치 안내](docs/plugin-install.md) · [투명 PNG 합성](WORKFLOW.md#자막과-카톡을-투명-png로-합성하기)
 
 - **0.1.5 · Codex 후반 편집** — 기존 영상이나 자동 제작 합본에 실제 발화 기준 자막, 지정 시각의 효과음, 배경음악을 로컬에서 넣습니다. [자막과 소리 편집](WORKFLOW.md#합본에-자막효과음배경음악-넣기)
 
@@ -41,7 +43,7 @@ Codex용 제작 키트의 최신 버전은 **0.1.5**입니다.
 - **0.1.1 · Codex에서 기준 이미지 준비** — 영상 제작을 요청하면 기존 사진을 재사용합니다. 이미지 도구를 쓸 수 있으면 빠진 인물·장소·소품 이미지를 만들고, 도구가 없으면 필요한 사진과 프롬프트를 안내합니다. [변경 내역](https://github.com/yunho0000/ai-dramaskill/commit/f17bed7c2f6e438610eb36a9363adac1fe1fc84f)
 - **0.1.0 · 플러그인 첫 배포** — 제작 키트를 플러그인으로 배포하기 시작했습니다. 대본이나 참고 영상으로 새 작품을 시작하고, 같은 작품 폴더에서 이어갈 수 있습니다. [변경 내역](https://github.com/yunho0000/ai-dramaskill/commit/f6fc8b05e850c087a69d9b00e73b43905d4f155c)
 
-기존 사용자는 [업데이트 명령](docs/plugin-install.md#업데이트)을 실행한 뒤 작품 폴더에서 새 채팅을 열어 이어갈 수 있습니다.
+개인 저장소에서 설치한 사용자는 [조직 저장소로 전환](docs/plugin-install.md#기존-설치를-조직-저장소로-전환)하세요. 전환 이후에는 [업데이트 명령](docs/plugin-install.md#업데이트)을 실행하고 작품 폴더에서 새 채팅을 열면 됩니다.
 
 ## 편집 문법
 
@@ -111,7 +113,7 @@ flowchart TD
 Node.js 18 이상과 Codex가 필요합니다. 별도 npm 패키지 설치는 필요하지 않습니다.
 
 ```bash
-git clone https://github.com/yunho0000/ai-dramaskill.git
+git clone https://github.com/SAAcademy-dev/ai-dramaskill.git
 cd ai-dramaskill
 ./scripts/install.sh
 ```

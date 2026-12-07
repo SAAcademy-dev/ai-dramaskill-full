@@ -226,7 +226,8 @@ test('O01·O09·O10 플러그인 시작 안내와 첫 원문 접수 경로를 �
   assert.match(readme, /docs\/plugin-install\.md/);
   const install = readText(join(root, 'docs/plugin-install.md'));
   for (const command of [
-    'codex plugin marketplace add yunho0000/ai-dramaskill --ref main',
+    'codex plugin marketplace add SAAcademy-dev/ai-dramaskill --ref main',
+    'codex plugin marketplace remove ai-dramaskill',
     'codex plugin add ai-drama-kit@ai-dramaskill',
     'codex plugin marketplace upgrade ai-dramaskill',
   ]) assert.ok(install.includes(command));
