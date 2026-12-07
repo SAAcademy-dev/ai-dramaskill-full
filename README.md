@@ -30,7 +30,9 @@ AI 숏드라마 제작 키트로 이 작품을 이어서 만들어줘.
 
 ## 플러그인 버전별 업데이트 내역
 
-Codex용 제작 키트의 최신 버전은 **0.1.4**입니다.
+Codex용 제작 키트의 최신 버전은 **0.1.5**입니다.
+
+- **0.1.5 · Codex 후반 편집** — 기존 영상이나 자동 제작 합본에 실제 발화 기준 자막, 지정 시각의 효과음, 배경음악을 로컬에서 넣습니다. [자막과 소리 편집](WORKFLOW.md#합본에-자막효과음배경음악-넣기)
 
 - **0.1.4 · 자동 제작과 다음 작업 안내** — Codex에서 대본·배역·콘티를 준비하고 승인한 크레딧 한도 안에서 Higgsfield 개별 컷 생성과 합본을 이어갑니다. 새 제작이나 재개 답변의 마지막 줄에 ‘다음에 할 일’이 빠지면 플러그인이 한 번 보완을 요청합니다. [자동 제작 방식](WORKFLOW.md#자동-제작-모드)
 
@@ -81,7 +83,7 @@ flowchart TD
     check -->|모든 클립 Ready| exportZip["개별 MP4 저장 · 01.mp4, 02.mp4<br/>ZIP으로 받은 경우 Episode clips 사용"]
     end
     pack --> history
-    exportZip --> finalVideo["Codex · 컷을 콘티 순서대로 합치기<br/>화면과 소리를 검수한 final.mp4 전달"]
+    exportZip --> finalVideo["Codex · 콘티 순서대로 합본<br/>자막·효과음·배경음악 편집과 final.mp4 검수"]
     style prep fill:#f3f6fd,stroke:#537198,color:#14283e
     style higgs fill:#faf1fd,stroke:#81578f,color:#42264c
 ```

@@ -23,7 +23,8 @@ function run(input) {
     const draft = /^(?:캐릭터|등장인물|배역)[ \t]*[:：]?[ \t]*$/m.test(prompt)
       && /^(?:전체\s*상황|첫\s*장면|(?:상황|장면|씬|컷)\s*\d+)[ \t]*[.:：]/m.test(prompt);
     const resume = /^(?:이어서|계속|재개|다음\s*단계|어디까지\s*됐어|ㄱㄱ)(?:\s|[?!.]|해|만들|$)/.test(prompt);
-    const active = !exempt && (production || draft || (state.active && resume));
+    const postEdit = /(?:자막|효과음|배경\s*(?:음악|음)).{0,40}(?:넣어|붙여|입혀|깔아|추가해|편집해|맞춰)\s*(?:줘|주세요)/is.test(prompt);
+    const active = !exempt && (production || draft || postEdit || (state.active && resume));
     save({ turn, active, exempt });
     if (active) return { hookSpecificOutput: { hookEventName: event, additionalContext: guidance } };
     return;
@@ -31,7 +32,7 @@ function run(input) {
 
   if (state.exempt || (state.turn && turn && state.turn !== turn)) return;
   if (event === 'PostToolUse') {
-    if (!/\bnode(?:\.exe)?["']?\s+[^\r\n]*\bscripts[\\/]+produce\.mjs(?=["'\s]|$)/i.test(tool?.command ?? '')) return;
+    if (!/\bnode(?:\.exe)?["']?\s+[^\r\n]*\bscripts[\\/]+(?:produce|edit-final)\.mjs(?=["'\s]|$)/i.test(tool?.command ?? '')) return;
     if (!state.active) save({ turn, active: true });
     return { hookSpecificOutput: { hookEventName: event, additionalContext: guidance } };
   }
