@@ -2,12 +2,12 @@
 
 Codex에 로그인하고 아래 설치 명령을 한 줄씩 실행하세요. 제작 명령을 실행하려면 [Node.js LTS](https://nodejs.org/en/download)가 필요합니다. 참고 영상 분석과 최종 합본에는 [FFmpeg와 ffprobe](https://ffmpeg.org/download.html)가 필요합니다. 영상 생성은 [Higgsfield Create Video](https://higgsfield.ai/ai/video) 계정을 사용합니다.
 
-## Codex
+## 첫 설치
 
 PowerShell이나 macOS 터미널에 붙여넣으세요.
 
 ```text
-codex plugin marketplace add yunho0000/ai-dramaskill --ref main
+codex plugin marketplace add SAAcademy-dev/ai-dramaskill --ref main
 codex plugin add ai-drama-kit@ai-dramaskill
 ```
 
@@ -39,9 +39,21 @@ AI 숏드라마 제작 키트로 이 작품을 이어서 만들어줘.
 
 완성 영상에 편집을 더하려면 MP4와 사용할 음원을 첨부하고 **“중앙 자막 넣고 첨부한 효과음과 배경음악을 대사에 맞춰 붙여 줘.”**라고 보내세요. [Codex에서 자막과 소리 편집하기](../WORKFLOW.md#합본에-자막효과음배경음악-넣기)
 
+## 기존 설치를 조직 저장소로 전환
+
+이전에 개인 저장소에서 설치했다면 아래 명령을 한 줄씩 한 번만 실행하세요. 마켓 등록 주소가 바뀌며 작품 폴더는 그대로 사용할 수 있습니다.
+
+```text
+codex plugin marketplace remove ai-dramaskill
+codex plugin marketplace add SAAcademy-dev/ai-dramaskill --ref main
+codex plugin add ai-drama-kit@ai-dramaskill
+```
+
+전환한 뒤 작품 폴더에서 새 Codex 세션을 여세요.
+
 ## 업데이트
 
-**Codex 터미널**
+조직 저장소에서 설치한 뒤에는 새 버전이 나올 때 아래 두 줄을 실행하세요.
 
 ```text
 codex plugin marketplace upgrade ai-dramaskill
