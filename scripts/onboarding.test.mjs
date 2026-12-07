@@ -214,6 +214,11 @@ test('플러그인이 새 제작과 재개 응답에서 빠진 마지막 줄을 
   assert.equal(stop('내일 오후 두 시입니다.'), undefined);
   assert.ok(run('UserPromptSubmit', { prompt: '캐릭터\n소은: 회사원\n첫장면: 소은이 결재서류를 건넨다.' }));
   assert.equal(stop(missing).decision, 'block');
+  assert.ok(run('UserPromptSubmit', { prompt: '이 영상에 중앙 자막을 넣어 줘.' }));
+  assert.equal(stop(missing).decision, 'block');
+  run('UserPromptSubmit', { prompt: '첨부한 자료로 작업해 줘.' });
+  assert.ok(run('PostToolUse', { tool_input: { command: 'node scripts/edit-final.mjs 원본.mp4 편집본.mp4 --music 배경.mp3 -24' } }));
+  assert.equal(stop(missing).decision, 'block');
 });
 
 test('O01·O09·O10 플러그인 시작 안내와 첫 원문 접수 경로를 확인한다', t => {

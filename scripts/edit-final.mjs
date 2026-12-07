@@ -1,22 +1,33 @@
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, existsSync, linkSync, mkdtempSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, linkSync, mkdtempSync, rmSync, statSync } from 'node:fs';
 import { dirname, extname, join, resolve } from 'node:path';
 import { probe } from './join-clips.mjs';
 
 // 자막 필터에는 고정된 상대 경로를 전달해 한글·공백·콜론이 있는 파일명도 처리한다.
 function edit([input, output, ...args]) {
   if (!input || !output || !args.length || !output.toLowerCase().endsWith('.mp4')) {
-    throw new Error('사용법: node scripts/edit-final.mjs 원본.mp4 새파일.mp4 [--fade 경계초 길이초] [--subtitles 자막.srt 또는 자막.ass] [--keep-ass-position]');
+    throw new Error('사용법: node scripts/edit-final.mjs 원본.mp4 새파일.mp4 [--fade 경계초 길이초] [--subtitles 자막파일] [--keep-ass-position] [--sfx 음원 시작초 음량dB] [--music 음원 음량dB]');
   }
   if (existsSync(output)) throw new Error('출력 파일이 이미 있습니다. 새 파일명을 지정하세요.');
-  const { duration, video } = probe(input);
+  const { duration, video, audio } = probe(input);
   const filters = [];
+  const tracks = [];
   let subtitles;
   let keepAssPosition = false;
   while (args.length) {
     const option = args.shift();
     if (option === '--subtitles' && args[0] && !subtitles) subtitles = resolve(args.shift());
     else if (option === '--keep-ass-position' && !keepAssPosition) keepAssPosition = true;
+    else if (option === '--sfx' || option === '--music') {
+      const file = args.shift();
+      const loop = option === '--music';
+      const start = loop ? 0 : Number(args.shift());
+      const volume = Number(args.shift());
+      if (!file || !existsSync(file) || !statSync(file).isFile() || !(start >= 0 && start < duration) || !Number.isFinite(volume)) {
+        throw new Error('음원 파일, 영상 안의 시작 초, 음량(dB)을 확인하세요: ' + option);
+      }
+      tracks.push({ file: resolve(file), loop, start, volume });
+    }
     else if (option === '--fade') {
       const boundary = Number(args.shift());
       const length = Number(args.shift());
@@ -39,11 +50,34 @@ function edit([input, output, ...args]) {
       filters.push(`subtitles=${name}` + (keepAssPosition ? '' : `:force_style='${alignment}'`));
     }
     const temp = join(dir, 'edited.mp4');
-    execFileSync('ffmpeg', ['-v', 'error', '-nostdin', '-i', resolve(input), '-map', `0:${video.index}`,
-      '-map', '0:a?', '-vf', filters.join(','), '-c:v', 'libx264', '-c:a', 'copy', '-movflags', '+faststart', temp], { cwd: dir });
+    const videoOptions = filters.length ? ['-vf', filters.join(','), '-c:v', 'libx264'] : ['-c:v', 'copy'];
+    const trackInputs = tracks.flatMap(({ file, loop }) => [...(loop ? ['-stream_loop', '-1'] : []), '-i', file]);
+    const audioOptions = tracks.length ? ['-filter_complex', audioMix(tracks, duration, video, audio), '-map', '[mix]', '-c:a', 'aac', '-b:a', '192k']
+      : ['-map', '0:a?', '-c:a', 'copy'];
+    execFileSync('ffmpeg', ['-v', 'error', '-xerror', '-nostdin', '-i', resolve(input), ...trackInputs, '-map', `0:${video.index}`,
+      ...videoOptions, ...audioOptions, '-movflags', '+faststart', temp], { cwd: dir });
     probe(temp);
     linkSync(temp, resolve(output));
   } finally { rmSync(dir, { recursive: true, force: true }); }
+}
+
+function audioMix(tracks, duration, video, audio) {
+  const normalize = 'aresample=48000,aformat=channel_layouts=stereo,asetpts=PTS-STARTPTS';
+  const filters = [];
+  const labels = [];
+  if (audio) {
+    const offset = Number(audio.start_time ?? 0) - Number(video.start_time ?? 0);
+    filters.push(`[0:${audio.index}]${normalize},atrim=start=${Math.max(0, -offset)},asetpts=PTS-STARTPTS,adelay=${Math.round(Math.max(0, offset) * 1000)}:all=1[original]`);
+    labels.push('[original]');
+  }
+  tracks.forEach(({ start, volume }, i) => {
+    const label = `[sound${i}]`;
+    filters.push(`[${i + 1}:a:0]${normalize},atrim=duration=${duration - start},volume=${volume}dB,adelay=${Math.round(start * 1000)}:all=1${label}`);
+    labels.push(label);
+  });
+  // 영상 길이에 맞춰 자르며, 원래 대사 음량을 트랙 수에 따라 낮추지 않는다.
+  filters.push(labels.join('') + `amix=inputs=${labels.length}:normalize=0,alimiter=limit=0.98:level=false:latency=true,apad,atrim=duration=${duration}[mix]`);
+  return filters.join(';');
 }
 
 try { edit(process.argv.slice(2)); }
