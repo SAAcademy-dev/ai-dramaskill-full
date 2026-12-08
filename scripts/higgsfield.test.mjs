@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import test from 'node:test';
 import { solidPng } from '../skills/character-refs/scripts/png.mjs';
+import { cutInput } from './higgsfield-cut-input.mjs';
 import { digest, fileHash, receiveHiggsfield } from './higgsfield-media.mjs';
 import { higgsfieldReviewFiles } from './higgsfield.mjs';
 import { inspectFrameSheets } from './test-support/inspect-frame-sheets.mjs';
@@ -378,6 +379,9 @@ test('새 회차는 Codex에서 준비하고 Higgsfield Create Video의 컷별 �
 
 test('자동 제작은 회차의 승인 한도 안에서 미접수 컷의 비용을 선점한다', async t => {
   const p = project(t);
+  // 이 사례는 비용·중복 선점을 시험하므로 독립적으로 제출할 수 있는 컷으로 구성한다.
+  for (const cut of p.board.episodes[0].segments[0].cuts) cut.continuesFromPrevious = false;
+  p.json('storyboard.json', p.board);
   const request = (limit = '') => p.write('제작요청.md', '경로: Higgsfield\n제작 모드: 자동\n' + limit);
   request();
   const first = p.advance();
@@ -502,6 +506,9 @@ test('Higgsfield는 지정한 화질로 이력을 대조하고 미접수 컷만 
 
 test('Higgsfield는 한 컷만 선점하고 중단 후 미접수를 확인해 재개한다', async t => {
   const p = project(t);
+  // 이 사례는 비용·중복 선점을 시험하므로 독립적으로 제출할 수 있는 컷으로 구성한다.
+  for (const cut of p.board.episodes[0].segments[0].cuts) cut.continuesFromPrevious = false;
+  p.json('storyboard.json', p.board);
   const step = p.advance();
   const rows = [1, 2, 3, 4].map(cut => ({ cut, status: 'unsubmitted' }));
   receipt(p, step, { lastStage: 'planned', cuts: rows });
@@ -905,4 +912,30 @@ test('H06 · 손상 ZIP과 잘못된 ZIP 경로를 작품 밖에 풀지 않는�
   const ordered = receiveHiggsfield(p.folder, loose);
   p.json(ordered.file, ordered.confirmation);
   assert.ok(receiveHiggsfield(p.folder, loose).received);
+});
+
+test('감독의 연결 지시와 실제 앞 프레임이 맞아야 종속 컷을 선점한다', t => {
+  const p = project(t);
+  const [first] = p.board.episodes[0].segments[0].cuts;
+  first.editCue = '창구 오른쪽으로 향한 시선을 잇는다.';
+  p.json('storyboard.json', p.board);
+  const step = p.advance();
+  receipt(p, step, { lastStage: 'planned', cuts: [1, 2, 3, 4].map(cut => ({ cut, status: 'unsubmitted' })) });
+  const args = [join(root, 'scripts/higgsfield-generation.mjs'), p.folder, 'claim', '2', step.receiptExpected.version, projectUrl];
+  const run = (...extra) => execFileSync(process.execPath, [...args, ...extra], { encoding: 'utf8', stdio: 'pipe' });
+  assert.throws(() => run(), /1번 컷의 실제 영상/);
+  const prior = p.path('01.mp4');
+  video(prior, 'blue', 1);
+  assert.throws(() => run('--previous', prior, '3'), /프레임이 없습니다/);
+  copyFileSync(prior, p.path('03.mp4'));
+  assert.throws(() => run('--previous', p.path('03.mp4'), '0.2'), /컷 번호가 콘티와 다릅니다/);
+  const { checklist } = readJson(p.path(dir + 'handoff.json'));
+  const sheet = p.text(dir + checklist.file);
+  p.write(dir + checklist.file, sheet.replaceAll(first.editCue, ''));
+  assert.throws(() => cutInput(p.folder, 1, 2, prior, '0.5'), /제출 본문이 다릅니다/);
+  p.write(dir + checklist.file, sheet);
+  const { input } = JSON.parse(run('--previous', prior, '0.5'));
+  assert.ok(input.prompt.includes(first.editCue));
+  assert.equal(input.previousCut, 1);
+  assert.ok(readFileSync(input.previousFrame.path).subarray(1, 4).equals(Buffer.from('PNG')));
 });

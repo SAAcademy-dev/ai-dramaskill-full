@@ -1,0 +1,50 @@
+import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { parse, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { projectFile } from './higgsfield-media.mjs';
+import { readJson, sha256 } from './project-files.mjs';
+
+export function cutInput(project, episode, cut, video, seconds) {
+  if (![episode, cut].every(n => Number.isSafeInteger(n) && n > 0)) throw new Error('회차와 컷 번호를 확인하세요.');
+  const folder = projectFile(project, 'production/higgsfield');
+  const plan = readJson(projectFile(folder, 'handoff.json'));
+  const shot = plan.shots.find(s => s.episode === episode && s.cut === cut);
+  if (!shot || !Object.hasOwn(shot, 'previousCut')) throw new Error('현재 콘티에서 컷별 인계본을 다시 내보내세요.');
+  const sheet = readFileSync(projectFile(folder, plan.checklist.file), 'utf8').replaceAll('\r\n', '\n');
+  const blocks = sheet.split(/^(?=- \[[ xX]\] \d+화 콘티 컷 \d+ ·)/m);
+  const prefix = new RegExp(`^- \\[[ xX]\\] ${episode}화 콘티 컷 0*${cut} ·`);
+  const matches = blocks.filter(s => prefix.test(s));
+  const block = matches.length === 1 ? matches[0] : '';
+  const prompt = block.match(/^  ```text\n([\s\S]*?)^  ```$/m)?.[1]?.replace(/^  /gm, '').trim();
+  if (!prompt) throw new Error('선택한 확인표에 해당 컷의 생성 프롬프트가 하나 있어야 합니다.');
+  if (sha256(prompt) !== shot.promptSha256) throw new Error('확정 콘티와 제출 본문이 다릅니다. 연결 지시와 대사를 대조하고 의도한 수정은 콘티에서 다시 내보내세요.');
+  const refs = [...(block.match(/^  - 참조 이미지 · (.+)$/m)?.[1] ?? '').matchAll(/`([^`]+)`/g)].map(m => m[1]);
+  if (JSON.stringify(refs) !== JSON.stringify(shot.references)) throw new Error('인계본의 참조 목록과 제출할 목록이 다릅니다.');
+  for (const ref of refs) if (!statSync(projectFile(project, ref), { throwIfNoEntry: false })?.isFile()) throw new Error('참조 이미지를 준비하세요: ' + ref);
+  const result = { episode, cut, prompt, references: refs, previousCut: shot.previousCut };
+  if (shot.previousCut === null) {
+    if (video !== undefined || seconds !== undefined) throw new Error('독립 컷에는 이전 프레임을 연결하지 않습니다.');
+    return result;
+  }
+  if (!video || !existsSync(video) || !/^\d+(?:\.\d+)?$/.test(seconds ?? '')) {
+    throw new Error(`${shot.previousCut}번 컷의 실제 영상과 편집에 사용할 마지막 프레임 시각(초)을 지정하세요.`);
+  }
+  const numbered = parse(video).name.match(/^(?:clip|cut|컷)?[-_ ]*(\d+)$/i);
+  if (numbered && Number(numbered[1]) !== shot.previousCut) throw new Error('앞 영상의 컷 번호가 콘티와 다릅니다.');
+  const frame = execFileSync('ffmpeg', ['-v', 'error', '-ss', String(seconds), '-i', resolve(video), '-map', '0:v:0', '-frames:v', '1', '-c:v', 'png', '-f', 'image2pipe', 'pipe:1'], { maxBuffer: 64 * 1024 * 1024, windowsHide: true });
+  if (!frame.length) throw new Error('지정한 시각에 영상 프레임이 없습니다.');
+  const name = `match-E${episode}-${shot.previousCut}-${sha256(frame).slice(0, 16)}.png`;
+  const path = projectFile(folder, name);
+  if (!existsSync(path)) writeFileSync(path, frame, { flag: 'wx' });
+  else if (!readFileSync(path).equals(frame)) throw new Error('기존 연결 프레임의 내용이 달라졌습니다.');
+  return { ...result, previousFrame: { path, source: resolve(video), seconds: Number(seconds) } };
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try {
+    const [project, ep, cut, video, seconds, ...extra] = process.argv.slice(2);
+    if (!project || extra.length) throw new Error('작품 폴더, 회차, 컷 번호와 필요 시 앞 영상·시각을 지정하세요.');
+    console.log(JSON.stringify(cutInput(resolve(project), Number(ep), Number(cut), video, seconds), null, 2));
+  } catch (error) { console.error(error.message); process.exitCode = 1; }
+}
