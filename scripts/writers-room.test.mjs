@@ -2,9 +2,82 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
+import { writersRoom } from './writers-room.mjs';
+
+test('crew는 승인한 회차에서 역할별 입력을 제한하고 질문과 수정 판본을 다시 연결한다', t => {
+  const project = mkdtempSync(join(tmpdir(), 'drama-crew-'));
+  t.after(() => rmSync(project, { recursive: true, force: true }));
+  const put = (file, text) => {
+    mkdirSync(dirname(join(project, file)), { recursive: true });
+    writeFileSync(join(project, file), text);
+  };
+  const crew = approval => writersRoom(project, 'crew', approval);
+  put('작가실/선택.json', JSON.stringify({ relationship: '두 동료', conflict: '분실', presentation: '행동' }));
+  const outline = crew().task;
+  assert.equal(outline.role, 'writer');
+  put(outline.outputs[0], '두 사람이 잃어버린 열쇠를 찾는다.');
+  assert.equal(crew().task, undefined);
+  const author = crew(crew().outlineId).task;
+  const story = author.outputs[0];
+  put(story, '동료: 여기요.\n주인: 고마워요.');
+  const director = crew().task;
+  assert.deepEqual(director.inputs, [story]);
+  put(director.questions.writer, '누가 열쇠를 받나요?');
+  assert.equal(crew().task.role, 'writer');
+  put(story, '주인이 열쇠를 받는다.\n동료: 여기요.\n주인: 고마워요.');
+  const revised = crew().task;
+  assert.notDeepEqual(revised.outputs, director.outputs);
+  const design = revised.outputs[0];
+  put(design, 'S1 정적과 금속음');
+  const builder = crew().task;
+  assert.deepEqual(builder.inputs, [story, design]);
+  for (const task of [author, director, builder]) {
+    assert.equal(task.fork_turns, 'none');
+    assert.ok(existsSync(new URL('../' + task.instructions, import.meta.url)));
+  }
+  put(builder.questions.director, 'S1에서 소리가 들리나요?');
+  const review = crew().task;
+  assert.equal(review.role, 'director');
+  assert.deepEqual(review.outputs, [design]);
+  assert.ok(review.inputs.includes(builder.questions.director));
+  put(design, 'S1 금속음 후 정적');
+  const [upload, clips] = crew().task.outputs;
+  assert.notEqual(upload, builder.outputs[0]);
+  put(upload, '주인: 고마워요.\n동료: 여기요.');
+  assert.equal(crew().state, '구현 자료 작성');
+  put(clips, '01 — S1');
+  assert.equal(crew().state, '대사 대조 필요');
+  put(upload, '[열쇠를 건넨다]\r\n동료: 여기요.\r\n주인: 고마워요.');
+  assert.deepEqual(crew().files, { story, design, upload, clips });
+  assert.equal(crew().externalSpend, 0);
+  const studio = () => writersRoom(project, 'studio');
+  const { version, file } = studio();
+  const expected = { shots: ['01', '02'], cast: ['주인', '동료'], moves: ['02 전진'], sounds: ['01 금속음', '02 정적'] };
+  const assets = { faces: true, wardrobe: true, locations: true, props: true };
+  const actual = { ...expected, firstFrameMatches: true, cast: ['동료', '주인'] };
+  const record = { version, assets, expected: [expected], actual: [actual] };
+  put(file, JSON.stringify(record));
+  assert.equal(studio().state, 'Studio 계획 대조 완료');
+  put(file, JSON.stringify({ ...record, assets: { ...assets, faces: false, props: false },
+    actual: [{ ...actual, firstFrameMatches: false, cast: [...actual.cast, '행인'],
+      moves: ['01 기울임', '02 전진'], sounds: [], shots: ['02', '02'] }] }));
+  const failed = studio();
+  assert.equal(failed.state, 'Studio 수정 필요');
+  for (const item of ['faces', 'props', '첫 화면', 'cast', 'moves', 'sounds', 'shots', '중복']) {
+    assert.ok(failed.issues.some(issue => issue.includes(item)));
+  }
+  put(file, JSON.stringify(record));
+  put(clips, '수정한 클립표');
+  assert.equal(studio().state, 'Studio 대조 대기');
+  put('작가실/연출조건.md', '첫 장면을 고정한다.');
+  assert.equal(crew().task.role, 'director');
+  put('작가실/이야깃줄.md', '바뀐 결말');
+  assert.equal(crew().state, '이야깃줄 승인 대기');
+  assert.equal(existsSync(join(project, 'progress.json')), false);
+});
 
 test('작가실은 선택, 현재 판본 승인, 요청한 단계만 진행하고 비용이나 영상 상태를 만들지 않는다', t => {
   const project = mkdtempSync(join(tmpdir(), 'drama-writers-'));
@@ -20,6 +93,7 @@ test('작가실은 선택, 현재 판본 승인, 요청한 단계만 진행하�
   assert.equal(run('outline').choice, 'conflict');
   put('선택.json', JSON.stringify({ relationship: '물건 주인과 빌리려는 동료', conflict: '허락 없이 도구를 가져간다', presentation: '손동작' }));
   assert.equal(run('outline').state, '이야깃줄 작성');
+  assert.match(run('outline').student.next, /기·승·전·결/);
   put('이야깃줄.md', '주인이 동료에게 대여를 거절하고 도구를 돌려받는다.');
   const withoutPerformance = run('outline');
   assert.equal(withoutPerformance.selected.performance, undefined);
@@ -34,10 +108,11 @@ test('작가실은 선택, 현재 판본 승인, 요청한 단계만 진행하�
   mkdirSync(draft);
   writeFileSync(join(draft, '촬영대본.md'), '도구를 내려놓으며 반환한다.');
   writeFileSync(join(draft, '회차장부.md'), '사용 권한이 주인에게 돌아간다.');
-  writeFileSync(join(draft, '컷패킷.md'), 'S1에서 도구와 두 인물을 보여 준다.');
   assert.equal(run('review').state, '이야깃줄 승인 대기');
   assert.equal(run('outline', '--approve-outline', outlineId).state, '이야깃줄 승인');
   assert.equal(run('script').state, '촬영대본과 장부 준비');
+  assert.match(run('shots').student.next, /새 감독 세션에서 승인된 촬영대본/);
+  writeFileSync(join(draft, '컷패킷.md'), 'S1에서 도구와 두 인물을 보여 준다.');
   assert.equal(run('shots').state, '컷패킷 준비');
 
   for (const name of ['brief', 'episode']) {

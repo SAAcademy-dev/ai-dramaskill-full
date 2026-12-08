@@ -4,14 +4,20 @@ import { chunks, pngInfo } from '../skills/character-refs/scripts/png.mjs';
 import plan from '../skills/korean-writers-room/production/plan.cjs';
 import { readJson, readText, saveState, sha256 } from './project-files.mjs';
 import { validateSoundEdit } from './sound-edit.mjs';
+import { nextCrewTask, crewTask, reviewStudio, sourceCrew } from './writers-crew.mjs';
 
-export const writerStages = ['outline', 'script', 'shots', 'review'];
+export const writerStages = ['outline', 'script', 'shots', 'review', 'crew', 'studio'];
 const choices = [['relationship', '인물 조합'], ['conflict', '갈등 상황'], ['presentation', '보여주는 방식']];
 const isText = value => typeof value === 'string' && value.trim().length > 0;
 
 export function writersRoom(project, stage, approval) {
   const folder = '작가실';
   const path = name => join(project, folder, name);
+  if (stage === 'studio' && !existsSync(path('선택.json')) && existsSync(join(project, 'source.txt'))) {
+    const crew = sourceCrew(project);
+    const { next, ...step } = crew.files ? reviewStudio(project, crew.files) : crew;
+    return { mode: 'writers-room', requestedStage: stage, externalSpend: 0, student: { next }, ...step };
+  }
   const selection = existsSync(path('선택.json')) ? readJson(path('선택.json')) : {};
   if (!selection || typeof selection !== 'object' || Array.isArray(selection)) {
     throw new Error('작가실/선택.json은 선택 항목을 담은 JSON 객체여야 합니다.');
@@ -30,7 +36,9 @@ export function writersRoom(project, stage, approval) {
   const outline = '이야깃줄.md';
   const draft = existsSync(path(outline)) ? readText(path(outline)) : '';
   if (!isText(draft)) {
-    return result('이야깃줄 작성', '갈등과 선택의 결과를 이야기 한 장으로 작성하세요.', { file: `${folder}/${outline}` });
+    const file = `${folder}/${outline}`;
+    const task = ['crew', 'studio'].includes(stage) ? crewTask('writer', ['작가실/선택.json'], [file]) : undefined;
+    return result('이야깃줄 작성', '사건, 갈등을 키운 선택, 전환점, 화면에서 확인되는 결과를 기·승·전·결 한 줄씩 작성하세요.', { file, task });
   }
   const outlineId = sha256(JSON.stringify([selected, draft]));
   if (approval !== undefined && approval !== outlineId) throw new Error('현재 이야기판의 승인 ID와 일치하지 않습니다.');
@@ -44,6 +52,11 @@ export function writersRoom(project, stage, approval) {
       { outlineId, draftFolder, file: `${folder}/${outline}` });
   }
 
+  if (stage === 'crew' || stage === 'studio') {
+    const crew = nextCrewTask(project, draftFolder);
+    const { state, next, ...handoff } = stage === 'studio' && crew.files ? reviewStudio(project, crew.files) : crew;
+    return result(state, next, { outlineId, draftFolder, ...handoff });
+  }
   const draftPath = name => join(project, draftFolder, name);
   const script = '촬영대본.md';
   const ledger = '회차장부.md';
@@ -55,7 +68,7 @@ export function writersRoom(project, stage, approval) {
   }
   if (stage === 'script') return result('촬영대본과 장부 준비', '촬영대본과 회차 장부를 대조해 주세요.', { files: [script, ledger].map(name => `${draftFolder}/${name}`) });
   if (!existsSync(draftPath(packet)) || !isText(readText(draftPath(packet)))) {
-    return result('컷패킷 작성', '시간순 컷과 인물·화자·소품 상태를 기록하세요.', { file: `${draftFolder}/${packet}` });
+    return result('컷패킷 작성', '새 감독 세션에서 승인된 촬영대본과 제작 조건을 읽고 시간순 컷과 인물·화자·소품 상태를 기록하세요.', { file: `${draftFolder}/${packet}` });
   }
 
   const brief = draftPath('brief.json');

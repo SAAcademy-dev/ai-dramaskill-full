@@ -1,10 +1,11 @@
 {
   "name": "ai-drama-kit",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "description": "대본·참고 영상에서 Higgsfield 숏드라마 최종본까지 제작하는 키트",
   "author": {
     "name": "yunho0000"
   },
   "repository": "https://github.com/SAAcademy-dev/ai-dramaskill",
-  "skills": "./skills/"
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json"
 }

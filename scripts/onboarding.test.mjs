@@ -3,7 +3,7 @@ import { execFile, execFileSync, spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
@@ -174,6 +174,7 @@ test('Codex의 세션 시작에서 제작 지침을 불러온다', t => {
   assert.equal(hookSpecificOutput.hookEventName, 'SessionStart');
   assert.match(hookSpecificOutput.additionalContext, /첨부만.*자연어.*슬래시 명령.*같은 제작 순서/);
   assert.ok(hookSpecificOutput.additionalContext.includes(root));
+  assert.match(hookSpecificOutput.additionalContext, /플러그인 최우선 규칙.*spawn_agent.*fork_turns/);
   assert.match(hookSpecificOutput.additionalContext, /대본 분석·배역 설정·기준 이미지·콘티 준비 → Higgsfield Create Video에서 한 컷씩 생성/);
   assert.match(hookSpecificOutput.additionalContext, /--session-images/);
   assert.match(hookSpecificOutput.additionalContext, /명령을 먼저 실행/);
@@ -194,7 +195,9 @@ test('플러그인이 새 제작과 재개 응답에서 빠진 마지막 줄을 
   const stop = (reply, fields) => run('Stop', { last_assistant_message: reply, ...fields });
   const missing = '대본을 저장했습니다.';
   const next = '**다음에 할 일** · 윤서 사진 한 장을 이 채팅에 첨부해 주세요.';
-  assert.ok(run('UserPromptSubmit', { prompt: '이 대본으로 영상 만들어줘' }));
+  for (const prompt of ['이 대본으로 영상 만들어줘', '영상 만들어줘', '2화 제작해줘']) {
+    assert.match(run('UserPromptSubmit', { prompt }).hookSpecificOutput.additionalContext, /작가 → 감독 → 구현 담당.*spawn_agent/);
+  }
   assert.match(stop(missing).reason, /student.next/);
   assert.equal(stop(missing, { stop_hook_active: true }), undefined);
   assert.equal(stop(missing + '\n\n' + next), undefined);
@@ -214,11 +217,44 @@ test('플러그인이 새 제작과 재개 응답에서 빠진 마지막 줄을 
   assert.equal(stop('내일 오후 두 시입니다.'), undefined);
   assert.ok(run('UserPromptSubmit', { prompt: '캐릭터\n소은: 회사원\n첫장면: 소은이 결재서류를 건넨다.' }));
   assert.equal(stop(missing).decision, 'block');
-  assert.ok(run('UserPromptSubmit', { prompt: '이 영상에 중앙 자막을 넣어 줘.' }));
+  assert.doesNotMatch(run('UserPromptSubmit', { prompt: '이 영상에 중앙 자막을 넣어 줘.' }).hookSpecificOutput.additionalContext, /spawn_agent/);
   assert.equal(stop(missing).decision, 'block');
   run('UserPromptSubmit', { prompt: '첨부한 자료로 작업해 줘.' });
   assert.ok(run('PostToolUse', { tool_input: { command: 'node scripts/edit-final.mjs 원본.mp4 편집본.mp4 --music 배경.mp3 -24' } }));
   assert.equal(stop(missing).decision, 'block');
+});
+
+test('일반 제작 명령이 확정 대본에서 독립된 세 역할을 순서대로 지정하고 원문을 보존한다', t => {
+  const source = '손님: 고맙습니다.';
+  const p = project(t, '원문 유형: 확정 대본', source);
+  function complete(role, contents) {
+    const state = p.run();
+    const task = state.crew.task;
+    assert.match(state.next, /하위 세션/);
+    assert.equal(task.role, role);
+    assert.equal(task.fork_turns, 'none');
+    assert.equal(task.model, 'gpt-6.2-sol');
+    assert.equal(task.reasoning_effort, 'low');
+    assert.equal(task.outputs.length, contents.length);
+    for (const [i, output] of task.outputs.entries()) {
+      mkdirSync(dirname(p.file(output)), { recursive: true });
+      writeFileSync(p.file(output), contents[i]);
+    }
+    return task;
+  }
+  const writer = complete('writer', [source]);
+  assert.deepEqual(writer.inputs, ['source.txt']);
+  const director = complete('director', ['01 고정']);
+  assert.deepEqual(director.inputs, writer.outputs);
+  const builder = complete('builder', [source, '01 고정']);
+  assert.deepEqual(builder.inputs, [...writer.outputs, ...director.outputs]);
+  assert.equal(p.run().crew.files.upload, builder.outputs[0]);
+  const studio = JSON.parse(execFileSync(process.execPath, [command, p.dir, '--writers-room', 'studio'], { encoding: 'utf8' }));
+  assert.equal(studio.state, 'Studio 대조 대기');
+  assert.equal(studio.files.upload, builder.outputs[0]);
+  assert.equal(readText(p.file('source.txt')), source);
+  p.copy('outline');
+  assert.equal(p.run().crew, undefined);
 });
 
 test('O01·O09·O10 플러그인 시작 안내와 첫 원문 접수 경로를 확인한다', t => {
