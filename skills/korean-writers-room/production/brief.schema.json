@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "제작 의뢰 v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "seriesId",
+    "audience",
+    "promise",
+    "format",
+    "language",
+    "durationRange",
+    "tone",
+    "originalityRules",
+    "boundaries",
+    "soundMode",
+    "tts",
+    "externalSpend",
+    "approvalGates"
+  ],
+  "properties": {
+    "version": {
+      "const": "1.0"
+    },
+    "seriesId": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_-]*$"
+    },
+    "audience": {
+      "type": "string",
+      "minLength": 1
+    },
+    "promise": {
+      "type": "string",
+      "minLength": 1
+    },
+    "format": {
+      "const": "9:16"
+    },
+    "language": {
+      "const": "ko-KR"
+    },
+    "durationRange": {
+      "const": [
+        50,
+        65
+      ]
+    },
+    "tone": {
+      "type": "string",
+      "minLength": 1
+    },
+    "originalityRules": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "boundaries": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "soundMode": {
+      "const": "native-sync"
+    },
+    "tts": {
+      "const": false
+    },
+    "externalSpend": {
+      "const": 0
+    },
+    "approvalGates": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    }
+  }
+}
