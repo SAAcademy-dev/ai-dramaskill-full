@@ -1,7 +1,7 @@
 import { randomInt } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { existsSync, linkSync, mkdirSync, readFileSync, realpathSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
-import { basename, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { slug } from '../skills/novel-art/scripts/novel-art.mjs';
 import { ANCHOR, current } from '../skills/character-refs/scripts/core.mjs';
@@ -39,13 +39,18 @@ function imagePlan(project, only) {
   const cast = readJson(join(project, 'cast.json'));
   const art = readJson(join(project, 'art.json'));
   const reusePath = join(project, 'character-reuse.json');
+  const request = join(project, '제작요청.md');
+  const settings = existsSync(request) ? readText(request) : '';
+  const fresh = requestField(settings, '이미지 준비') === '모두 새로 생성';
+  if (fresh && (existsSync(reusePath) || requestField(settings, '기준 이미지'))) {
+    throw new Error('새 이미지 제작에는 재사용 목록이나 기존 기준 이미지를 연결할 수 없습니다.');
+  }
   const reuse = existsSync(reusePath) ? readJson(reusePath) : {};
   if (!reuse || typeof reuse !== 'object' || Array.isArray(reuse)) {
     throw new Error('character-reuse.json에는 배역 이름과 캐릭터 폴더를 적어야 합니다.');
   }
   const unusedRoles = new Set(Object.keys(reuse));
-  const request = join(project, '제작요청.md');
-  const listed = existsSync(request) ? requestField(readText(request), '기준 이미지') : '';
+  const listed = requestField(settings, '기준 이미지');
   const supplied = (listed || '').split(/[,;\n]/).map(s => s.trim().replace(/^[`"]|[`"]$/g, ''))
     .filter(s => /\.(png|jpe?g)$/i.test(s)).map(s => resolve(project, s));
   const mapped = new Set();
@@ -92,6 +97,20 @@ function imagePlan(project, only) {
   });
   if (only) for (const name of only) if (!plan.some(item => item.name === name)) throw new Error(`설정에 없는 참조 이미지입니다: ${name}`);
   if (!only && !plan.length) throw new Error('생성할 인물·장소·소품이 없습니다.');
+  if (fresh) {
+    const root = realpathSync(project);
+    for (const { file, source } of plan) {
+      for (const path of [source, file]) {
+        if (!path) continue;
+        const target = existsSync(path) ? realpathSync(path)
+          : existsSync(dirname(path)) ? join(realpathSync(dirname(path)), basename(path)) : resolve(path);
+        const rel = relative(root, target);
+        if (isAbsolute(rel) || rel === '..' || rel.startsWith('..' + sep)) {
+          throw new Error('새 이미지 제작에는 이번 작품 폴더 안에 생성한 사진만 연결하세요.');
+        }
+      }
+    }
+  }
   return plan;
 }
 

@@ -7,6 +7,7 @@ import { episodeDocument } from './review-inputs.mjs';
 // 따옴표 안의 ‘이름:’이나 주소의 ‘://’는 화자 표기가 아니다.
 const sourceToken = /“[^”]*”|「[^」]*」|"(?:\\.|[^"\\])*"|[:：](?!\/\/)/gu;
 const directionLabel = /^(?:콜드 오픈|레퍼런스|카메라|소리|빌릴 기능|복사하지 않을 것|제목|장소|시간|장면|행동|지문|등장인물|S#)/u;
+const situationLabel = /^(?:#{1,6}\s*)?(?:(?:전체\s*상황|첫\s*장면)(?=\s*[:：]|$)|상황\s*\.?\s*\d+(?=[\s:：.]|$))/u;
 
 function precedingRole(prefix, roles, allowUnknown) {
   const text = prefix.trimEnd().replace(/\s*[（(\[][^)）\]]*[)）\]]$/u, '').trimEnd().replace(/\*\*$/u, '');
@@ -16,7 +17,7 @@ function precedingRole(prefix, roles, allowUnknown) {
   });
   if (!known && !allowUnknown) return;
   const speaker = known ?? text.split(/[.!?。！？…”」"]/u).at(-1).trim().replace(/^\*\*/u, '');
-  if (!known && (!/^[\p{L}?][\p{L}\d_? -]{0,59}$/u.test(speaker) || directionLabel.test(speaker))) return;
+  if (!known && (!/^[\p{L}?][\p{L}\d_? -]{0,59}$/u.test(speaker) || directionLabel.test(speaker) || situationLabel.test(speaker))) return;
   let start = text.length - speaker.length;
   if (text.slice(0, start).endsWith('**')) start -= 2;
   return { speaker, start };
@@ -73,10 +74,11 @@ function firstDifference(text, script, outline, type) {
   const beats = (script.episodes ?? []).flatMap(ep => (ep.scenes ?? []).flatMap((s, i) =>
     (s.flow ?? []).map((b, j) => ({ ...b, name: names.get(b.speaker) ?? b.speaker, where: ep.ep + '화 ' + (i + 1) + '장면 ' + (j + 1) + '번째 행동·대사' }))));
   const source = text.split(/^등장인물 — 얼굴은 레퍼런스와 다르게/m)[0].split(/\r?\n/).map(s => s.trim()).filter(Boolean);
-  // 배역 소개에도 ‘배역명: 설명’이 쓰인다. 장면의 시작이 명시된 소개 구간만 대사 대조에서 제외한다.
+  // 배역 소개에도 ‘배역명: 설명’이 쓰인다. 장면이나 상황의 시작이 명시된 소개 구간만 제외한다.
   const castStart = source.findIndex(line => /^(?:#{1,6}\s*)?(?:등장인물|캐릭터)(?:\s*[:：])?$/.test(line));
   if (castStart >= 0) {
-    const firstScene = source.findIndex((line, i) => i > castStart && /^(?:#{1,6}\s*)?(?:장면\s*|씬\s*|S#\s*)\d+/i.test(line));
+    const firstScene = source.findIndex((line, i) => i > castStart &&
+      (situationLabel.test(line) || /^(?:#{1,6}\s*)?(?:장면\s*|씬\s*|S#\s*)\d+/i.test(line)));
     if (firstScene > castStart) source.splice(castStart, firstScene - castStart);
   }
   const roles = [...new Set(['?', ...names.keys(), ...names.values(), ...beats.map(b => b.speaker)])]
@@ -113,10 +115,11 @@ function firstDifference(text, script, outline, type) {
     const expected = beats.filter(b => b.action).map(b => b.action.trim());
     if ((type === '확정 대본' || actions.some(text => expected.includes(text))) && JSON.stringify(expected) !== JSON.stringify(actions)) return { manual: true };
   }
-  if (!dialogue.length && !script.sourceSha256 && (type === '확정 대본' || source.length > 1 && source.length !== beats.length)) return { manual: true };
+  if (!dialogue.length && !script.sourceSha256 &&
+    (type === '확정 대본' || source.some(line => situationLabel.test(line)) || source.length > 1 && source.length !== beats.length)) return { manual: true };
 }
 
-export function checkSource(project, request, scope, episode) {
+export function checkSource(project, request, scope, episode, route) {
   const path = name => join(project, name);
   if (!existsSync(path('source.txt'))) return;
   const type = requestField(request, '원문 유형');
@@ -151,7 +154,8 @@ export function checkSource(project, request, scope, episode) {
     if (segments.some(s => s.cuts?.some(c => Array.isArray(c.beats)))) {
       const compare = new Set(['coverage']);
       if (segments.some(s => s.h3Prompt)) compare.add('h3-dialogue');
-      boardIssue = gateReport(selectedBoard, { script: episodeDocument(script, episode) }).find(g => compare.has(g.id) && !g.ok);
+      const protocol = route === 'higgsfield' ? route : undefined;
+      boardIssue = gateReport(selectedBoard, { script: episodeDocument(script, episode), protocol }).find(g => compare.has(g.id) && !g.ok);
     }
   }
   if ((changed || diff && !diff.manual || boardIssue) && existsSync(final)) state.previousFinal = fileSha256(final);

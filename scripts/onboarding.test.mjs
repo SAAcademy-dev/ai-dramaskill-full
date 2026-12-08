@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile, execFileSync, spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { solidPng } from '../skills/character-refs/scripts/png.mjs';
 import { fileSha256, readJson, readText } from './project-files.mjs';
+import { prepareImages } from './generate-images.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const command = join(root, 'scripts/produce.mjs');
@@ -222,6 +223,39 @@ test('플러그인이 새 제작과 재개 응답에서 빠진 마지막 줄을 
   run('UserPromptSubmit', { prompt: '첨부한 자료로 작업해 줘.' });
   assert.ok(run('PostToolUse', { tool_input: { command: 'node scripts/edit-final.mjs 원본.mp4 편집본.mp4 --music 배경.mp3 -24' } }));
   assert.equal(stop(missing).decision, 'block');
+});
+
+test('대본만 재제작하면 원문만 보존하고 이전 이미지·대화 조건·예산을 가져오지 않는다', async t => {
+  const p = project(t, '자동 생성 한도: 120\n해상도: 480p', '손님: 안녕하세요.');
+  writeFileSync(p.file('기존.png'), png);
+  json(p.file('character-reuse.json'), { 손님: 'old' });
+  const fresh = p.file('새 작품');
+  const args = [command, fresh, '--fresh-script', p.file('source.txt'), '--session-images'];
+  const state = JSON.parse(execFileSync(process.execPath, args, { encoding: 'utf8' }));
+  assert.equal(state.crew.task.role, 'writer');
+  assert.equal(state.student.next, state.crew.next);
+  assert.deepEqual(state.crew.task.inputs, ['source.txt']);
+  assert.equal(fileSha256(join(fresh, 'source.txt')), fileSha256(p.file('source.txt')));
+  assert.doesNotMatch(readText(join(fresh, '제작요청.md')), /자동 생성 한도|480p/);
+  assert.ok(!existsSync(join(fresh, 'character-reuse.json')));
+  assert.match(spawnSync(process.execPath, args, { encoding: 'utf8' }).stderr, /새 작품 폴더/);
+  const cast = { characters: [{ name: '손님', image: { file: p.file('기존.png') } }] };
+  json(join(fresh, 'cast.json'), cast);
+  json(join(fresh, 'art.json'), { scenes: [], props: [] });
+  await assert.rejects(prepareImages(fresh, { reuseOnly: true }), /이번 작품 폴더/);
+  mkdirSync(p.file('이전사진'));
+  copyFileSync(p.file('기존.png'), p.file('이전사진/기존.png'));
+  symlinkSync(p.file('이전사진'), join(fresh, 'linked'), 'junction');
+  cast.characters[0].image.file = 'linked/기존.png';
+  json(join(fresh, 'cast.json'), cast);
+  await assert.rejects(prepareImages(fresh, { reuseOnly: true }), /이번 작품 폴더/);
+  mkdirSync(join(fresh, 'images'));
+  writeFileSync(join(fresh, 'images', 'new.png'), png);
+  cast.characters[0].image.file = 'images/new.png';
+  json(join(fresh, 'cast.json'), cast);
+  assert.ok((await prepareImages(fresh, { reuseOnly: true }))[0].ready);
+  json(join(fresh, 'character-reuse.json'), { 손님: 'old' });
+  await assert.rejects(prepareImages(fresh, { reuseOnly: true }), /재사용 목록/);
 });
 
 test('일반 제작 명령이 확정 대본에서 독립된 세 역할을 순서대로 지정하고 원문을 보존한다', t => {

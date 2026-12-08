@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { closeSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
-import { basename, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { clipDialogueIssue, editRangeIssue, joinClips, probe } from './join-clips.mjs';
@@ -10,7 +10,7 @@ import { advanceReference, compareToReference, findReferenceVideo } from './refe
 import { advanceHiggsfield, announceHiggsfield, higgsfieldEpisode, higgsfieldFinalStep, higgsfieldHandoffState, higgsfieldInputOnly, higgsfieldReviewFiles } from './higgsfield.mjs';
 import { pendingImages, photoDestination, readRegistration, registerImages, registrationFile, registrationProject } from './image-step.mjs';
 import { prepareImages } from './generate-images.mjs';
-import { isFileAccessDenied, readJson, readingFile, readText, requestField, videoResolution } from './project-files.mjs';
+import { decodeText, isFileAccessDenied, readJson, readingFile, readText, requestField, videoResolution } from './project-files.mjs';
 import { receiveSource } from './source-input.mjs';
 import { checkSource } from './source-check.mjs';
 import { loadConfig } from '../skills/character-refs/scripts/models.mjs';
@@ -180,7 +180,7 @@ async function advance(project, done, options) {
   if (episode === null) return { stage: '회차 선택', actor: 'user', route, next: '이번에 만들 회차 하나를 알려 주세요.' };
   const finalBoard = (hasFinal || flow && fullVideo) && hasBoard ? projectJson(project, 'storyboard.json') : undefined;
   const finalEpisode = flow && finalBoard?.episodes?.length ? flowEpisode(finalBoard, field) : episode;
-  const sourceIssue = scope !== '참조 이미지까지' && checkSource(project, request, scope, finalEpisode);
+  const sourceIssue = scope !== '참조 이미지까지' && checkSource(project, request, scope, finalEpisode, route);
   if (sourceIssue) return { route, destination: destinationBeforeVideo, ...sourceIssue };
   function finish(selected, freshlyJoined = false, cards) {
     const reviewFiles = flow ? flowReviewFiles(project, selected, cards) : higgsfield ? higgsfieldReviewFiles(project, request) : undefined;
@@ -541,7 +541,7 @@ async function runProject(project, options) {
     : ['수정 필요', '검수 대상 확인', '검수 대기', '클립 편집'].includes(result.stage) ? result.next
     : actor === 'user' ? (selection[result.stage] || result.next) : (result.generation?.next || hfAction || parts[1] || agentActions[result.stage] || result.next);
   result.student = { announcement: needsRepair ? '제작 자료에서 보완할 부분을 찾았습니다.' : parts[0].replace(/^완료한 작업 · /, ''), file, actor,
-    next,
+    next: result.crew?.task ? result.crew.next : next,
     ...(result.compare ? { compare: result.compare } : {}),
     ...(actor === 'user' && result.manual ? { promptFile: result.promptFile, ...result.manual } : {}),
     ...(result.destination ? { destination: result.destination } : {}) };
@@ -562,14 +562,31 @@ async function runProject(project, options) {
   console.log(status);
 }
 
+function startFromScript(project, source) {
+  const bytes = /\.txt$/i.test(source) && statSync(source).isFile() && readFileSync(source);
+  if (!bytes || !decodeText(bytes).trim()) {
+    throw new Error('내용이 있는 원문 TXT 파일을 지정하세요.');
+  }
+  mkdirSync(dirname(project), { recursive: true });
+  // 새 폴더를 단독으로 만든 경우에만 원문을 넣는다. 이전 접수·한도·이미지는 넘기지 않는다.
+  try { mkdirSync(project); }
+  catch (error) {
+    if (error.code === 'EEXIST') throw new Error('대본만 다시 제작할 때는 새 작품 폴더를 지정하세요. 재개할 때는 --fresh-script를 빼세요.');
+    throw error;
+  }
+  writeFileSync(join(project, 'source.txt'), bytes, { flag: 'wx' });
+  writeFileSync(join(project, '제작요청.md'), '원문 유형: 확정 대본\n이미지 준비: 모두 새로 생성\n', { flag: 'wx' });
+}
+
 const cli = (() => {
   try { return parseArgs({ allowPositionals: true, options: {
     'image-model': { type: 'string' }, 'session-images': { type: 'boolean' }, 'browser-input': { type: 'boolean' },
-    'writers-room': { type: 'string' }, 'approve-outline': { type: 'string' },
+    'writers-room': { type: 'string' }, 'approve-outline': { type: 'string' }, 'fresh-script': { type: 'string' },
   } }); } catch { return null; }
 })();
-if (cli?.positionals.length !== 1 || (cli.values['approve-outline'] !== undefined && !cli.values['writers-room'])) {
-  console.error(`사용법: node scripts/produce.mjs <작품 폴더> [--image-model 모델] [--session-images] [--browser-input] 또는 --writers-room <${writerStages.join('|')}> [--approve-outline 승인 ID]`);
+if (cli?.positionals.length !== 1 || (cli.values['approve-outline'] !== undefined && !cli.values['writers-room']) ||
+    (cli.values['fresh-script'] !== undefined && cli.values['writers-room'] !== undefined)) {
+  console.error(`사용법: node scripts/produce.mjs <작품 폴더> [--fresh-script 원문.txt] [--image-model 모델] [--session-images] [--browser-input] 또는 --writers-room <${writerStages.join('|')}> [--approve-outline 승인 ID]`);
   process.exitCode = 1;
 } else if (cli.values['writers-room'] !== undefined) {
   try {
@@ -582,5 +599,10 @@ if (cli?.positionals.length !== 1 || (cli.values['approve-outline'] !== undefine
     process.exitCode = 1;
   }
 } else {
-  await runProject(resolve(cli.positionals[0]), { imageModel: cli.values['image-model'], sessionImages: cli.values['session-images'], browser: cli.values['browser-input'] });
+  const project = resolve(cli.positionals[0]);
+  if (cli.values['fresh-script'] !== undefined) {
+    try { startFromScript(project, cli.values['fresh-script']); }
+    catch (error) { console.error(error.message); process.exitCode = 1; }
+  }
+  if (!process.exitCode) await runProject(project, { imageModel: cli.values['image-model'], sessionImages: cli.values['session-images'], browser: cli.values['browser-input'] });
 }

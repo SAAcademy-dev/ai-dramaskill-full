@@ -921,7 +921,8 @@ export function gateReport(board, ctx = {}) {
             for (const b of scene.beats.slice(from - 1, to)) {
               if (b.kind !== 'line') continue;
               dlg += b.seconds;
-              if (serviceHandoff) continue;
+              // Higgsfield에는 H3 태그가 필요 없지만, 이미 태그를 쓴 구작은 바뀐 대사를 대조한다.
+              if (serviceHandoff && !(ctx.protocol === 'higgsfield' && h3.includes('<d>'))) continue;
               const quoted = b.text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
               const re = new RegExp(`<d>\\[([^\\]]+)\\]\\s*${quoted}\\s*</d>`);
               const hit = re.exec(h3);
@@ -1031,7 +1032,9 @@ export function gateReport(board, ctx = {}) {
     recipes ? (bad.recipe.length ? J(bad.recipe) : recipeRefs ? '' : NO_RECIPE) : SKIP_SHOTS,
   );
 
-  return serviceHandoff ? gates.filter(gate => !gate.id.startsWith('h3-') && gate.id !== 'prompt-no-names') : gates;
+  if (!serviceHandoff) return gates;
+  return gates.filter(gate => gate.id === 'h3-dialogue' ? !gate.ok
+    : !gate.id.startsWith('h3-') && gate.id !== 'prompt-no-names');
 }
 
 /* ------------------------------------------------------------------ */
