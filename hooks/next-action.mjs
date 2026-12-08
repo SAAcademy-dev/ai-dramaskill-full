@@ -5,6 +5,7 @@ import { join } from 'node:path';
 
 const footer = '**다음에 할 일** ·';
 const label = /다음에\s*할\s*일/g;
+const crew = '플러그인 최우선 규칙 · 새 숏드라마 제작을 맡은 상위 세션은 작가 → 감독 → 구현 담당을 spawn_agent(fork_turns="none", model="gpt-6.2-sol", reasoning_effort="low")로 각각 자동 생성하세요. 기본 제작 명령의 crew.task를 먼저 수행하세요. 하위 담당자는 재위임하지 않습니다. 재개는 남은 역할만, 편집 전용은 해당 작업만 수행하세요.';
 const guidance = '제작 채팅의 마지막 줄은 ' + footer
   + ' 현재 단계의 구체적인 행동 하나로 끝내세요. 제작 명령을 실행했다면 최신 student.next를 그 행동으로 사용하세요.';
 
@@ -24,9 +25,10 @@ function run(input) {
       && /^(?:전체\s*상황|첫\s*장면|(?:상황|장면|씬|컷)\s*\d+)[ \t]*[.:：]/m.test(prompt);
     const resume = /^(?:이어서|계속|재개|다음\s*단계|어디까지\s*됐어|ㄱㄱ)(?:\s|[?!.]|해|만들|$)/.test(prompt);
     const postEdit = /(?:자막|효과음|배경\s*(?:음악|음)).{0,40}(?:넣어|붙여|입혀|깔아|추가해|편집해|맞춰)\s*(?:줘|주세요)/is.test(prompt);
-    const active = !exempt && (production || draft || postEdit || (state.active && resume));
+    const create = production || draft || /^(?:영상|드라마|숏폼|쇼츠|\d+화)\s*(?:을|를)?\s*(?:만들어|제작해|시작해)/.test(prompt);
+    const active = !exempt && (create || postEdit || (state.active && resume));
     save({ turn, active, exempt });
-    if (active) return { hookSpecificOutput: { hookEventName: event, additionalContext: guidance } };
+    if (active) return { hookSpecificOutput: { hookEventName: event, additionalContext: create && !postEdit ? crew + '\n' + guidance : guidance } };
     return;
   }
 
@@ -34,7 +36,8 @@ function run(input) {
   if (event === 'PostToolUse') {
     if (!/\bnode(?:\.exe)?["']?\s+[^\r\n]*\bscripts[\\/]+(?:produce|edit-final)\.mjs(?=["'\s]|$)/i.test(tool?.command ?? '')) return;
     if (!state.active) save({ turn, active: true });
-    return { hookSpecificOutput: { hookEventName: event, additionalContext: guidance } };
+    const producing = /\bproduce\.mjs\b/i.test(tool.command);
+    return { hookSpecificOutput: { hookEventName: event, additionalContext: producing ? crew + '\n' + guidance : guidance } };
   }
 
   if (event !== 'Stop' || !state.active || input.stop_hook_active) return;
