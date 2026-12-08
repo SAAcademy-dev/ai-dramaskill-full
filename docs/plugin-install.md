@@ -66,6 +66,6 @@ codex plugin marketplace upgrade ai-dramaskill
 codex plugin add ai-drama-kit@ai-dramaskill
 ```
 
-업데이트한 뒤 새 세션을 열어 사용하세요.
+업데이트한 뒤 새 세션을 열어 사용하세요. “이 대본만 재사용하고 인물과 이미지는 전부 새로 만들어 줘”라고 요청하면 [대본만 재사용하기](../WORKFLOW.md#대본만-재사용하기) 절차로 시작합니다. 기존 작품을 그대로 이어갈 때는 해당 작품 폴더에서 재개를 요청하세요.
 
 <!-- 배포할 때는 .codex-plugin/plugin.json의 버전을 올립니다. -->
