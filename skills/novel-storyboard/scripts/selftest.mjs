@@ -1218,9 +1218,16 @@ non_diegetic_music: N/A`;
     ok(!text.includes('제작자 내부 메모') && !text.includes('음악:'), '내부 메모와 미지정 음악 제외');
   }
   ok(flow.cards[0].prompt.indexOf('마감입니다.') < flow.cards[0].prompt.indexOf('종이 넘기는 소리'), '말하는 컷의 효과음 보존');
+  const noMusic = '배경음악 없이 생성한다.';
+  const seedance = () => exportPack(board, script, { protocol: 'seedance', names }).files[0].content;
+  ok(seedance().includes('걸쇠가 잠기는 순간 암전'), 'Seedance에도 컷 경계의 편집 지시 전달');
+  ok([flow.cards[0].prompt, higgsfield.script, higgsfield.checklist, seedance()].every(s => s.includes(noMusic)), '미지정 배경음악은 생성 단계에서 제외하도록 지시');
+
   board.episodes[0].segments[0].music = '승인한 피아노 한 음';
   const musical = handoffFiles(board, script, { names });
   ok([flowHandoff(board, script, { names }).cards[0].prompt, musical.higgsfield.script].every(s => s.includes('승인한 피아노 한 음')), '지정된 음악 전달');
+
+  ok([flowHandoff(board, script, { names }).cards[0].prompt, seedance()].every(s => s.includes('승인한 피아노 한 음') && !s.includes(noMusic)), '음악을 지정한 구간에는 무음악 지시를 넣지 않는다');
 
   const seg = board.episodes[0].segments[0];
   seg.h3Prompt = '[Shot 1] Holding her breath before the final word, she says <d>[Korean] 마감입니다.</d>';
