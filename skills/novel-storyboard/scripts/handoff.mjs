@@ -200,6 +200,13 @@ function segmentAudio(shot) {
   return [shot.soundscape && `현장음: ${sentence(shot.soundscape)}`, shot.music ? `음악: ${sentence(shot.music)}` : '배경음악 없이 생성한다.'].filter(Boolean);
 }
 
+function shotView({ cut }) {
+  return [
+    clean(cut.frame) && `첫 화면: ${sentence(cut.frame)}`,
+    clean(cut.eyeline) && `시선: ${sentence(cut.eyeline)}`,
+  ].filter(Boolean);
+}
+
 function shotDirections(shot) {
   const { sfx, editCue } = shot.cut;
   return [clean(sfx) && `효과음: ${sentence(sfx)}`, clean(editCue) && `편집: ${sentence(editCue)}`].filter(Boolean);
@@ -445,13 +452,14 @@ export function higgsfieldHandoff(board, script, { names, ctx = {}, sheetExists 
     ck.push('', '  ```text',
       `  ${c.ep}화 ${pad2(c.number)}번 컷 · 사용할 길이 ${c.cut.seconds}초. 아래 행동과 대사로 이어지는 한 컷만 생성한다.`,
       ...[c.where, c.people.length && `등장 배우: ${c.people.join(', ')}. 등록한 참조 이미지의 얼굴과 의상을 유지한다.`,
+        ...shotView(c),
         c.props.length && `소품: ${c.props.map(names.prop).join(', ')}.`, ...shotActions(c), framingOf(c.cut),
         ...segmentAudio(c), clean(c.cut.sfx) && `효과음: ${sentence(c.cut.sfx)}`,
-        ...(lines.length ? [dialogueDirection(script?.params?.charsPerSecond), ...lines] : ['대사 없음.'])]
+        ...(lines.length ? ['대화 중에는 지정한 거리와 시선축을 유지한다. 앞에 어깨만 보이도록 지정한 인물의 얼굴은 화면 밖에 둔다.', dialogueDirection(script?.params?.charsPerSecond), ...lines] : ['대사 없음.'])]
         .filter(Boolean).map(s => `  ${s}`),
       '  ```', '');
     const next = cuts[cuts.indexOf(c) + 1];
-    if (next?.ep === c.ep) ck.push(`  - [ ] ${pad2(c.number)}→${pad2(next.number)} 전환 — ${clean(c.cut.editCue) || '콘티에 전환 신호·효과와 길이·앞뒤 화면·소리 연결을 먼저 지정하세요.'} 컷을 이어 재생해 대사 말끝과 화면·소리 연결을 확인하고 합본 편집에서 전환을 적용하세요.`);
+    if (next?.ep === c.ep) ck.push(`  - [ ] ${pad2(c.number)}→${pad2(next.number)} 전환 — ${clean(c.cut.editCue) || '콘티에 전환 신호·효과와 길이·앞뒤 화면·소리 연결을 먼저 지정하세요.'} 앞 컷 끝 화면과 다음 컷 첫 화면을 나란히 보고, 연속 대화라면 거리·시선축·화자의 얼굴 가림을 대조하세요. 그림자로 등장을 예고했다면 그림자가 움직인 방향과 다음 컷의 등장 위치를 광원 기준으로 대조하세요. 컷을 이어 재생해 대사 말끝과 화면·소리 연결을 확인하고 합본 편집에서 전환을 적용하세요.`);
   }
   ck.push('', '**개별 MP4 저장** · 같은 회차의 클립을 01.mp4, 02.mp4 순으로 받으세요. Export → Download ZIP으로 받았으면 Episode clips 폴더를 확인하세요. 받은 컷을 채팅에 넣으면 에이전트가 콘티 순으로 합쳐 final.mp4를 만듭니다.');
 
@@ -478,7 +486,7 @@ export function higgsfieldHandoff(board, script, { names, ctx = {}, sheetExists 
       upload.push(`[${label}] ${shot.title}`, shot.lines.length ? `화자 순서 · ${shot.lines.map(l => l.speaker).join(' → ')}` : '대사 없음.');
       if (shot.segment !== previousSegment) upload.push(...segmentAudio(shot));
       previousSegment = shot.segment;
-      upload.push([...shotActions(shot), framingOf(shot.cut)].filter(Boolean).join(' '), ...shotDirections(shot), '');
+      upload.push(...shotView(shot), [...shotActions(shot), framingOf(shot.cut)].filter(Boolean).join(' '), ...shotDirections(shot), '');
     }
   }
 

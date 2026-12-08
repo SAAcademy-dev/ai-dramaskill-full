@@ -1177,7 +1177,7 @@ non_diegetic_music: N/A`;
   const { flowHandoff, handoffFiles } = await import('./handoff.mjs');
   const board = { source: '닫히는 창구', episodes: [{ ep: 1, segments: [{
     id: 'E01-01', sceneIndex: 1, soundscape: '환풍기 소리', cuts: [
-      { seconds: 3, beats: [1, 1], characters: ['C01'], action: '고개를 든다.', sfx: '종이 넘기는 소리', note: '제작자 내부 메모' },
+      { seconds: 3, beats: [1, 1], characters: ['C01'], action: '고개를 든다.', frame: '오른쪽 끝에 상대의 어깨만 보인다.', eyeline: '오른쪽 창구 너머 상대의 눈', sfx: '종이 넘기는 소리', note: '제작자 내부 메모' },
       { seconds: 2, beats: [2, 2], characters: ['C01'], action: '창구를 닫는다.', sfx: '걸쇠 소리', editCue: '걸쇠가 잠기는 순간 암전한다.' },
     ],
   }] }] };
@@ -1190,6 +1190,11 @@ non_diegetic_music: N/A`;
   eq(prompts.length, 2, '콘티 컷마다 복사할 프롬프트 하나');
   ok(prompts[0]?.includes('서연: “마감입니다.”') && prompts[0]?.includes('고개를 든다'), '첫 컷 프롬프트의 화자와 행동');
   ok(prompts[1]?.includes('대사 없음.') && prompts[1]?.includes('창구를 닫는다') && !prompts[1]?.includes('마감입니다.'), '둘째 컷 프롬프트는 해당 컷의 행동만 포함');
+  ok(prompts[0].includes('첫 화면: 오른쪽 끝에 상대의 어깨만 보인다.') && prompts[0].includes('시선: 오른쪽 창구 너머 상대의 눈'), '개별 생성 프롬프트에 해당 컷의 첫 화면과 시선 전달');
+  ok(higgsfield.script.includes('첫 화면: 오른쪽 끝에 상대의 어깨만 보인다.') && higgsfield.script.includes('시선: 오른쪽 창구 너머 상대의 눈'), 'Studio 업로드 대본에도 컷 구도 전달');
+  ok(!prompts[1].includes('오른쪽 끝에 상대의 어깨') && !prompts[1].includes('시선:'), '다음 컷에는 이전 구도와 시선을 복사하지 않는다');
+  ok(higgsfield.checklist.split('01→02 전환')[1]?.includes('화자의 얼굴 가림'), '검수표의 실제 컷 경계에 얼굴 가림 대조 표시');
+  ok(higgsfield.checklist.split('01→02 전환')[1]?.includes('다음 컷의 등장 위치를 광원 기준으로 대조'), '그림자 예고와 실제 등장 위치를 같은 경계에서 검수');
   const flow = flowHandoff(board, script, { names });
   eq(flow.cards.length, 1, '대사와 무언 반응 한 카드');
   for (const text of [higgsfield.guide, higgsfield.checklist]) {
