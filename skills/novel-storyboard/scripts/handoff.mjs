@@ -197,7 +197,7 @@ const speakersAndPeople = (cuts) =>
   [...new Set(cuts.flatMap((c) => [...c.people, ...c.lines.map((l) => l.speaker)]))].filter((n) => n !== '내레이션');
 
 function segmentAudio(shot) {
-  return [shot.soundscape && `현장음: ${sentence(shot.soundscape)}`, shot.music && `음악: ${sentence(shot.music)}`].filter(Boolean);
+  return [shot.soundscape && `현장음: ${sentence(shot.soundscape)}`, shot.music ? `음악: ${sentence(shot.music)}` : '배경음악 없이 생성한다.'].filter(Boolean);
 }
 
 function shotDirections(shot) {

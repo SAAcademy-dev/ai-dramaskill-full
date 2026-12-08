@@ -367,6 +367,7 @@ export function seedancePrompt(seg, { scene = null, names = {}, image = null, co
     line(K.focus, cut?.focus);
     line(K.stability, L.stability[cut?.stability] ?? cut?.stability);
     line(K.sfx, cut?.sfx);
+    line('편집', cut?.editCue);
     out.push('');
   });
 
@@ -374,8 +375,7 @@ export function seedancePrompt(seg, { scene = null, names = {}, image = null, co
   const soundscape = String(seg?.soundscape ?? '').trim();
   const music = String(seg?.music ?? '').trim();
   if (soundscape) out.push(`<${soundscape}>`);
-  if (music) out.push(`（${music}）`);
-  if (soundscape || music) out.push('');
+  out.push(music ? `（${music}）` : '배경음악 없이 생성한다.', '');
 
   // 이 파이프라인에는 자막이 필요하지 않습니다. 같은 단락에서 여러 사람이 같은 프레임에 있을 때 쌍둥이는 금지됩니다. 공식적으로 알려진 함정이므로 제한 끝에 넣으세요.
   const rules = [...constraints.map((c) => String(c).trim()).filter(Boolean)];
