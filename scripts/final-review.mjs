@@ -63,7 +63,8 @@ function transitionRecord(project, id, videoIndex, duration, review, cutCount) {
   const dir = `검수프레임/${id.slice(0, 16)}`;
   const report = `${dir}/전환-${setId.slice(0, 16)}.md`;
   const rows = ['# 전환 검수', '', `대상 영상 · [final.mp4](../../final.mp4) · 검수 ID \`${id}\``, `전환 목록 · \`${setId}\``, '',
-    '타임코드는 재생 시작 기준이며 프레임 번호는 0부터 셉니다.', ''];
+    '타임코드는 재생 시작 기준이며 프레임 번호는 0부터 셉니다.', '',
+    '연속 대화는 아래 두 화면에서 인물 사이의 거리와 시선축, 화자의 눈·입이 가려지는지를 대조하세요. 위치가 달라지면 경계 앞뒤를 재생해 어느 동작에서 이동했는지 확인하세요. 그림자로 등장을 예고하면 그림자가 움직이는 순간부터 인물이 보일 때까지 재생해 광원·그림자·등장 위치를 대조하세요.', ''];
   const plain = value => value.replace(/[\r\n]+/g, ' ').replace(/[&<>\[\]`*_\\]/g, c => `&#${c.codePointAt(0)};`);
   if (missing) rows.push(missing, '');
   if (difference) rows.push(`콘티와 달라진 전환 · ${plain(difference)}`, '');
@@ -154,7 +155,7 @@ export function reviewFinal(project, request, route, options = {}) {
   if (pacingCues.length) result.pacingCues = pacingCues;
   const checks = {
     scenes: '콘티 순서대로 모든 장면과 지정한 교체 샷이 있는지',
-    picture: '화면의 인물·장소·행동이 해당 컷의 콘티와 일치하는지, 기준 얼굴과 화자의 입 모양, 같은 상황의 컷은 자연스럽게 이어지고 대본의 시간·장소·상황 변화마다 지정 효과와 다음 첫 화면으로 새 장면을 구별할 수 있는지',
+    picture: '화면의 인물·장소·행동이 해당 컷의 콘티와 일치하는지, 기준 얼굴과 화자의 입 모양, 연속 대화의 경계 전후에 인물 간 거리·시선축이 이어지고 전경 인물이 의도 없이 화자의 눈이나 입을 가리지 않는지, 대본의 시간·장소·상황 변화마다 지정 효과와 다음 첫 화면으로 새 장면을 구별할 수 있는지',
     sound: '같은 배역의 앞 컷과 이어 들었을 때 목소리가 유지되는지, 대사 컷마다 실제 음성을 대본과 대조해 발음과 말끝을 확인했는지, 음악을 요청하지 않은 구간을 직접 들어 배경음악이 없는지 확인했는지, 효과음·배경음악·자막 타이밍이 작품 지시와 맞고 대사가 또렷한지, 첫 대사와 밝고 어두운 대사 컷에서 자막이 화면 중앙에 한두 줄로 읽히는지(지정 위치·서체·무자막 지시 우선)',
     pacing: '도입 행동에서 첫 갈등으로 넘어간 시각, 중복 표정이나 설명용 이동을 덜거나 남긴 구간, 결말의 말끝·행동과 반응이 끝난 시각을 가편집과 비교했는지'
       + (cuts.length ? `. 실제 전환을 빠짐없이 기록하고 각 컷이 콘티 상한 ${paramsOf(board).maxCutSeconds}초 안에 드는지` : '')
