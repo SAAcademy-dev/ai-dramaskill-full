@@ -1177,7 +1177,7 @@ non_diegetic_music: N/A`;
   const { flowHandoff, handoffFiles } = await import('./handoff.mjs');
   const board = { source: '닫히는 창구', episodes: [{ ep: 1, segments: [{
     id: 'E01-01', sceneIndex: 1, soundscape: '환풍기 소리', cuts: [
-      { seconds: 3, beats: [1, 1], characters: ['C01'], action: '고개를 든다.', frame: '오른쪽 끝에 상대의 어깨만 보인다.', eyeline: '오른쪽 창구 너머 상대의 눈', sfx: '종이 넘기는 소리', note: '제작자 내부 메모' },
+      { seconds: 3, beats: [1, 1], characters: ['C01'], action: '고개를 든다.', frame: '오른쪽 끝에 상대의 어깨만 보인다.', eyeline: '오른쪽 창구 너머 상대의 눈', sfx: '종이 넘기는 소리', editCue: '손이 서류에서 떨어질 때 잇는다.', note: '제작자 내부 메모' },
       { seconds: 2, beats: [2, 2], characters: ['C01'], action: '창구를 닫는다.', sfx: '걸쇠 소리', editCue: '걸쇠가 잠기는 순간 암전한다.' },
     ],
   }] }] };
@@ -1188,6 +1188,12 @@ non_diegetic_music: N/A`;
   ok([higgsfield.guide, higgsfield.checklist].every(text => text.includes('목소리') && text.includes('인물·장소·행동')), '학생이 각 컷의 목소리와 장면을 확인할 기준');
   const prompts = [...higgsfield.checklist.matchAll(/```text\n([\s\S]*?)```/g)].map(match => match[1]);
   eq(prompts.length, 2, '콘티 컷마다 복사할 프롬프트 하나');
+  assert.deepEqual(higgsfield.shots.map(s => s.previousCut), [null, 1], '같은 장면의 별도 생성은 앞 결과를 사용');
+  ok(prompts[0].includes('손이 서류에서 떨어질 때 잇는다.') && prompts[1].includes('앞 컷에서 이어받을 상태 (편집 메모): 손이 서류에서 떨어질 때 잇는다.'), '실제 복사하는 두 프롬프트로 연결 지시 인계');
+  const independent = structuredClone(board);
+  independent.episodes[0].segments[0].cuts[1].continuesFromPrevious = false;
+  independent.episodes[0].segments.push({ ...independent.episodes[0].segments[0], sceneIndex: 2, cuts: [board.episodes[0].segments[0].cuts[0]] });
+  assert.deepEqual(handoffFiles(independent, script, { names }).higgsfield.shots.map(s => s.previousCut), [null, null, null], '독립 인서트와 다른 상황은 이전 컷 대기 제외');
   ok(prompts[0]?.includes('서연: “마감입니다.”') && prompts[0]?.includes('고개를 든다'), '첫 컷 프롬프트의 화자와 행동');
   ok(prompts[1]?.includes('대사 없음.') && prompts[1]?.includes('창구를 닫는다') && !prompts[1]?.includes('마감입니다.'), '둘째 컷 프롬프트는 해당 컷의 행동만 포함');
   ok(prompts[0].includes('첫 화면: 오른쪽 끝에 상대의 어깨만 보인다.') && prompts[0].includes('시선: 오른쪽 창구 너머 상대의 눈'), '개별 생성 프롬프트에 해당 컷의 첫 화면과 시선 전달');

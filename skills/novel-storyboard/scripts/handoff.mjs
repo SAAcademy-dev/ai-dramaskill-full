@@ -1,5 +1,6 @@
 /** 콘티에서 공통 편집표와 Higgsfield에 올릴 회차 자료를 만든다. */
 
+import { createHash } from 'node:crypto';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { CAMERA_MOVES_KO, SHOT_SIZES, dialogueDirection, expandScript, lineSpeech, slug } from './novel-storyboard.mjs';
 
@@ -97,6 +98,8 @@ export function flattenCuts(board, script, names) {
           ep: ep.ep,
           number: n,
           segment: seg.id,
+          sceneIndex: seg.sceneIndex,
+          blocking: clean(seg.blocking),
           sceneId: scene?.sceneId ?? null,
           title: clean(cut?.title) || firstSentence(cut?.action || cut?.shot),
           // 사람이 읽는 한 문장(이름 포함). 없으면 숏 본문.
@@ -443,22 +446,30 @@ export function higgsfieldHandoff(board, script, { names, ctx = {}, sheetExists 
   const ck = [`# ${heading} · 초안 확인표`, '', CLIP_REVIEW, ''];
   ck.push('아래 프롬프트·참조 이미지를 컷 번호에 맞춰 사용하세요.', '',
     higgsfieldGeneration(board?.aspectRatio || '16:9', resolution), '');
-  for (const c of cuts) {
+  const inputs = [];
+  const previousCut = (c, prev) => prev?.ep === c.ep && Number.isInteger(c.sceneIndex) && prev.sceneIndex === c.sceneIndex && c.cut.continuesFromPrevious !== false ? prev : null;
+  for (const [i, c] of cuts.entries()) {
+    const prev = previousCut(c, cuts[i - 1]);
     const cast = c.people.length ? ` · 등장 ${c.people.join(', ')}` : '';
     ck.push(`- [ ] ${c.ep}화 콘티 컷 ${pad2(c.number)} · ${c.cut.seconds}초 · ${c.title}${cast} — ${c.lines.length ? '아래 화자의 대사가 끝까지 들리나요?' : '대사 없이 행동만 나오나요?'}`);
     const refs = [...c.people, ...(c.sceneId ? [names.scene(c.sceneId)] : []), ...c.props.map(names.prop)];
-    if (refs.length) ck.push(`  - 참조 이미지 · ${[...new Set(refs)].map(n => '`' + sheet(n).file + '`').join(', ')}`);
+    const references = [...new Set(refs)].map(n => sheet(n).file);
+    if (references.length) ck.push(`  - 참조 이미지 · ${references.map(file => '`' + file + '`').join(', ')}`);
     const lines = c.lines.map(l => `${l.speaker}${l.delivery ? ` (${l.delivery})` : ''}: “${l.text}”`);
-    ck.push('', '  ```text',
-      `  ${c.ep}화 ${pad2(c.number)}번 컷 · 사용할 길이 ${c.cut.seconds}초. 아래 행동과 대사로 이어지는 한 컷만 생성한다.`,
-      ...[c.where, c.people.length && `등장 배우: ${c.people.join(', ')}. 등록한 참조 이미지의 얼굴과 의상을 유지한다.`,
-        ...shotView(c),
-        c.props.length && `소품: ${c.props.map(names.prop).join(', ')}.`, ...shotActions(c), framingOf(c.cut),
-        ...segmentAudio(c), clean(c.cut.sfx) && `효과음: ${sentence(c.cut.sfx)}`,
-        ...(lines.length ? ['대화 중에는 지정한 거리와 시선축을 유지한다. 앞에 어깨만 보이도록 지정한 인물의 얼굴은 화면 밖에 둔다.', dialogueDirection(script?.params?.charsPerSecond), ...lines] : ['대사 없음.'])]
-        .filter(Boolean).map(s => `  ${s}`),
-      '  ```', '');
-    const next = cuts[cuts.indexOf(c) + 1];
+    const prompt = [
+      `${c.ep}화 ${pad2(c.number)}번 컷 · 사용할 길이 ${c.cut.seconds}초. 아래 행동과 대사로 이어지는 한 컷만 생성한다.`,
+      c.where, c.blocking && `동선: ${sentence(c.blocking)}`, c.people.length && `등장 배우: ${c.people.join(', ')}. 등록한 참조 이미지의 얼굴과 의상을 유지한다.`,
+      prev && clean(prev.cut.editCue) && `앞 컷에서 이어받을 상태 (편집 메모): ${sentence(prev.cut.editCue)}`,
+      ...shotView(c),
+      ...[c.cut.lens, c.cut.composition, c.cut.focus].map(clean).filter(Boolean),
+      c.props.length && `소품: ${c.props.map(names.prop).join(', ')}.`, ...shotActions(c), framingOf(c.cut),
+      ...segmentAudio(c), ...shotDirections(c),
+      (clean(c.cut.editCue) || prev && clean(prev.cut.editCue)) && '편집 메모는 동작과 소리의 연결 기준이다. 다음 컷의 대사나 화면, 후반 전환 효과를 이 원본에 미리 생성하지 않는다.',
+      ...(lines.length ? ['대화 중에는 지정한 거리와 시선축을 유지한다. 앞에 어깨만 보이도록 지정한 인물의 얼굴은 화면 밖에 둔다.', dialogueDirection(script?.params?.charsPerSecond), ...lines] : ['대사 없음.'])]
+      .filter(Boolean).join('\n').trim();
+    inputs.push({ references, promptSha256: createHash('sha256').update(prompt).digest('hex'), previousCut: prev?.number ?? null });
+    ck.push('', '  ```text', ...prompt.split('\n').map(s => '  ' + s), '  ```', '');
+    const next = cuts[i + 1];
     if (next?.ep === c.ep) ck.push(`  - [ ] ${pad2(c.number)}→${pad2(next.number)} 전환 — ${clean(c.cut.editCue) || '콘티에 전환 신호·효과와 길이·앞뒤 화면·소리 연결을 먼저 지정하세요.'} 앞 컷 끝 화면과 다음 컷 첫 화면을 나란히 보고, 연속 대화라면 거리·시선축·화자의 얼굴 가림을 대조하세요. 그림자로 등장을 예고했다면 그림자가 움직인 방향과 다음 컷의 등장 위치를 광원 기준으로 대조하세요. 컷을 이어 재생해 대사 말끝과 화면·소리 연결을 확인하고 합본 편집에서 전환을 적용하세요.`);
   }
   ck.push('', '**개별 MP4 저장** · 같은 회차의 클립을 01.mp4, 02.mp4 순으로 받으세요. Export → Download ZIP으로 받았으면 Episode clips 폴더를 확인하세요. 받은 컷을 채팅에 넣으면 에이전트가 콘티 순으로 합쳐 final.mp4를 만듭니다.');
@@ -493,7 +504,7 @@ export function higgsfieldHandoff(board, script, { names, ctx = {}, sheetExists 
   const settings = { heading, ratio: board?.aspectRatio || '16:9', style: clean(style || board?.style || board?.visualStyle), resolution };
   return {
     settings, episodes,
-    shots: cuts.map(c => ({ episode: c.ep, cut: c.number, title: c.title, seconds: c.cut.seconds,
+    shots: cuts.map((c, i) => ({ episode: c.ep, cut: c.number, ...inputs[i], title: c.title, seconds: c.cut.seconds,
       referenceCut: c.cut.referenceCut, cast: c.people, action: shotActions(c).join(' '), lines: c.lines })),
     images: [...people, ...places.map(names.scene), ...props.map(names.prop)].map(label => sheet(label).file),
     script: [...upload, ...continuityNotes(cuts, names, ctx)].join('\n').trimEnd() + '\n',

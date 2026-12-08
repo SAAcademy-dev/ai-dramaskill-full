@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, linkSync, mkdirSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { cutInput } from './higgsfield-cut-input.mjs';
 import { inbox, projectFile } from './higgsfield-media.mjs';
 import { readJson, sha256 } from './project-files.mjs';
 import { serviceProjectUrl } from './service-receipt.mjs';
@@ -154,7 +155,7 @@ export function higgsfieldGeneration(project, { receipt, cuts, resolution, credi
 }
 
 // CLI는 제작 진입점에서 원문·콘티·프로젝트·판본·이미 수신한 파일을 다시 대조한 다음 선점한다.
-function claim(project, target, version, projectUrl, credits) {
+function claim(project, target, version, projectUrl, credits, video, seconds) {
   if (!/^[1-9]\d*$/.test(target)) throw new Error('지금 제출할 미접수 컷 번호 하나를 지정하세요.');
   const producer = fileURLToPath(new URL('./produce.mjs', import.meta.url));
   const step = JSON.parse(execFileSync(process.execPath, [producer, project, '--browser-input'],
@@ -184,20 +185,25 @@ function claim(project, target, version, projectUrl, credits) {
   } else if (credits !== undefined) {
     throw new Error('크레딧 한도로 생성하려면 작품의 제작 모드를 자동으로 기록하세요.');
   }
+  const input = cutInput(project, Number(unit.slice(1)), cut, video, seconds);
   const id = randomUUID();
   data.claims[cut] = { id, version, ...(generation.budget && { credits: units / 1000 }) };
   if (!appendHistory(folder, revision, data)) throw new Error('다른 제출이 먼저 기록되었습니다. 기존 접수 상태를 확인하세요.');
-  return { id, unit, version, projectUrl: generation.projectUrl, resolution: generation.resolution, cuts: [cut],
+  return { id, unit, version, input, projectUrl: generation.projectUrl, resolution: generation.resolution, cuts: [cut],
     ...(generation.budget && { credits: units / 1000 }) };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    const [project, command, target, version, projectUrl, credits, ...extra] = process.argv.slice(2);
+    const args = process.argv.slice(2);
+    const flag = args.indexOf('--previous');
+    const previous = flag === -1 ? [] : args.splice(flag);
+    if (previous.length && previous.length !== 3) throw new Error('--previous 뒤에 앞 영상과 시각(초)을 지정하세요.');
+    const [project, command, target, version, projectUrl, credits, ...extra] = args;
     if (!project || command !== 'claim' || !target || !version || !projectUrl || extra.length) {
-      throw new Error('사용법: node scripts/higgsfield-generation.mjs "<작품 폴더>" claim 컷번호 판본ID "<프로젝트 URL>" [표시 크레딧]');
+      throw new Error('사용법: node scripts/higgsfield-generation.mjs "<작품 폴더>" claim 컷번호 판본ID "<프로젝트 URL>" [표시 크레딧] [--previous 앞영상 시각]');
     }
-    console.log(JSON.stringify(claim(resolve(project), target, version, projectUrl, credits)));
+    console.log(JSON.stringify(claim(resolve(project), target, version, projectUrl, credits, previous[1], previous[2])));
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;
