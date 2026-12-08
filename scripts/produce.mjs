@@ -16,6 +16,7 @@ import { checkSource } from './source-check.mjs';
 import { loadConfig } from '../skills/character-refs/scripts/models.mjs';
 import { slug } from '../skills/novel-art/scripts/novel-art.mjs';
 import { renderMarkdown, validateScript } from '../skills/novel-script/scripts/novel-script.mjs';
+import { writersRoom, writerStages } from './writers-room.mjs';
 
 import { flowEpisode, inspectFlowCards, compareFlowPlan } from './flow-production.mjs';
 
@@ -558,11 +559,22 @@ async function runProject(project, options) {
 const cli = (() => {
   try { return parseArgs({ allowPositionals: true, options: {
     'image-model': { type: 'string' }, 'session-images': { type: 'boolean' }, 'browser-input': { type: 'boolean' },
+    'writers-room': { type: 'string' }, 'approve-outline': { type: 'string' },
   } }); } catch { return null; }
 })();
-if (cli?.positionals.length !== 1) {
-  console.error('사용법: node scripts/produce.mjs <작품 폴더> [--image-model 모델] [--session-images] [--browser-input]');
+if (cli?.positionals.length !== 1 || (cli.values['approve-outline'] !== undefined && !cli.values['writers-room'])) {
+  console.error('사용법: node scripts/produce.mjs <작품 폴더> [--image-model 모델] [--session-images] [--browser-input] 또는 --writers-room <outline|script|shots|review> [--approve-outline 승인 ID]');
   process.exitCode = 1;
+} else if (cli.values['writers-room'] !== undefined) {
+  try {
+    const stage = cli.values['writers-room'];
+    if (!writerStages.includes(stage)) throw new Error('작가실 단계는 outline, script, shots, review 중 하나입니다.');
+    const result = writersRoom(resolve(cli.positionals[0]), stage, cli.values['approve-outline']);
+    console.log(JSON.stringify(result, null, 2));
+  } catch (error) {
+    console.error(error.message);
+    process.exitCode = 1;
+  }
 } else {
   await runProject(resolve(cli.positionals[0]), { imageModel: cli.values['image-model'], sessionImages: cli.values['session-images'], browser: cli.values['browser-input'] });
 }
