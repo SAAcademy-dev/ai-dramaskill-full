@@ -1,0 +1,131 @@
+{
+  "version": "sound-edit/1",
+  "origin": "original_editorial_proposal",
+  "episodeId": "E01",
+  "durationSec": 58,
+  "defaultMode": "dry",
+  "baseline": "대사와 기존 현장음은 그대로. 큐시트는 이미 있는 소리를 다시 생성하는 지시가 아니다.",
+  "musicB": "권리가 확인된 비서사적 무가사 원곡 한 층만. dry 모드에서는 비활성.",
+  "timeBasis": "회차 시작 절대초. 촬영 후 실제 음절·접촉 프레임에 맞춰 재조정.",
+  "render": false,
+  "beats": [
+    {
+      "shot": "S1",
+      "question": "누구 물건인가? 열쇠와 손잡이의 같은 표 → 관계만 심기"
+    },
+    {
+      "shot": "S2",
+      "question": "일부러 가렸나? 표를 가리는 손 → 그것을 보고 묻는 인물"
+    },
+    {
+      "shot": "S3",
+      "question": "왜 가렸나? 요청이 아니라 합리화에서 고의가 드러난다"
+    },
+    {
+      "shot": "S4",
+      "question": "두 조각이 맞는가? 자르지 말고 맞닿는 프레임을 읽게 한다"
+    },
+    {
+      "shot": "S5",
+      "question": "증명하면 빌려줄까? 편 팔과 대여 거절의 대비"
+    },
+    {
+      "shot": "S6",
+      "question": "말로 끝나나? 실제로 상자가 손을 떠날 때까지 보인다"
+    },
+    {
+      "shot": "S7",
+      "question": "대가는? 빈손과 문턱을 보여준다"
+    },
+    {
+      "shot": "S8",
+      "question": "이제 누가 소리를 낼 수 있나? 주인만 손잡이를 누른다"
+    }
+  ],
+  "cues": [
+    {
+      "mode": "both",
+      "type": "foley",
+      "start": 0.5,
+      "end": 1,
+      "anchorShot": "S1",
+      "sync": "열쇠고리가 처음 흔들릴 때",
+      "source": "native:tag",
+      "role": "setup",
+      "mix": "첫 대사 전에 지나가게"
+    },
+    {
+      "mode": "music_B",
+      "type": "music",
+      "start": 13.4,
+      "end": 26.7,
+      "anchorShot": "S2",
+      "sync": "첫 질문 후~증거 접촉 직전",
+      "source": "cleared_original_only",
+      "role": "pressure",
+      "mix": "0.4초 페이드 인. 발화 때 음악만 4~8dB 더 낮춰 시험. 26.2~26.7초 페이드 아웃."
+    },
+    {
+      "mode": "both",
+      "type": "foley",
+      "start": 27,
+      "end": 27.25,
+      "anchorShot": "S4",
+      "sync": "두 표 모서리 접촉",
+      "source": "native:tag",
+      "role": "proof",
+      "mix": "25.5초 끝난 말 뒤. 별도 스팅 없음"
+    },
+    {
+      "mode": "both",
+      "type": "protect_dialogue",
+      "start": 34.3,
+      "end": 37.6,
+      "anchorShot": "S5",
+      "sync": "대여 거절에서 반환 요구까지",
+      "source": "native:min",
+      "role": "choice",
+      "mix": "음악·강조음 없음, 공간음 유지"
+    },
+    {
+      "mode": "both",
+      "type": "foley",
+      "start": 44.7,
+      "end": 45,
+      "anchorShot": "S6",
+      "sync": "상자가 단추에 닿는 순간",
+      "source": "native:box",
+      "role": "transfer",
+      "mix": "손바뀜의 현장음. 큰 타격음 금지"
+    },
+    {
+      "mode": "both",
+      "type": "foley",
+      "start": 55.2,
+      "end": 56.2,
+      "anchorShot": "S8",
+      "sync": "주인이 손잡이를 누름",
+      "source": "native:box",
+      "role": "payoff",
+      "mix": "54.1초 대사 끝난 후. 나무 소리의 꼬리 보존, 군중박수 금지"
+    },
+    {
+      "mode": "both",
+      "type": "room_tail",
+      "start": 57,
+      "end": 58,
+      "anchorShot": "S8",
+      "sync": "빈 선반 마지막 프레임",
+      "source": "native:desk",
+      "role": "release",
+      "mix": "첫 공간과 같은 환풍음"
+    }
+  ],
+  "review": [
+    "모노 휴대폰에서 대사가 들리는가",
+    "음향 원인이 보이는가",
+    "dry 버전도 의미상 완전한가",
+    "음악이 증거보다 일찍 정답을 알려주지 않는가",
+    "현장음과 추가 효과가 중복되지 않는가"
+  ]
+}

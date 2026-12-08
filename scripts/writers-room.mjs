@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { chunks, pngInfo } from '../skills/character-refs/scripts/png.mjs';
 import plan from '../skills/korean-writers-room/production/plan.cjs';
 import { readJson, readText, saveState, sha256 } from './project-files.mjs';
+import { validateSoundEdit } from './sound-edit.mjs';
 
 export const writerStages = ['outline', 'script', 'shots', 'review'];
 const choices = [['relationship', '인물 조합'], ['conflict', '갈등 상황'], ['presentation', '보여주는 방식']];
@@ -16,6 +17,11 @@ export function writersRoom(project, stage, approval) {
     throw new Error('작가실/선택.json은 선택 항목을 담은 JSON 객체여야 합니다.');
   }
   const selected = Object.fromEntries(choices.filter(([id]) => isText(selection[id])).map(([id]) => [id, selection[id].trim()]));
+  if (selection.performance !== undefined) {
+    const { moment, visible } = selection.performance ?? {};
+    if (!isText(moment) || !isText(visible)) throw new Error('핵심 연기에는 장면(moment)과 눈에 보이는 표정·동작(visible)을 적으세요.');
+    selected.performance = { moment: moment.trim(), visible: visible.trim() };
+  }
   const result = (state, next, extra) => ({ mode: 'writers-room', requestedStage: stage, state, externalSpend: 0,
     selected, student: { next }, ...extra });
   const missing = choices.find(([id]) => !selected[id]);
@@ -54,10 +60,16 @@ export function writersRoom(project, stage, approval) {
 
   const brief = draftPath('brief.json');
   const episode = draftPath('episode.json');
+  const soundEdit = draftPath('episode.sound-edit.json');
   const extra = { file: `${draftFolder}/${packet}` };
+  if (existsSync(soundEdit) && !(existsSync(brief) && existsSync(episode))) {
+    throw new Error('음향 큐시트와 같은 판본 폴더에 brief.json과 episode.json을 두세요.');
+  }
   if (existsSync(brief) || existsSync(episode)) {
     if (!(existsSync(brief) && existsSync(episode))) throw new Error('구조 검증에는 같은 판본 폴더의 brief.json과 episode.json이 모두 필요합니다.');
-    extra.plan = plan.buildPlan(readJson(brief), readJson(episode));
+    const episodeData = readJson(episode);
+    extra.plan = plan.buildPlan(readJson(brief), episodeData);
+    if (existsSync(soundEdit)) extra.soundEdit = validateSoundEdit(readJson(soundEdit), episodeData);
     const assets = new Map();
     for (const request of extra.plan.requests) {
       for (const ref of request.references) {
@@ -79,6 +91,9 @@ export function writersRoom(project, stage, approval) {
       }
     }
   }
+  const review = selected.performance
+    ? `${selected.performance.moment}에서 핵심 연기를 확인하고 인물·동선·발화·독창성과 실물 참조를 대조하세요.`
+    : '인물·동선·발화·독창성과 실물 참조를 직접 확인하세요.';
   return result(stage === 'review' ? '사람 검수 대기' : '컷패킷 준비',
-    stage === 'review' ? '인물·동선·발화·독창성과 실물 참조를 직접 확인하세요.' : '컷패킷을 읽고 검수할 구간을 확인해 주세요.', extra);
+    stage === 'review' ? review : '컷패킷을 읽고 검수할 구간을 확인해 주세요.', extra);
 }
