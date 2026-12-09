@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { commonSheet, courseCuts, handoffFiles } from '../skills/novel-storyboard/scripts/handoff.mjs';
@@ -93,6 +93,14 @@ test('대본 접수부터 요청 재개와 합본 전달까지', t => {
   writeFileSync(path('제작요청.md'), '# 제작 요청\n\n- 경로: 직접 생성(Seedance)\n');
   assert.equal(advance().file, 'source.txt');
   writeFileSync(path('source.txt'), '나루터 두 자리');
+  for (const role of ['writer', 'director', 'builder']) {
+    const { crew } = advance();
+    assert.equal(crew.task.role, role);
+    for (const file of crew.task.outputs) {
+      mkdirSync(dirname(path(file)), { recursive: true });
+      writeFileSync(path(file), '나루터 두 자리');
+    }
+  }
   const outlineStep = advance();
   assert.equal(outlineStep.file, 'outline.json');
   assert.match(outlineStep.next, /첫 행동.*갈등/);

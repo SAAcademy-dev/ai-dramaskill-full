@@ -279,20 +279,28 @@ async function advance(project, done, options) {
   const materialOnly = ['콘티만', '프롬프트만', '자료만'].includes(scope);
   const reuseScript = materialOnly && existsSync(path('script.json')) && !existsSync(path('source.txt'));
   const neededStages = reuseScript ? stages.slice(1) : stages;
+  const pendingCrew = (fullVideo || materialOnly) && projectJson(project, 'progress.json')?.crew?.task;
+  const needsOutline = !existsSync(path('outline.json'));
+  const crew = !castInput && !uploadOnly && !existsSync(path('작가실/선택.json'))
+    && existsSync(path('source.txt')) && read('source.txt').trim()
+    && (pendingCrew || needsOutline && !hasBoard && !hasFinal && !existsSync(path('script.json')))
+    ? sourceCrew(project) : undefined;
+  if (crew?.task) {
+    done.push('source.txt');
+    const next = `${crew.next} crew.task로 하위 세션을 호출하고 결과를 확인한 뒤 같은 제작 명령을 다시 실행하세요.`;
+    return { stage: '자료 준비', actor: 'agent', route, file: 'outline.json', resultFile: 'source.txt', crew,
+      destination: destinationBeforeVideo, announcement: '대본 원문을 받았습니다.', next };
+  }
   for (const [index, [file, label, instruction]] of neededStages.entries()) {
     if (!existsSync(path(file))) {
       const task = typeof instruction === 'string' ? instruction
         : readFileSync(join(root, 'skills', instruction.skill, 'references', 'generation-prompt.md'), 'utf8').trim();
-      const planning = file === 'outline.json' && !hasBoard && !hasFinal && !existsSync(path('script.json'))
-        && !castInput && !uploadOnly && !existsSync(path('작가실/선택.json'));
-      const crew = planning ? sourceCrew(project) : undefined;
       return {
         stage: '자료 준비', actor: file === 'source.txt' ? 'user' : 'agent', route, file, resultFile, serviceProject,
         ...(crew && { crew }),
         destination: destinationBeforeVideo,
         announcement: completed ? `완료한 작업 · ${completed} / 다음 작업 · ${label}` : `먼저 ${label}부터 진행합니다.`,
-        next: crew?.task ? `${crew.next} crew.task에 지정된 하위 세션을 호출하고 완료 후 같은 명령을 다시 실행하세요.\n${task}`
-          : file === 'source.txt' ? '대본이나 참고 영상을 이 채팅에 첨부해 주세요.'
+        next: file === 'source.txt' ? '대본이나 참고 영상을 이 채팅에 첨부해 주세요.'
           : `${task}\n\n${file}을 저장한 뒤 같은 작품 폴더에 produce.mjs를 다시 실행해 다음 단계를 진행하세요.`,
       };
     }

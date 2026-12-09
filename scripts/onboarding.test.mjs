@@ -46,6 +46,17 @@ function project(t, request, source) {
   return { dir, file, env, copy, run, runWeb };
 }
 
+function completeCrewFixture(p) {
+  for (const role of ['writer', 'director', 'builder']) {
+    const { crew } = p.run();
+    assert.equal(crew.task.role, role);
+    for (const output of crew.task.outputs) {
+      mkdirSync(dirname(p.file(output)), { recursive: true });
+      writeFileSync(p.file(output), readText(p.file('source.txt')));
+    }
+  }
+}
+
 function confirmed(p) {
   const script = readJson(p.file('script.json'));
   const names = new Map(readJson(p.file('outline.json')).characters.map(c => [c.id, c.name]));
@@ -90,7 +101,7 @@ async function denied(project, method, target, code) {
 }
 
 test('운영체제가 작품 폴더나 자료 쓰기를 거부해도 이전 진행을 보존하고 다음 행동을 출력한다', async t => {
-  const p = project(t, '경로: Higgsfield', '두 자리');
+  const p = project(t, '경로: Higgsfield\n제작 범위: 콘티만', '두 자리');
   const fresh = p.file('새 작품');
   const creation = await denied(fresh, 'mkdirSync', fresh, 'EACCES');
   assert.equal(creation.student.file, undefined);
@@ -218,6 +229,25 @@ test('플러그인이 새 제작과 재개 응답에서 빠진 마지막 줄을 
   assert.equal(stop('내일 오후 두 시입니다.'), undefined);
   assert.ok(run('UserPromptSubmit', { prompt: '캐릭터\n소은: 회사원\n첫장면: 소은이 결재서류를 건넨다.' }));
   assert.equal(stop(missing).decision, 'block');
+  assert.equal(run('UserPromptSubmit', { prompt: '회의: 오후 두 시\n장소: 3층' }), undefined);
+  for (const fields of [
+    { prompt: '[#1 회사 복도]\n팀장이 서류를 뒤집는다.\n서진: 제가 가져갈게요.' },
+    { prompt: '서진: 제가 가져갈게요.\n팀장: 여기 두세요.' },
+    { prompt: '서진: 제가 가져갈게요. 팀장: 여기 두세요.' },
+    { prompt: '@"C:\\Work\\First draft.docx"' },
+    { prompt: '', attachments: [{ path: '촬영 대본.txt' }] },
+  ]) {
+    assert.match(run('UserPromptSubmit', fields).hookSpecificOutput.additionalContext, /spawn_agent/);
+    assert.equal(stop(missing).decision, 'block');
+  }
+  const state = { project: p.dir, stage: '자료 준비', crew: { task: { role: 'director' } } };
+  assert.match(run('PostToolUse', { tool_input, tool_response: 'Output:\n' + JSON.stringify(state) })
+    .hookSpecificOutput.additionalContext, /감독.*호출/);
+  assert.match(stop(next).reason, /감독 작업이 남았습니다/);
+  assert.equal(stop(next, { stop_hook_active: true }), undefined);
+  assert.equal(run('PostToolUse', { tool_input, tool_response: state, agent_id: 'child-1' }), undefined);
+  run('PostToolUse', { tool_input, tool_response: { ...state, crew: { files: {} } } });
+  assert.equal(stop(next), undefined);
   assert.doesNotMatch(run('UserPromptSubmit', { prompt: '이 영상에 중앙 자막을 넣어 줘.' }).hookSpecificOutput.additionalContext, /spawn_agent/);
   assert.equal(stop(missing).decision, 'block');
   run('UserPromptSubmit', { prompt: '첨부한 자료로 작업해 줘.' });
@@ -276,6 +306,8 @@ test('일반 제작 명령이 확정 대본에서 독립된 세 역할을 순서
     }
     return task;
   }
+  assert.equal(p.run().crew.task.role, 'writer');
+  p.copy('outline'); // 미리 만든 개요가 진행 중인 역할을 건너뛰게 하면 안 된다.
   const writer = complete('writer', [source]);
   assert.deepEqual(writer.inputs, ['source.txt']);
   const director = complete('director', ['01 고정']);
@@ -313,6 +345,7 @@ test('O01·O09·O10 플러그인 시작 안내와 첫 원문 접수 경로를 �
   assert.equal(s.file, 'outline.json');
   assert.equal(s.student.file, 'source.txt');
   assert.match(s.student.destination, /higgsfield\.ai\/ai\/video.*Prompt/);
+  completeCrewFixture(p);
   p.copy('outline');
   s = p.run();
   assert.equal(s.file, 'cast.json');
