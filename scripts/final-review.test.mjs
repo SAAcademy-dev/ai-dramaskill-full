@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { reviewFinal } from './final-review.mjs';
 import { joinClips, probe } from './join-clips.mjs';
-import { inspectFrameSheets } from './test-support/inspect-frame-sheets.mjs';
+import { inspectFrameSheets, recordShotPlayback } from './test-support/inspect-frame-sheets.mjs';
 
 test('화자 교차 15컷의 40초 콘티와 60초 생성 원본을 구분한다', t => {
   const project = mkdtempSync(join(tmpdir(), 'drama-edit-length-'));
@@ -124,6 +124,7 @@ test('최종 길이·실제 자막 렌더·암전·오디오·재검수', t => {
     assert.match(pending.next, /전체 프레임/);
     assert.equal(pending.frameEvidence.count, 48);
     notes.frames = inspectFrameSheets(project, pending.frameEvidence);
+    if (pending.shotTiming) notes.shotReviews = recordShotPlayback(pending);
     save();
   };
   save();
@@ -163,6 +164,7 @@ test('최종 길이·실제 자막 렌더·암전·오디오·재검수', t => {
     assert.deepEqual(png, frame(String(evidence.seconds), 'rgb24'));
   }
   notes.확인한전환ID = captured.transitionSetId;
+  notes.shotReviews = recordShotPlayback(captured);
   save();
   assert.equal(status().stage, '완성');
   notes.transitions[0].at = 0.999;

@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { reviewFinal } from './final-review.mjs';
 import { clipDialogueIssue, editRangeIssue, joinClips, probe } from './join-clips.mjs';
-import { inspectFrameSheets } from './test-support/inspect-frame-sheets.mjs';
+import { inspectFrameSheets, recordShotPlayback } from './test-support/inspect-frame-sheets.mjs';
 import { captureFrameSheets } from './transition-frames.mjs';
 
 function fixture(t) {
@@ -159,6 +159,7 @@ test('제작 명령은 전사 일치만으로 완성하지 않고 같은 화자�
   record.확인한전환ID = check().transitionSetId;
   save();
   record.frames = inspectFrameSheets(project, check().frameEvidence);
+  record.shotReviews = recordShotPlayback(check());
   save();
   const completed = check();
   assert.equal(completed.stage, '완성');
@@ -199,6 +200,7 @@ test('같은 전체 길이에서도 각 컷 변경과 두 편집 기준을 따�
   record.확인한전환ID = check().transitionSetId;
   save();
   record.frames = inspectFrameSheets(project, check().frameEvidence);
+  record.shotReviews = recordShotPlayback(check());
   save();
   assert.equal(check().stage, '완성');
   assert.equal(check().id, s.id);
@@ -213,6 +215,7 @@ test('같은 전체 길이에서도 각 컷 변경과 두 편집 기준을 따�
   decision.확인한전환ID = status().transitionSetId;
   write('최종검수.json', decision);
   decision.frames = inspectFrameSheets(project, status().frameEvidence);
+  decision.shotReviews = recordShotPlayback(status());
   write('최종검수.json', decision);
   assert.equal(status().stage, '완성');
   assert.match(status('최종 분량: 8초').next, /목표 8초/);
@@ -303,7 +306,55 @@ test('전환 두 장 사이의 한 프레임 오류와 수정본의 마지막 �
     assert.equal(check({ ...verified, ...invalid }).stage, '검수 대기');
   }
   assert.match(check({ ...verified, sheets: verified.sheets.slice(0, -1) }).next, /40–47/);
+  record.shotReviews = recordShotPlayback(status());
   assert.equal(check(verified).stage, '완성');
+});
+
+test('기존 최종검수의 같은 판본에서 콘티 한 컷 안의 두 실제 숏을 각각 재생해야 완료한다', t => {
+  const { project, path, write, board, status } = fixture(t);
+  board([2]);
+  sample(path('final.mp4'), 2, '24', ...whiteAt(1));
+  const initial = status();
+  const record = { id: initial.id, ...notes(initial), transitions: [mark(1)], shotMap: [[1], [1]],
+    transitionApprovedBy: '편집 승인 테스트', transitionDifferenceReason: '하나의 콘티 컷을 실제 두 숏으로 편집',
+    cutReviews: [row(1, 0, 2)] };
+  const save = () => write('최종검수.json', record);
+  save();
+  record.확인한전환ID = status().transitionSetId;
+  save();
+  record.frames = inspectFrameSheets(project, status().frameEvidence);
+  save();
+  const priorRecord = readFileSync(path('최종검수.json'));
+  const pending = status();
+  assert.equal(pending.stage, '검수 대기');
+  assert.equal(pending.id, initial.id);
+  assert.deepEqual(readFileSync(path('최종검수.json')), priorRecord);
+  assert.deepEqual(pending.shotTiming, [
+    { shot: 1, cuts: [1], start: 0, end: 1 },
+    { shot: 2, cuts: [1], start: 1, end: 2 },
+  ]);
+  assert.equal(pending.playback.shot, 1);
+  const [first, second] = recordShotPlayback(pending);
+  record.shotReviews = [first];
+  save();
+  assert.equal(status().playback.shot, 2, '같은 콘티 컷의 둘째 숏도 별도로 확인한다');
+  for (const invalid of [
+    { start: 0.5 }, { method: '자동 검출' }, { framing: '화면을 확인했습니다' }, { cast: '이상 없음' },
+  ]) {
+    record.shotReviews = [first, { ...second, ...invalid }];
+    save();
+    assert.equal(status().playback.shot, 2);
+  }
+  record.shotReviews = [first, { ...second, status: '수정 필요', framing: '배경 문이 오른쪽에 한 장 더 겹친다' }];
+  save();
+  assert.equal(status().stage, '수정 필요');
+  record.shotReviews = [first, second, second];
+  save();
+  assert.match(status().next, /겹치거나/);
+  record.shotReviews = [first, second];
+  save();
+  assert.equal(status().stage, '완성');
+  assert.equal(status().id, initial.id);
 });
 
 test('검수한 회차의 선택 대본·배우·접수·클립·구간·참고본과 다운로드 판본을 식별한다', t => {
@@ -336,6 +387,7 @@ test('검수한 회차의 선택 대본·배우·접수·클립·구간·참고�
   const record = { id: s.id, ...notes(s), transitions: [], noTransitionReason: '색면 한 장', cutReviews: [row(1, 0, 1)] };
   write('최종검수.json', record);
   record.frames = inspectFrameSheets(project, check().frameEvidence);
+  record.shotReviews = recordShotPlayback(check());
   write('최종검수.json', record);
   assert.equal(check().stage, '완성');
   board.episodes[1].segments[0].cuts[0].seconds = 8;

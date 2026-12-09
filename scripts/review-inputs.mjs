@@ -48,7 +48,8 @@ export function cutPlan(project, board, script, episode) {
   return shots.map((shot, i) => ({ episode: shot.ep ?? 1, cut: shot.number, number: i + 1, segment: shot.segment,
     title: shot.title, referenceCut: shot.cut.referenceCut, seconds: shot.cut.seconds,
     action: cutActions(shot.cut).join(' ') || shot.cut.frame || shot.title, lines: shot.lines, editCue: shot.cut.editCue,
-    references: [...shot.people, ...[shot.sceneId, ...shot.props].filter(Boolean).map(id => artNames.get(id) ?? id)] }));
+    references: [...shot.people, shot.cut.locationView ?? artNames.get(shot.sceneId) ?? shot.sceneId,
+      ...shot.props.map(id => artNames.get(id) ?? id)].filter(Boolean) }));
 }
 
 const digest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');

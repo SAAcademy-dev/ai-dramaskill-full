@@ -10,7 +10,7 @@ import { solidPng } from '../skills/character-refs/scripts/png.mjs';
 import { cutInput } from './higgsfield-cut-input.mjs';
 import { digest, fileHash, receiveHiggsfield } from './higgsfield-media.mjs';
 import { higgsfieldReviewFiles } from './higgsfield.mjs';
-import { inspectFrameSheets } from './test-support/inspect-frame-sheets.mjs';
+import { inspectFrameSheets, recordShotPlayback } from './test-support/inspect-frame-sheets.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const readJson = file => JSON.parse(readFileSync(file, 'utf8'));
@@ -866,6 +866,7 @@ test('H04 · 외부 합본과 실제 선택 대본을 함께 식별하고 다른
   assert.equal(frames.stage, '검수 대기');
   assert.equal(frames.frameEvidence.count, 24);
   notes.frames = inspectFrameSheets(p.folder, frames.frameEvidence, (n, pixels) => assert.ok(pixels.every(v => v > 245), `${n}번 흰 화면`));
+  notes.shotReviews = recordShotPlayback(frames);
   p.json('최종검수.json', notes);
   assert.equal(p.advance().stage, '완성');
   const approved = readFileSync(p.path('final.mp4'));
@@ -943,7 +944,13 @@ test('같은 화자의 다음 컷을 제출하기 전에 공통 음원 또는 �
 
 test('감독의 연결 지시와 실제 앞 프레임이 맞아야 종속 컷을 선점한다', t => {
   const p = project(t);
-  const [first] = p.board.episodes[0].segments[0].cuts;
+  const [first, second] = p.board.episodes[0].segments[0].cuts;
+  const art = readJson(p.path('art.json'));
+  const view = { ...art.scenes[0], id: 'S04', name: '선실에서-갑판쪽' };
+  art.scenes.push(view);
+  p.json('art.json', art);
+  second.locationView = view.name;
+  p.write('images/선실에서-갑판쪽-sheet.png', solidPng(12, 16));
   first.editCue = '창구 오른쪽으로 향한 시선을 잇는다.';
   p.json('storyboard.json', p.board);
   const step = p.advance();
@@ -961,8 +968,17 @@ test('감독의 연결 지시와 실제 앞 프레임이 맞아야 종속 컷을
   p.write(dir + checklist.file, sheet.replaceAll(first.editCue, ''));
   assert.throws(() => cutInput(p.folder, 1, 2, prior, '0.5'), /제출 본문이 다릅니다/);
   p.write(dir + checklist.file, sheet);
+  const handoff = readJson(p.path(dir + 'handoff.json'));
+  const old = structuredClone(handoff);
+  delete old.shots[1].referenceRoles;
+  p.json(dir + 'handoff.json', old);
+  assert.throws(() => cutInput(p.folder, 1, 2, prior, '0.5'), /대응을 확인/);
+  p.json(dir + 'handoff.json', handoff);
   const { input } = JSON.parse(run('--previous', prior, '0.5'));
   assert.ok(input.prompt.includes(first.editCue));
   assert.equal(input.previousCut, 1);
+  assert.equal(input.previousFrame.use, '연결 대조 전용');
+  assert.ok(input.references.includes('images/선실에서-갑판쪽-sheet.png'));
+  assert.ok(input.referenceRoles.includes('장소 선실에서-갑판쪽'));
   assert.ok(readFileSync(input.previousFrame.path).subarray(1, 4).equals(Buffer.from('PNG')));
 });

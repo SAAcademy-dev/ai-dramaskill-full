@@ -201,6 +201,9 @@ export function reviewFinal(project, request, route, options = {}) {
   let measured;
   if (transitions.map) {
     const edges = [videoStart, ...transitions.evidence.map(pair => pair.after.seconds), videoStart + info.duration];
+    result.shotTiming = transitions.map.map((cuts, i) => ({
+      shot: i + 1, cuts, start: secondsText(edges[i]), end: secondsText(edges[i + 1]),
+    }));
     const measurement = measureCuts(cuts, edges, transitions.map, rows);
     if (measurement.next) return wait(measurement.next);
     measured = measurement.cuts;
@@ -372,6 +375,21 @@ export function reviewFinal(project, request, route, options = {}) {
   if (pendingFrames) return pendingFrames;
   if (isEntirelyBlack(path(file), video.index)) {
     return fix('final.mp4의 처음부터 끝까지 검은 화면만 보입니다. 원본 클립과 편집 구간을 확인해 화면을 복원하세요.');
+  }
+  const shots = Array.isArray(review.shotReviews) ? review.shotReviews : [];
+  if (shots.some(row => !Number.isInteger(row?.shot) || row.shot < 1 || row.shot > result.shotTiming.length) ||
+      new Set(shots.map(row => row.shot)).size !== shots.length) {
+    return wait('최종검수.json의 shotReviews에서 겹치거나 다른 영상의 실제 숏 기록을 확인하세요.');
+  }
+  for (const shot of result.shotTiming) {
+    const row = shots.find(entry => entry.shot === shot.shot);
+    const name = `final.mp4의 실제 ${shot.shot}번 숏(${shot.start}–${shot.end}초)`;
+    if (sameRange(row, shot) && row.status === '수정 필요') return fix(`${name}을 수정하세요. ${row.note || row.framing || row.cast || ''}`);
+    if (!sameRange(row, shot) || row.status !== '확인' || row.method !== '직접 재생' ||
+        !confirmed(row.reviewer) || ![row.cast, row.framing, row.note].every(frameObservation)) {
+      return wait(`${name} 전체를 직접 재생해 배역별 인원과 의상(cast), 공간 기준물과 배경 방향(framing), 소품·동작·화자 가시성(note)을 확인하고 shotReviews에 기록하세요.`,
+        { actor: row?.status === '미확인' ? 'user' : 'agent', playback: { file, ...shot } });
+    }
   }
   const currentBoard = projectJson(project, 'storyboard.json');
   const currentScript = projectJson(project, 'script.json');

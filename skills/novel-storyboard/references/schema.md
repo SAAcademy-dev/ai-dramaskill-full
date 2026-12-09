@@ -51,6 +51,7 @@ H3 프롬프트 언어는 `promptLang`으로 정합니다. 영어가 기본이�
 | `camera` | enum | 카메라 무빙, **H3 공식 어휘표를 그대로 쓴다**(문자열 그대로): `Static Shot` `Push In` `Pull Out` `Zoom In/Out` `Pan Left/Right` `Truck Left/Right` `Tilt Up/Down` `Pedestal Up/Down` `Arc Shot` `Tracking Shot` `Shake Slightly/Strongly` `POV` `Roll Clockwise/Counterclockwise` |
 | `characters` | string[] | 화면 안 인물(C 번호), 대본 해당 씬 인물의 부분집합이어야 함. 빈 화면이면 빈 배열. `maxOnScreen` 을 넘으면 `note` 필수 |
 | `props` | string[] | 화면 안 소품(P 번호), 대본 해당 씬 소품의 부분집합이어야 함. 생략 가능 |
+| `locationView` | 문자열, 선택 | Higgsfield에서 이 숏에 첨부할 시점별 장소 사진의 이름. 예를 들어 `현관-밖에서-집안`은 `art.json`의 `scenes[].name`과 일치시킨다. 기본 장소 사진이 해당 시점과 맞을 때는 생략할 수 있다. |
 | `frame` | 문자열 | 동작의 순간, 빛과 침묵. 보드는 와이드샷·클로즈업 등)가지고 들어가야 합니다. 띄어쓰기 차이(미디엄 샷 / **킴 캐릭터 이름을 직접적으로**(붙여 넣기 설정화를 가리켜) |
 | `shot` | string | **숏 본문**(내용 언어): 이 몇 초 동안 일어나는 일 — 카메라 무빙 또는 전환 방식 → 주체의 동작과 표정 → 위치나 공간의 변화, 작성법은 `shot-writing.md`. **일반 신원을 쓰고 캐릭터 이름은 쓰지 않는다**. 초 수, 숏 번호, 이미지 참조, 대사, `{}` `<>` `（）` 는 쓰지 않는다 — 프로그램이 붙인다. Seedance 프롬프트의 「화면:」 줄이 바로 이것 |
 | `lens` | string | 초점거리 + 심도: `50mm 표준, 중간 얕은 심도` / `85mm 망원, 아주 얕은 심도`. 이 여섯 구도 필드는 **숏마다 필수**(`composition` 게이트) |

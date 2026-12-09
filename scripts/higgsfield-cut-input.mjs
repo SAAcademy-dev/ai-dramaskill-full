@@ -47,8 +47,15 @@ export function cutInput(project, episode, cut, video, seconds) {
   if (sha256(prompt) !== shot.promptSha256) throw new Error('확정 콘티와 제출 본문이 다릅니다. 연결 지시와 대사를 대조하고 의도한 수정은 콘티에서 다시 내보내세요.');
   const refs = [...(block.match(/^  - 참조 이미지 · (.+)$/m)?.[1] ?? '').matchAll(/`([^`]+)`/g)].map(m => m[1]);
   if (JSON.stringify(refs) !== JSON.stringify(shot.references)) throw new Error('인계본의 참조 목록과 제출할 목록이 다릅니다.');
+  const roles = shot.referenceRoles;
+  const promptLines = new Set(prompt.split('\n'));
+  if (refs.length && (!Array.isArray(roles) || roles.length !== refs.length || !refs.every((_, i) =>
+    typeof roles[i] === 'string' && roles[i].trim() && promptLines.has(`참조 이미지 ${i + 1} = ${roles[i]}`)))) {
+    throw new Error('콘티에서 컷별 참조 사진과 배역·장소 시점·소품의 대응을 확인하고 인계본을 다시 내보내세요.');
+  }
   for (const ref of refs) if (!statSync(projectFile(project, ref), { throwIfNoEntry: false })?.isFile()) throw new Error('참조 이미지를 준비하세요: ' + ref);
   const result = { episode, cut, prompt, references: refs, previousCut: shot.previousCut };
+  if (refs.length) result.referenceRoles = roles;
   const voices = recurringVoices(project, plan.shots, shot);
   if (voices.length) result.voices = voices;
   if (shot.previousCut === null) {
@@ -66,7 +73,8 @@ export function cutInput(project, episode, cut, video, seconds) {
   const path = projectFile(folder, name);
   if (!existsSync(path)) writeFileSync(path, frame, { flag: 'wx' });
   else if (!readFileSync(path).equals(frame)) throw new Error('기존 연결 프레임의 내용이 달라졌습니다.');
-  return { ...result, previousFrame: { path, source: resolve(video), seconds: Number(seconds) } };
+  return { ...result, previousFrame: { path, source: resolve(video), seconds: Number(seconds),
+    ...(shot.previousFrameUse && { use: shot.previousFrameUse }) } };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

@@ -41,3 +41,11 @@ export function inspectFrameSheets(project, evidence, inspect) {
   return { status: '확인', method: '연속 프레임 시트', count, reviewer: '합성 영상 대조 테스트',
     note: `현재 출력의 ${count}프레임 모두 해당 칸에서 원본의 픽셀 순서를 유지한다.`, sheets: observations };
 }
+export function recordShotPlayback({ shotTiming }) {
+  return shotTiming.map(({ shot, start, end }) => ({
+    shot, start, end, status: '확인', method: '직접 재생', reviewer: '합성 영상 검증',
+    cast: '화면 가장자리를 포함해 인물이 없는 단색 테스트 영상',
+    framing: '화면 전체의 색면이 중앙과 가장자리까지 이어짐',
+    note: `${start}–${end}초 동안 소품 없이 색면이 이어짐`,
+  }));
+}

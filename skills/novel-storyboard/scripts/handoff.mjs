@@ -409,9 +409,10 @@ export function higgsfieldHandoff(board, script, { names, ctx = {}, sheetExists 
   const sheet = (label) => ({ file: `${imagesDir}/${slug(label)}-sheet.png`, present: sheetExists(`${slug(label)}-sheet.png`) });
 
   const people = speakersAndPeople(cuts);
-  const places = [...new Set(cuts.map((c) => c.sceneId).filter(Boolean))];
+  const locationOf = c => c.cut.locationView ?? (c.sceneId && names.scene(c.sceneId));
+  const viewNames = [...new Set(cuts.map(locationOf).filter(Boolean))];
   const props = [...new Set(cuts.flatMap((c) => c.props))];
-  const artScenes = new Map((ctx?.art?.scenes ?? []).map((s) => [s.id, s]));
+  const artScenes = new Map((ctx?.art?.scenes ?? []).map((s) => [s.name, s]));
   const artProps = new Map((ctx?.art?.props ?? []).map((p) => [p.id, p]));
 
   const heading = `${title} ${episodes.map(n => n + '화').join('·')}`;
@@ -440,7 +441,7 @@ export function higgsfieldHandoff(board, script, { names, ctx = {}, sheetExists 
     }
     cw.push('');
   };
-  block('Locations', places, artScenes, names.scene);
+  block('Locations', viewNames, artScenes, name => name);
   block('Props', props, artProps, names.prop);
 
   const ck = [`# ${heading} · 초안 확인표`, '', CLIP_REVIEW, ''];
@@ -452,12 +453,21 @@ export function higgsfieldHandoff(board, script, { names, ctx = {}, sheetExists 
     const prev = previousCut(c, cuts[i - 1]);
     const cast = c.people.length ? ` · 등장 ${c.people.join(', ')}` : '';
     ck.push(`- [ ] ${c.ep}화 콘티 컷 ${pad2(c.number)} · ${c.cut.seconds}초 · ${c.title}${cast} — ${c.lines.length ? '아래 화자의 대사가 끝까지 들리나요?' : '대사 없이 행동만 나오나요?'}`);
-    const refs = [...c.people, ...(c.sceneId ? [names.scene(c.sceneId)] : []), ...c.props.map(names.prop)];
-    const references = [...new Set(refs)].map(n => sheet(n).file);
+    const view = locationOf(c);
+    const viewChanged = Boolean(prev && locationOf(prev) !== view);
+    if (c.cut.locationView !== undefined && (typeof c.cut.locationView !== 'string' || !view.trim() || !artScenes.has(view))) {
+      throw new Error(`${c.ep}화 ${c.number}번 컷의 locationView를 art.json에 준비한 시점별 장소 사진 이름과 맞추세요.`);
+    }
+    const labels = [...c.people.map(n => ['인물', n]), ...(view ? [['장소', view]] : []), ...c.props.map(names.prop).map(n => ['소품', n])];
+    const references = labels.map(([, name]) => sheet(name).file);
+    if (new Set(references).size !== references.length) throw new Error(`${c.ep}화 ${c.number}번 컷에서 다른 배역·장소·소품에 같은 참조 파일이 지정됐습니다. 사진 이름을 구분하세요.`);
+    const referenceRoles = labels.map(([kind, name]) => kind + ' ' + name);
     if (references.length) ck.push(`  - 참조 이미지 · ${references.map(file => '`' + file + '`').join(', ')}`);
     const lines = c.lines.map(l => `${l.speaker}${l.delivery ? ` (${l.delivery})` : ''}: “${l.text}”`);
     const prompt = [
       `${c.ep}화 ${pad2(c.number)}번 컷 · 사용할 길이 ${c.cut.seconds}초. 아래 행동과 대사로 이어지는 한 컷만 생성한다.`,
+      ...referenceRoles.map((role, i) => `참조 이미지 ${i + 1} = ${role}`),
+      viewChanged && '카메라 시점이 바뀐다. 새 장소 사진을 이번 숏의 배경 기준으로 사용한다.',
       c.where, c.blocking && `동선: ${sentence(c.blocking)}`, c.people.length && `등장 배우: ${c.people.join(', ')}. 등록한 참조 이미지의 얼굴과 의상을 유지한다.`,
       prev && clean(prev.cut.editCue) && `앞 컷에서 이어받을 상태 (편집 메모): ${sentence(prev.cut.editCue)}`,
       ...shotView(c),
@@ -467,7 +477,8 @@ export function higgsfieldHandoff(board, script, { names, ctx = {}, sheetExists 
       (clean(c.cut.editCue) || prev && clean(prev.cut.editCue)) && '편집 메모는 동작과 소리의 연결 기준이다. 다음 컷의 대사나 화면, 후반 전환 효과를 이 원본에 미리 생성하지 않는다.',
       ...(lines.length ? ['대화 중에는 지정한 거리와 시선축을 유지한다. 앞에 어깨만 보이도록 지정한 인물의 얼굴은 화면 밖에 둔다.', dialogueDirection(script?.params?.charsPerSecond), ...lines] : ['대사 없음.'])]
       .filter(Boolean).join('\n').trim();
-    inputs.push({ references, promptSha256: createHash('sha256').update(prompt).digest('hex'), previousCut: prev?.number ?? null });
+    inputs.push({ references, referenceRoles, ...(viewChanged && { previousFrameUse: '연결 대조 전용' }),
+      promptSha256: createHash('sha256').update(prompt).digest('hex'), previousCut: prev?.number ?? null });
     ck.push('', '  ```text', ...prompt.split('\n').map(s => '  ' + s), '  ```', '');
     const next = cuts[i + 1];
     if (next?.ep === c.ep) ck.push(`  - [ ] ${pad2(c.number)}→${pad2(next.number)} 전환 — ${clean(c.cut.editCue) || '콘티에 전환 신호·효과와 길이·앞뒤 화면·소리 연결을 먼저 지정하세요.'} 앞 컷 끝 화면과 다음 컷 첫 화면을 나란히 보고, 연속 대화라면 거리·시선축·화자의 얼굴 가림을 대조하세요. 그림자로 등장을 예고했다면 그림자가 움직인 방향과 다음 컷의 등장 위치를 광원 기준으로 대조하세요. 컷을 이어 재생해 대사 말끝과 화면·소리 연결을 확인하고 합본 편집에서 전환을 적용하세요.`);
@@ -495,6 +506,7 @@ export function higgsfieldHandoff(board, script, { names, ctx = {}, sheetExists 
     let previousSegment;
     for (const { shot, label } of shotTimeline(cuts.filter(s => s.ep === episode.ep))) {
       upload.push(`[${label}] ${shot.title}`, shot.lines.length ? `화자 순서 · ${shot.lines.map(l => l.speaker).join(' → ')}` : '대사 없음.');
+      if (shot.cut.locationView) upload.push('이 숏의 장소 시점 · ' + shot.cut.locationView);
       if (shot.segment !== previousSegment) upload.push(...segmentAudio(shot));
       previousSegment = shot.segment;
       upload.push(...shotView(shot), [...shotActions(shot), framingOf(shot.cut)].filter(Boolean).join(' '), ...shotDirections(shot), '');
@@ -506,13 +518,13 @@ export function higgsfieldHandoff(board, script, { names, ctx = {}, sheetExists 
     settings, episodes,
     shots: cuts.map((c, i) => ({ episode: c.ep, cut: c.number, ...inputs[i], title: c.title, seconds: c.cut.seconds,
       referenceCut: c.cut.referenceCut, cast: c.people, action: shotActions(c).join(' '), lines: c.lines })),
-    images: [...people, ...places.map(names.scene), ...props.map(names.prop)].map(label => sheet(label).file),
+    images: [...people, ...viewNames, ...props.map(names.prop)].map(label => sheet(label).file),
     script: [...upload, ...continuityNotes(cuts, names, ctx)].join('\n').trimEnd() + '\n',
     common: commonSheet(board, cuts, { names, ctx }),
     guide: higgsfieldGuide(settings),
     castWorld: cw.join('\n').trim() + '\n',
     checklist: ck.join('\n') + '\n',
-    used: { characters: people, locations: places.map(names.scene), props: props.map(names.prop) },
+    used: { characters: people, locations: viewNames, props: props.map(names.prop) },
     cuts: cuts.length,
   };
 }
@@ -530,7 +542,7 @@ function higgsfieldGeneration(ratio, resolution) {
   ].join('\n\n');
 }
 
-const CLIP_REVIEW = '각 컷을 소리 켜고 재생하세요. 같은 인물이 나오는 앞 컷과 이어 들어 목소리를 확인하고, 실제 화자·대사와 화면 속 인물·장소·행동을 콘티와 대조하세요. 다른 부분은 컷 번호와 함께 기록하고 해당 컷만 수정한 뒤 다시 재생하세요.';
+const CLIP_REVIEW = '각 클립을 소리 켜고 끝까지 재생하세요. 내부 전환으로 생긴 모든 숏에서 인물·장소·행동을 콘티와 대조하세요. 배역별 인원과 의상, 카메라에 가까운 기준물과 배우 뒤 배경, 소품이 누구 손에 남는지 기록하세요. 같은 인물이 나오는 앞 컷과 이어 들어 목소리와 실제 대사를 확인하세요. 오류는 숏 번호와 실제 시각을 남기고 수정 후 다시 재생하세요.';
 
 export function higgsfieldGuide({ heading, ratio, style, resolution = '720p' }, { castWorld = 'cast-world.md', checklist = 'checklist.md' } = {}) {
   const link = name => `[${name.replace(/[\\\[\]]/g, '\\$&')}](<${encodeURIComponent(name)}>)`;
