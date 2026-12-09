@@ -26,12 +26,71 @@ Codex에서 **작품을 저장할 폴더**를 열고 새 채팅을 시작하세�
 ## 제작 흐름
 
 ```mermaid
-flowchart TD
-    A["Codex · 대본 또는 참고 영상 보내기"] --> B["Codex · 작가 → 감독 → 구현 담당"]
-    B --> C["Codex · 인물·장소·소품 기준 이미지"]
-    C --> D["Codex · 촬영 대본·콘티·컷별 프롬프트"]
-    D --> E["Higgsfield Create Video · 컷별 MP4 생성"]
-    E --> F["Codex + FFmpeg · 합본·후반 편집·최종 검수"]
+flowchart TB
+    accTitle: Codex와 Higgsfield로 숏드라마 한 회차 만들기
+    accDescr: 대본이나 참고 영상으로 시작해 작가, 감독, 구현 담당 순으로 제작안을 준비합니다. 기준 이미지와 컷 프롬프트를 Higgsfield에 넣고, 받은 개별 MP4를 Codex에서 합쳐 검수합니다.
+
+    subgraph intake["01 · Codex 채팅에서 시작"]
+        direction LR
+        draft["대본 붙여넣기·첨부<br/>대사와 사건 순서 보존"]
+        reference["참고 영상·링크<br/>컷 분석 · 새 얼굴 지정"]
+        source["작품 폴더에 원문 저장<br/>source.txt"]
+        draft --> source
+        reference --> source
+    end
+
+    subgraph crew["02 · Codex 하위 에이전트 인계"]
+        direction LR
+        writer["작가<br/>지문과 대사 정리<br/>소설.md"]
+        director["감독<br/>표정·동선·전환 설계<br/>연출설계.md"]
+        builder["구현 담당<br/>업로드대본.txt<br/>클립표.md"]
+        writer --> director --> builder
+    end
+
+    subgraph prep["03–04 · Codex에서 생성 자료 준비"]
+        direction LR
+        images["03 기준 이미지<br/>인물·장소·소품 PNG<br/>기존 사진 우선"]
+        board["04 촬영 대본·콘티<br/>컷 순서·행동·대사<br/>시선·전환 확인"]
+        card["컷별 입력 카드<br/>Prompt + 참조 이미지<br/>앞 컷 끝 프레임"]
+        images --> board --> card
+    end
+
+    subgraph video["05 · Higgsfield Create Video에서 컷 생성"]
+        direction LR
+        lookup{"같은 계정<br/>생성 이력 확인"}
+        existing["접수된 컷<br/>완료되면 영상 받기"]
+        submit["01부터 한 컷씩<br/>기본 720p · 비용 확인<br/>접수 후 작업 ID 기록"]
+        clips["개별 MP4<br/>01.mp4 · 02.mp4"]
+        lookup -->|기존 접수| existing --> clips
+        lookup -->|미접수 확인| submit --> clips
+    end
+
+    subgraph delivery["06 · Codex + FFmpeg로 합본·검수"]
+        direction LR
+        check["컷별 재생 검수<br/>화자·대사·행동 확인<br/>문제 컷만 수정"]
+        edit["콘티 순서대로 합본<br/>중앙 자막 · 요청한 소리"]
+        final["최종 MP4 전달<br/>final.mp4<br/>전환 시각·검수 기록"]
+        check --> edit --> final
+    end
+
+    intake --> crew --> prep
+    prep -->|컷 프롬프트와 사진| video
+    video -->|MP4 받기 또는 채팅 첨부| delivery
+
+    classDef input fill:#EAF2FF,stroke:#5479B8,color:#132C51
+    classDef codex fill:#F1F6FC,stroke:#537398,color:#182F46
+    classDef higgs fill:#FFF2DE,stroke:#986519,color:#4F310B
+    classDef result fill:#E5F6ED,stroke:#378261,color:#123C2A
+    class draft,reference input
+    class source,writer,director,builder,images,board,check,edit codex
+    class lookup,existing,submit higgs
+    class card,clips,final result
+    style intake fill:#F6F9FF,stroke:#9CAFCF,color:#1D3553
+    style crew fill:#F6F9FF,stroke:#9CAFCF,color:#1D3553
+    style prep fill:#F6F9FF,stroke:#9CAFCF,color:#1D3553
+    style video fill:#FFF9EF,stroke:#CEAB72,color:#4F310B
+    style delivery fill:#F0FAF4,stroke:#8CB59F,color:#123C2A
+    linkStyle default stroke:#667B91,stroke-width:1.5px
 ```
 
 1. **원문 접수.** 확정 대본의 대사·행동·순서·결말을 보존합니다. 지문과 대사가 한 문단에 있어도 화자와 발화 순서를 대조합니다. 참고 영상은 컷별 행동·구도·편집을 분석하고, 새 얼굴과 유지할 연출을 정합니다. [참고 영상으로 만들기](WORKFLOW.md#레퍼런스-영상으로-만들기)
