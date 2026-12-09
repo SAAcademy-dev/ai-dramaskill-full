@@ -10,6 +10,7 @@ const guidance = '제작 채팅의 마지막 줄은 ' + footer
   + ' 현재 단계의 구체적인 행동 하나로 끝내세요. 제작 명령을 실행했다면 최신 student.next를 그 행동으로 사용하세요.';
 
 const roles = { writer: '작가', director: '감독', builder: '구현 담당' };
+const revision = '기존 작품의 연출·대사·음성·테이크를 바꾸는 요청이면 제작요청.md에 담당 재검토와 재검토 범위를 적고 scripts/produce.mjs를 실행하세요. 반환된 역할의 기존 담당자에게 followup_task로 맡기고 결과를 확인하세요. 목소리 교체는 감독이 연기와 연결을 판정하고 구현 담당이 음원과 적용 구간을 인계합니다. 단순 재개는 남은 작업부터 진행하세요.';
 
 function isScript(prompt) {
   const dialogue = [...prompt.matchAll(/(?:^|[.!?。！？”][ \t]+)[ \t]*(?:[-*][ \t]+)?([\p{L}][\p{L}\d _·-]{0,23})[ \t]*[:：][ \t]*\S/gmu)]
@@ -44,28 +45,36 @@ function run(input) {
       && /^(?:전체\s*상황|첫\s*장면|(?:상황|장면|씬|컷)\s*\d+)[ \t]*[.:：]/m.test(prompt);
     const resume = /^(?:이어서|계속|재개|다음\s*단계|어디까지\s*됐어|ㄱㄱ)(?:\s|[?!.]|해|만들|$)/.test(prompt);
     const postEdit = /(?:자막|효과음|배경\s*(?:음악|음)).{0,40}(?:넣어|붙여|입혀|깔아|추가해|편집해|맞춰)\s*(?:줘|주세요)/is.test(prompt);
+    const revise = (state.active || /영상|드라마|콘티|테이크|\d+\s*(?:컷|숏)/.test(prompt))
+      && /(?:콘티|컷|숏|테이크|목소리|더빙|연출|영상).{0,45}(?:다시\s*(?:만들|만드|짜|찍|생성)|교체해|바꿔|통일해|고쳐|재제작)/s.test(prompt);
     const filePrompt = prompt.replace(/^@/, '').replace(/^(["'])(.+)\1$/, '$2');
     const sourcePath = /^(?:[A-Za-z]:[\\/])?[^\r\n?:!]+\.(?:txt|docx|mp4|mov|m4v|webm)$/i.test(filePrompt);
     const attachment = !prompt && Array.isArray(input.attachments) && input.attachments.some(file =>
       /\.(?:txt|docx|mp4|mov|m4v|webm)$/i.test(file?.path ?? file?.name ?? file));
     const create = production || draft || isScript(prompt) || sourcePath || attachment ||
       /^(?:영상|드라마|숏폼|쇼츠|\d+화)\s*(?:을|를)?\s*(?:만들어|제작해|시작해)/.test(prompt);
-    const active = !exempt && (create || postEdit || state.active && resume);
-    save({ turn, active, exempt });
-    if (active) return { hookSpecificOutput: { hookEventName: event, additionalContext: create && !postEdit ? crew + '\n' + guidance : guidance } };
+    const continuing = state.active && resume;
+    const active = !exempt && (create || postEdit || revise || continuing);
+    save({ turn, active, exempt, needsFollowup: revise || (continuing && state.needsFollowup), pendingRole: continuing ? state.pendingRole : undefined });
+    if (active) {
+      const instruction = revise || continuing ? revision : create && !postEdit ? crew : '';
+      return { hookSpecificOutput: { hookEventName: event, additionalContext: [instruction, guidance].filter(Boolean).join('\n') } };
+    }
     return;
   }
 
   if (state.exempt || (state.turn && turn && state.turn !== turn)) return;
   if (event === 'PostToolUse') {
-    if (!/\bnode(?:\.exe)?["']?\s+[^\r\n]*\bscripts[\\/]+(?:produce|edit-final)\.mjs(?=["'\s]|$)/i.test(tool?.command ?? '')) return;
-    const producing = /\bproduce\.mjs\b/i.test(tool.command);
+    const command = tool?.command ?? tool?.cmd ?? '';
+    if (!/\bnode(?:\.exe)?["']?\s+[^\r\n]*\bscripts[\\/]+(?:produce|edit-final)\.mjs(?=["'\s]|$)/i.test(command)) return;
+    const producing = /\bproduce\.mjs\b/i.test(command);
     const result = producing ? productionResult(input.tool_response) : undefined;
     const pendingRole = typeof result?.project === 'string' && result?.stage && Object.hasOwn(roles, result.crew?.task?.role)
       ? result.crew.task.role : undefined;
-    save({ turn, active: true, pendingRole: result?.stage ? pendingRole : state.pendingRole });
+    save({ turn, active: true, needsFollowup: state.needsFollowup && !result?.crew?.followup,
+      pendingRole: result?.stage ? pendingRole : state.pendingRole });
     const dispatch = pendingRole
-      ? `제작 명령이 ${roles[pendingRole]}의 crew.task를 반환했습니다. 이 턴에서 바로 해당 하위 에이전트를 호출하고 결과 확인 뒤 제작 명령을 다시 실행하세요. 호출이 실제로 차단되면 역할과 원인을 알려 주세요.\n`
+      ? `제작 명령이 ${roles[pendingRole]}의 crew.task를 반환했습니다. ${result.crew.task.dispatch === 'followup_task' ? '기존 담당자를 followup_task로 호출하고 세션이 없으면 같은 역할만 새로 여세요.' : '이 턴에서 바로 해당 하위 에이전트를 호출하세요.'} 결과 확인 뒤 제작 명령을 다시 실행하세요. 호출이 실제로 차단되면 역할과 원인을 알려 주세요.\n`
       : '';
     return { hookSpecificOutput: { hookEventName: event, additionalContext: dispatch + guidance } };
   }
@@ -74,6 +83,7 @@ function run(input) {
   const reply = input.last_assistant_message?.trim();
   if (!reply) return;
   const last = reply.split(/\r?\n/).at(-1).trim();
+  if (state.needsFollowup) return { decision: 'block', reason: '이번 수정 요청의 담당 재검토가 아직 확인되지 않았습니다. 맡은 역할과 범위를 기록하고 기본 제작 명령의 crew.task를 수행하세요. 호출이나 기록이 차단되면 해당 단계와 원인을 알려 주세요.' };
   if (Object.hasOwn(roles, state.pendingRole)) return { decision: 'block',
     reason: `마지막 제작 명령에서 ${roles[state.pendingRole]} 작업이 남았습니다. 이미 호출했다면 기존 담당자의 결과를 확인하고 제작 명령을 다시 실행하세요. 아직 호출 전이면 현재 crew.task를 수행하세요. 도구가 없거나 차단됐다면 실제 사유를 알려 주세요. ${guidance}` };
   if (last.startsWith(footer + ' ') && last.length > footer.length + 1 && reply.match(label)?.length === 1) return;

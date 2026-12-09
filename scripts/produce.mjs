@@ -17,7 +17,7 @@ import { loadConfig } from '../skills/character-refs/scripts/models.mjs';
 import { slug } from '../skills/novel-art/scripts/novel-art.mjs';
 import { renderMarkdown, validateScript } from '../skills/novel-script/scripts/novel-script.mjs';
 import { writersRoom, writerStages } from './writers-room.mjs';
-import { sourceCrew } from './writers-crew.mjs';
+import { productionFollowup, sourceCrew } from './writers-crew.mjs';
 
 import { flowEpisode, inspectFlowCards, compareFlowPlan } from './flow-production.mjs';
 
@@ -279,7 +279,8 @@ async function advance(project, done, options) {
   const materialOnly = ['콘티만', '프롬프트만', '자료만'].includes(scope);
   const reuseScript = materialOnly && existsSync(path('script.json')) && !existsSync(path('source.txt'));
   const neededStages = reuseScript ? stages.slice(1) : stages;
-  const pendingCrew = (fullVideo || materialOnly) && projectJson(project, 'progress.json')?.crew?.task;
+  const previous = (fullVideo || materialOnly) && projectJson(project, 'progress.json');
+  const pendingCrew = previous?.stage === '자료 준비' && previous.crew?.task;
   const needsOutline = !existsSync(path('outline.json'));
   const crew = !castInput && !uploadOnly && !existsSync(path('작가실/선택.json'))
     && existsSync(path('source.txt')) && read('source.txt').trim()
@@ -507,7 +508,22 @@ async function runProject(project, options) {
   catch (error) { return reportStorageFailure(project, done, error, project); }
   let result;
   try {
-    result = await advance(project, done, options);
+    const path = file => join(project, file);
+    const request = existsSync(path('제작요청.md')) ? readText(path('제작요청.md')) : '';
+    const crew = productionFollowup(project, request, () => {
+      if (existsSync(path('작가실/선택.json'))) return writersRoom(project, 'crew').files;
+      if (existsSync(path('source.txt'))) return sourceCrew(project).files;
+    });
+    if (crew?.state) {
+      result = { stage: crew.state, actor: 'agent', crew,
+        file: crew.task?.outputs[0] ?? crew.followup.waiting.file,
+        next: crew.task
+          ? `${crew.next} 기존 담당 세션이 없으면 해당 역할만 새로 열고, 기록을 저장한 뒤 같은 명령을 다시 실행하세요.`
+          : crew.next };
+    } else {
+      result = await advance(project, done, options);
+      if (crew) result.crew = { ...result.crew, followup: crew.followup };
+    }
   } catch (error) {
     if (isFileAccessDenied(error)) {
       return reportStorageFailure(project, done, error, project);

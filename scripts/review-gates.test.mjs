@@ -109,6 +109,67 @@ test('회차의 다른 소리가 대사 구간의 무음을 가리지 않으며 
   assert.match(mispronounced.next, /2번 컷.*1.25초.*앉아요/);
 });
 
+test('제작 명령은 전사 일치만으로 완성하지 않고 같은 화자의 교체 전후 컷에 청취 기록을 요구한다', t => {
+  const { project, path, write, board } = fixture(t);
+  const check = () => advance(project);
+  board([1, 1, 1]);
+  write('제작요청.md', '경로: 직접 생성(Seedance)');
+  write('script.json', { episodes: [{ ep: 1, scenes: [{ flow: [
+    { speaker: '다온', line: '왔어요.' }, { action: '기다린다.' }, { speaker: '다온', line: '갈게요.' },
+  ] }] }] });
+  const render = frequency => sample(path('final.mp4'), 3, '24', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=2',
+    '-f', 'lavfi', '-i', `sine=frequency=${frequency}:duration=1`, '-filter_complex', '[1:a][2:a]concat=n=2:v=0:a=1[a]',
+    '-map', '0:v', '-map', '[a]',
+    '-vf', "drawbox=c=white:t=fill:enable='gte(t,1)',drawbox=c=blue:t=fill:enable='gte(t,2)'");
+  render(440);
+  const start = check();
+  const record = { id: start.id, ...notes(start), transitions: [mark(1), mark(2)],
+    cutReviews: [{ ...row(1, 0, 1), heard: [{ speaker: '다온', text: '왔어요.' }] },
+      row(2, 1, 2), { ...row(3, 2, 3), heard: [{ speaker: '다온', text: '갈게요.' }] }] };
+  const save = () => write('최종검수.json', record);
+  save();
+  const pending = check();
+  assert.equal(pending.stage, '검수 대기');
+  assert.equal(pending.reviewStatus, '청취 검수 대기');
+  assert.equal(pending.preview, 'final.mp4');
+  assert.equal(pending.student.file, 'final.mp4');
+  assert.match(pending.next, /sound에 직접 청취/);
+
+  Object.assign(record.sound, { method: '자동 전사', reviewer: '자동 전사 검사', note: '오디오 파일과 전사가 모두 일치한다.' });
+  save();
+  assert.equal(check().reviewStatus, '청취 검수 대기');
+  Object.assign(record.sound, { method: '직접 청취', reviewer: '합성 기록 검증 테스트', note: 'ASR 결과만 확인' });
+  save();
+  assert.match(check().next, /sound에 직접 청취/);
+  record.sound.note = '1번 컷의 말끝과 3번 컷 첫음, 중간 무대사 구간을 재생하고 기록함';
+  save();
+  const continuity = check();
+  assert.match(continuity.next, /다온의 1번 컷\(0–1초\)과 3번 컷\(2–3초\)/);
+  assert.deepEqual(continuity.playback.ranges, [{ start: 0, end: 1 }, { start: 2, end: 3 }]);
+
+  const observation = { speaker: '다온', fromCut: 1, toCut: 3, status: '수정 필요', note: '3번 교체 테이크에서 음색이 갑자기 높아짐' };
+  record.sound.continuity = [observation];
+  save();
+  assert.equal(check().stage, '수정 필요');
+  assert.match(check().next, /3번 교체 테이크.*음색/);
+  Object.assign(observation, { status: '확인', note: '자동 전사 일치' });
+  save();
+  assert.equal(check().reviewStatus, '청취 검수 대기');
+  observation.note = '원본과 교체 구간 양쪽에서 같은 낮은 음색과 비슷한 문장 끝 호흡을 확인함';
+  record.확인한전환ID = check().transitionSetId;
+  save();
+  record.frames = inspectFrameSheets(project, check().frameEvidence);
+  save();
+  const completed = check();
+  assert.equal(completed.stage, '완성');
+  assert.equal(completed.reviewStatus, undefined);
+
+  render(660);
+  const replaced = check();
+  assert.notEqual(replaced.id, completed.id);
+  assert.equal(replaced.reviewStatus, '청취 검수 대기');
+});
+
 test('같은 전체 길이에서도 각 컷 변경과 두 편집 기준을 따로 확인한다', t => {
   const { project, path, write, board, status } = fixture(t);
   board([6, 3], { maxCutSeconds: 6 });

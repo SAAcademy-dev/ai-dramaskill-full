@@ -187,7 +187,7 @@ function claim(project, target, version, projectUrl, credits, video, seconds) {
   }
   const input = cutInput(project, Number(unit.slice(1)), cut, video, seconds);
   const id = randomUUID();
-  data.claims[cut] = { id, version, ...(generation.budget && { credits: units / 1000 }) };
+  data.claims[cut] = { id, version, ...(input.voices && { voices: input.voices }), ...(generation.budget && { credits: units / 1000 }) };
   if (!appendHistory(folder, revision, data)) throw new Error('다른 제출이 먼저 기록되었습니다. 기존 접수 상태를 확인하세요.');
   return { id, unit, version, input, projectUrl: generation.projectUrl, resolution: generation.resolution, cuts: [cut],
     ...(generation.budget && { credits: units / 1000 }) };

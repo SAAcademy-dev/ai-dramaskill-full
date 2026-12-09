@@ -17,6 +17,24 @@ function frameObservation(note) {
 }
 const absentSpeech = note => typeof note === 'string' && /(?:전체(?:가|는)?\s*무음|(?:대사|발화|음성|목소리)(?:가|는|이)?\s*(?:없(?:다|음|습니다)|안\s*들|들리지\s*않|누락(?:됨|됐)|빠졌)|무음\s*트랙만)/u.test(note);
 
+const listeningObservation = note => confirmed(note) && !absentSpeech(note) &&
+  !/^(?:(?:직접|전체|모두|대사|발화|음성|목소리|말끝|청취|재생|검수|확인|완료|정상|을|를|의|[\s.])+(?:했(?:음|습니다)|함|입니다)?[.!]?|(?:ASR|자동\s*전사|파일\s*검사)(?:\s*(?:결과|일치|확인|완료|정상|[.]))*)$/iu.test(note.trim()) &&
+  !/(?:\bASR\b|자동\s*(?:전사|분석)|파일\s*검사|파형)(?:\s*결과)?\s*(?:으?로\s*)?만/iu.test(note);
+
+function voiceContinuity(cuts) {
+  const previous = new Map();
+  const pairs = [];
+  for (const cut of cuts) {
+    for (const speaker of new Set(cut.lines.map(line => line.speaker))) {
+      const from = previous.get(speaker);
+      if (from) pairs.push({ speaker, fromCut: from.number, toCut: cut.number,
+        ranges: [from, cut].map(({ start, end }) => ({ start: secondsText(start), end: secondsText(end) })) });
+      previous.set(speaker, cut);
+    }
+  }
+  return pairs;
+}
+
 function shotMapping(review, count, shots) {
   const map = review.shotMap;
   if (count === shots && map === undefined) return Array.from({ length: shots }, (_, i) => [i + 1]);
@@ -149,7 +167,7 @@ export function reviewFinal(project, request, route, options = {}) {
   const reference = projectJson(project, 'reference.json');
   const sourceLines = (!script || reference?.mode === '얼굴만 교체')
     ? (reference?.cuts ?? []).flatMap(c => c.lines ?? []).map(line => line.text) : [];
-  const needsSpeech = scriptLines.length > 0 || sourceLines.length > 0 || /실제\s*(?:대사|발화)[^\n]*자막/.test(request);
+  const needsSpeech = cuts.some(cut => cut.lines.length) || scriptLines.length > 0 || sourceLines.length > 0 || /실제\s*(?:대사|발화)[^\n]*자막/.test(request);
   const pacingCues = cuts.filter(cut => typeof cut.editCue === 'string' && cut.editCue.trim())
     .map(({ episode, cut, editCue }) => ({ episode, cut, editCue }));
   if (pacingCues.length) result.pacingCues = pacingCues;
@@ -168,6 +186,7 @@ export function reviewFinal(project, request, route, options = {}) {
   const status = (stage, next, fields = {}) => ({ ...result, stage, next, id, checks, ...fields });
   const fix = next => status('수정 필요', next);
   const wait = (next, fields) => status('검수 대기', next, fields);
+  const listen = (next, fields) => wait(next, { announcement: '청취 검수 대기', reviewStatus: '청취 검수 대기', preview: file, ...fields });
   const rows = Array.isArray(review.cutReviews) ? review.cutReviews : [];
   const rowOf = cut => rows.find(row => row?.cut === cut.number);
   const transitions = transitionRecord(project, id, video.index, duration, review, cuts.length);
@@ -236,7 +255,8 @@ export function reviewFinal(project, request, route, options = {}) {
     const action = `‘${cut.action || '콘티에 적힌 행동'}’ 장면이 보이는지`;
     const expected = sound ? (lines ? dialogue : '계획한 대로 대사 없이 이어지는지')
       : (lines ? `${action}, ${dialogue}` : action);
-    return wait(`final.mp4의 ${cut.cut}번 컷(${secondsText(cut.start)}–${secondsText(end)}초)을 재생해 ${expected} 확인하세요.`,
+    const pending = needsSpeech && (sound || cut.lines.length) ? listen : wait;
+    return pending(`final.mp4의 ${cut.cut}번 컷(${secondsText(cut.start)}–${secondsText(end)}초)을 재생해 ${expected} 확인하세요.`,
       { actor: entry ? 'user' : 'agent', playback: { file, cut: cut.cut, start: cut.start, end, action: cut.action, lines: cut.lines } });
   };
   const badRow = rows.find(row => row?.status === '수정 필요');
@@ -304,6 +324,27 @@ export function reviewFinal(project, request, route, options = {}) {
     }
     if (cut.editCue && (!Number.isFinite(row.cueAt) || row.cueAt < cut.start - 0.001 || row.cueAt > cut.end + 0.001)) {
       return wait(`${cut.cut}번 컷에서 ‘${cut.editCue}’ 지시가 적용된 실제 시각을 확인하세요.`);
+    }
+  }
+  if (needsSpeech) {
+    const pairs = voiceContinuity(measured);
+    result.voiceContinuity = pairs;
+    const sound = review.sound;
+    if (sound.method !== '직접 청취' || !confirmed(sound.reviewer) || !listeningObservation(sound.note)) {
+      const cut = measured.find(c => c.lines.length) ?? measured[0];
+      return listen(`시사본 final.mp4의 ${cut.number}번 컷(${secondsText(cut.start)}–${secondsText(cut.end)}초)부터 소리를 듣고, 최종검수.json의 sound에 직접 청취 방법·검수자·확인 결과를 기록하세요.`,
+        { actor: 'user', playback: { file, cut: cut.number, start: cut.start, end: cut.end, lines: cut.lines } });
+    }
+    const comparisons = Array.isArray(sound.continuity) ? sound.continuity : [];
+    for (const { speaker, fromCut, toCut, ranges } of pairs) {
+      const matches = comparisons.filter(entry => entry?.speaker === speaker && entry.fromCut === fromCut && entry.toCut === toCut);
+      const failed = matches.find(entry => entry.status === '수정 필요');
+      const label = `${speaker}의 ${fromCut}번 컷(${ranges[0].start}–${ranges[0].end}초)과 ${toCut}번 컷(${ranges[1].start}–${ranges[1].end}초)`;
+      if (failed) return fix(`final.mp4에서 ${label} 사이의 목소리를 수정하세요. ${failed.note || ''}`);
+      if (matches.length !== 1 || matches[0].status !== '확인' || !listeningObservation(matches[0].note)) {
+        return listen(`시사본 final.mp4에서 ${label}을 이어 들어 목소리를 대조하고, 해당 결과를 sound.continuity에 기록하세요.`,
+          { actor: 'user', playback: { file, speaker, fromCut, toCut, ranges } });
+      }
     }
   }
   if (decisions.length) {

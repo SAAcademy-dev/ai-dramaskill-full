@@ -106,6 +106,7 @@ test('운영체제가 작품 폴더나 자료 쓰기를 거부해도 이전 진�
   const creation = await denied(fresh, 'mkdirSync', fresh, 'EACCES');
   assert.equal(creation.student.file, undefined);
   assert.ok(!existsSync(fresh));
+  completeCrewFixture(p);
   const old = p.run();
   assert.equal(old.file, 'outline.json');
   const progress = readFileSync(p.file('progress.json'));
@@ -244,9 +245,22 @@ test('플러그인이 새 제작과 재개 응답에서 빠진 마지막 줄을 
   assert.match(run('PostToolUse', { tool_input, tool_response: 'Output:\n' + JSON.stringify(state) })
     .hookSpecificOutput.additionalContext, /감독.*호출/);
   assert.match(stop(next).reason, /감독 작업이 남았습니다/);
+  assert.match(run('UserPromptSubmit', { prompt: '이어서' }).hookSpecificOutput.additionalContext, /남은 작업/);
+  assert.match(stop(next).reason, /감독 작업이 남았습니다/);
   assert.equal(stop(next, { stop_hook_active: true }), undefined);
   assert.equal(run('PostToolUse', { tool_input, tool_response: state, agent_id: 'child-1' }), undefined);
   run('PostToolUse', { tool_input, tool_response: { ...state, crew: { files: {} } } });
+  assert.equal(stop(next), undefined);
+  for (const prompt of ['이 17숏 콘티로 영상 다시 만들어봐', '부장 목소리 통일해 줘']) {
+    assert.match(run('UserPromptSubmit', { prompt }).hookSpecificOutput.additionalContext, /담당 재검토.*followup_task/);
+  }
+  assert.match(stop(next).reason, /담당 재검토가 아직/);
+  run('PostToolUse', { tool_input, tool_response: { ...state, crew: { files: {} } } });
+  assert.match(stop(next).reason, /담당 재검토가 아직/);
+  const followup = { ...state, crew: { followup: { roles: ['director'] }, task: { role: 'director', dispatch: 'followup_task' } } };
+  assert.match(run('PostToolUse', { tool_input: { cmd: tool_input.command }, tool_response: followup }).hookSpecificOutput.additionalContext, /기존 담당자를 followup_task/);
+  assert.match(stop(next).reason, /감독 작업이 남았습니다/);
+  run('PostToolUse', { tool_input, tool_response: { ...state, crew: { followup: { roles: ['director'], files: ['감독.md'] } } } });
   assert.equal(stop(next), undefined);
   assert.doesNotMatch(run('UserPromptSubmit', { prompt: '이 영상에 중앙 자막을 넣어 줘.' }).hookSpecificOutput.additionalContext, /spawn_agent/);
   assert.equal(stop(missing).decision, 'block');

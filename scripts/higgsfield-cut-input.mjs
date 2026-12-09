@@ -2,8 +2,34 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { parse, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { projectFile } from './higgsfield-media.mjs';
+import { fileHash, projectFile } from './higgsfield-media.mjs';
 import { readJson, sha256 } from './project-files.mjs';
+
+function recurringVoices(project, shots, shot) {
+  const speakers = new Set(shot.lines.map(line => line.speaker));
+  const repeated = [...speakers].filter(name => shots.some(other => other.episode === shot.episode && other.cut !== shot.cut
+    && other.lines.some(line => line.speaker === name)));
+  if (!repeated.length) return [];
+  const file = projectFile(project, '배역음성.json');
+  const cast = existsSync(file) ? readJson(file) : null;
+  return repeated.map(speaker => {
+    const voice = cast && Object.hasOwn(cast, speaker) ? cast[speaker] : null;
+    const source = typeof voice?.source === 'string' && voice.source.trim();
+    if (!source || !['참조 음원', '고정 보이스', '후시녹음'].includes(voice.method)) {
+      throw new Error(`구현 담당이 감독과 ${speaker}의 목소리를 정한 뒤 배역음성.json에 method와 source를 기록하세요. docs/production-feedback.md의 배역별 음성을 참고하세요.`);
+    }
+    const entry = { speaker, method: voice.method, source };
+    if (voice.method === '참조 음원') {
+      const audio = projectFile(project, source);
+      if (!statSync(audio, { throwIfNoEntry: false })?.isFile()) throw new Error('참조 음원을 준비하세요: ' + source);
+      const stream = execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=codec_type',
+        '-of', 'csv=p=0', audio], { encoding: 'utf8', windowsHide: true });
+      if (stream.trim() !== 'audio') throw new Error('참조 음원에 오디오 트랙이 없습니다: ' + source);
+      entry.sha256 = fileHash(audio);
+    }
+    return entry;
+  });
+}
 
 export function cutInput(project, episode, cut, video, seconds) {
   if (![episode, cut].every(n => Number.isSafeInteger(n) && n > 0)) throw new Error('회차와 컷 번호를 확인하세요.');
@@ -23,6 +49,8 @@ export function cutInput(project, episode, cut, video, seconds) {
   if (JSON.stringify(refs) !== JSON.stringify(shot.references)) throw new Error('인계본의 참조 목록과 제출할 목록이 다릅니다.');
   for (const ref of refs) if (!statSync(projectFile(project, ref), { throwIfNoEntry: false })?.isFile()) throw new Error('참조 이미지를 준비하세요: ' + ref);
   const result = { episode, cut, prompt, references: refs, previousCut: shot.previousCut };
+  const voices = recurringVoices(project, plan.shots, shot);
+  if (voices.length) result.voices = voices;
   if (shot.previousCut === null) {
     if (video !== undefined || seconds !== undefined) throw new Error('독립 컷에는 이전 프레임을 연결하지 않습니다.');
     return result;

@@ -914,6 +914,33 @@ test('H06 · 손상 ZIP과 잘못된 ZIP 경로를 작품 밖에 풀지 않는�
   assert.ok(receiveHiggsfield(p.folder, loose).received);
 });
 
+test('같은 화자의 다음 컷을 제출하기 전에 공통 음원 또는 후시녹음 인계를 확인한다', t => {
+  const p = project(t);
+  const beats = p.script.episodes[0].scenes[0].flow;
+  beats[4].speaker = beats[2].speaker;
+  p.json('script.json', p.script);
+  const step = p.advance();
+  const plan = readJson(p.path(dir + 'handoff.json'));
+  const speaker = plan.shots.find(row => row.cut === 3).lines[0].speaker;
+  const prior = p.path('앞장면.mp4');
+  video(prior, 'blue', 1);
+  const previousArgs = cut => plan.shots.find(row => row.cut === cut).previousCut === null ? [] : [prior, '0.2'];
+  receipt(p, step, { lastStage: 'planned', cuts: plan.shots.map(({ cut }) => ({ cut, status: 'unsubmitted' })) });
+  const claim = () => JSON.parse(execFileSync(process.execPath, [join(root, 'scripts/higgsfield-generation.mjs'), p.folder,
+    'claim', '3', step.receiptExpected.version, projectUrl, '--previous', ...previousArgs(3)], { encoding: 'utf8', stdio: 'pipe' }));
+  assert.equal(cutInput(p.folder, 1, 1).voices, undefined);
+  assert.throws(claim, /배역음성\.json/);
+  const setVoice = (method, source) => p.json('배역음성.json', { [speaker]: { method, source } });
+  setVoice('참조 음원', '배역.m4a');
+  assert.throws(claim, /참조 음원을 준비/);
+  execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'sine=d=0.1', p.path('배역.m4a')]);
+  assert.equal(cutInput(p.folder, 1, 3, ...previousArgs(3)).voices[0].sha256, fileHash(p.path('배역.m4a')));
+  setVoice('고정 보이스', 'test-model/voice-1');
+  assert.deepEqual(cutInput(p.folder, 1, 3, ...previousArgs(3)).voices, cutInput(p.folder, 1, 4, ...previousArgs(4)).voices);
+  setVoice('후시녹음', '배역 A 녹음 테이크');
+  assert.deepEqual(claim().input.voices, [{ speaker, method: '후시녹음', source: '배역 A 녹음 테이크' }]);
+});
+
 test('감독의 연결 지시와 실제 앞 프레임이 맞아야 종속 컷을 선점한다', t => {
   const p = project(t);
   const [first] = p.board.episodes[0].segments[0].cuts;
