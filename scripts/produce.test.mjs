@@ -113,6 +113,7 @@ test('기존 회차의 교체 검토는 지정한 담당만 순서대로 호출�
   assert.equal(director.stage, '담당 재검토');
   assert.equal(director.crew.task.role, 'director');
   assert.equal(director.crew.task.dispatch, 'followup_task');
+  assert.ok(director.crew.task.reviewChecklist.some(check => check.includes('카메라')));
   assert.equal(director.crew.task.scope, scope);
   assert.ok(director.crew.task.inputs.includes('storyboard.json'));
   assert.ok(director.crew.task.inputs.some(file => file.endsWith('/연출설계.md')));
@@ -203,6 +204,7 @@ test('대본 접수부터 요청 재개와 합본 전달까지', t => {
   for (const role of ['writer', 'director', 'builder']) {
     const { crew } = advance();
     assert.equal(crew.task.role, role);
+    assert.ok(crew.task.reviewChecklist.length > 0);
     if (role === 'builder') assert.deepEqual(crew.task.optionalOutputs, ['배역음성.json']);
     for (const file of crew.task.outputs) {
       mkdirSync(dirname(path(file)), { recursive: true });

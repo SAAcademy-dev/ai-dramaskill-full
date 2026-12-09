@@ -34,13 +34,23 @@ test('crew는 승인한 회차에서 역할별 입력을 제한하고 질문과 
   put(design, 'S1 정적과 금속음');
   const builder = crew().task;
   assert.deepEqual(builder.inputs, [story, design]);
-  for (const task of [author, director, builder]) {
+  const expectedChecks = {
+    writer: ['화자', '소지자', '미확인'],
+    director: ['인원수', '카메라', '내부 전환'],
+    builder: ['첨부', '내부 전환', '승인'],
+  };
+  for (const task of [outline, author, director, builder]) {
     assert.equal(task.fork_turns, 'none');
-    assert.ok(existsSync(new URL('../' + task.instructions, import.meta.url)));
+    const document = readFileSync(new URL('../' + task.instructions, import.meta.url), 'utf8');
+    for (const term of expectedChecks[task.role]) {
+      assert.ok(task.reviewChecklist.some(check => check.includes(term)));
+    }
+    assert.ok(task.reviewChecklist.every(check => document.includes('- ' + check)));
   }
   put(builder.questions.director, 'S1에서 소리가 들리나요?');
   const review = crew().task;
   assert.equal(review.role, 'director');
+  assert.deepEqual(review.reviewChecklist, director.reviewChecklist);
   assert.deepEqual(review.outputs, [design]);
   assert.ok(review.inputs.includes(builder.questions.director));
   put(design, 'S1 금속음 후 정적');
