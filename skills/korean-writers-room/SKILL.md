@@ -5,7 +5,7 @@ description: 한국어 숏드라마를 작가·감독·구현 담당 하위 세�
 
 상위 세션은 [역할별 파일 인계](../../docs/korean-writers-room.md#역할별-파일-인계)를 읽고 `node "<플러그인 폴더>/scripts/produce.mjs" "<작품 폴더>" --writers-room crew`로 시작합니다. 이 명령은 다음 담당자와 파일을 정합니다. **상위 세션이 실제 하위 에이전트를 호출**합니다. 인계를 맡은 하위 에이전트는 지정된 역할 문서만 따르고 다시 위임하지 않습니다.
 
-- `task`가 나오면 요청 범위 안에서 역할별로 한 번씩 `spawn_agent`를 호출합니다. `task.fork_turns`, `task.model`, `task.reasoning_effort`를 그대로 전달합니다. 새 하위 세션의 기본값은 GPT-6.2 Sol, 낮음, 이전 대화 제외입니다. 같은 회차·역할의 수정은 기존 담당자에게 `followup_task`로 전달합니다. 이미 제작한 영상의 연출이나 음성을 수정할 때는 [담당 재검토](../../WORKFLOW.md#기존-작품의-담당-재검토)로 돌아가 대상 역할을 지정합니다. 이전 담당자가 끝난 뒤 산출물을 읽고 같은 명령을 다시 실행합니다. 사용자 소유 채팅 생성과 병렬 선행 작업은 피합니다.
+- `task`가 나오면 요청 범위 안에서 역할별로 한 번씩 `spawn_agent`를 호출합니다. `task.fork_turns`, `task.model`, `task.reasoning_effort`를 그대로 전달합니다. 새 하위 세션의 기본값은 GPT-6.2 Sol, 낮음, 이전 대화 제외입니다. 같은 회차·역할의 수정은 기존 담당자에게 `followup_task`로 전달합니다. **Claude Code에서는** `spawn_agent` 대신 Agent 도구의 `subagent_type`으로 `ai-drama-kit:drama-writer`, `ai-drama-kit:drama-director`, `ai-drama-kit:drama-builder`를 호출하고 프롬프트에 `crew.task` 전체(JSON)와 플러그인 폴더를 넣습니다. GPT 모델·`fork_turns` 값은 무시합니다. `followup_task`는 기존 담당 에이전트에 SendMessage로 이어 맡기고, 없으면 같은 역할 에이전트를 새로 호출합니다. 이미 제작한 영상의 연출이나 음성을 수정할 때는 [담당 재검토](../../WORKFLOW.md#기존-작품의-담당-재검토)로 돌아가 대상 역할을 지정합니다. 이전 담당자가 끝난 뒤 산출물을 읽고 같은 명령을 다시 실행합니다. 사용자 소유 채팅 생성과 병렬 선행 작업은 피합니다.
 - 이야기판 승인 전에는 사용자의 선택과 피드백을 작가에게 전달합니다. 승인한 현재 판본에만 `--approve-outline "<outlineId>"`를 붙입니다. 기획만 맡으면 이야기판, 소설만 맡으면 소설, 연출까지만 맡으면 연출설계에서 마칩니다. 기존 촬영대본·장부·컷패킷 형식을 요청했거나 해당 파일로 진행 중이면 아래 개별 단계를 따릅니다.
 - `제작 전 검수`에서 파일을 대조한 후 영상 요청이 있으면 [실제 제작 절차](../../docs/korean-writers-room.md#제작-전-대조와-영상-검수)로 넘어갑니다. 작가실 명령과 하위 세션은 로컬 텍스트만 다룹니다.
 

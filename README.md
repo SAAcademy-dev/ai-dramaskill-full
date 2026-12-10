@@ -11,6 +11,8 @@ codex plugin marketplace add SAAcademy-dev/ai-dramaskill --ref main
 codex plugin add ai-drama-kit@ai-dramaskill
 ```
 
+Claude Code에서는 `/plugin install ai-drama-kit --marketplace SAAcademy-dev/ai-dramaskill`로 설치합니다. [Claude Code에서 쓰기](docs/plugin-install.md#claude-code에서-쓰기)
+
 Codex에서 **작품을 저장할 폴더**를 열고 새 채팅을 시작하세요. 훅 검토가 나타나면 **AI 숏드라마 제작 키트**의 훅을 확인하고 승인하세요. [설치와 필요한 도구](docs/plugin-install.md#첫-설치)
 
 대본은 채팅에 붙여넣거나 첨부하면 바로 시작합니다. 원하는 작업 범위나 편집 지시가 있으면 함께 적으세요.
@@ -133,8 +135,9 @@ codex plugin add ai-drama-kit@ai-dramaskill
 
 ## 플러그인 버전별 업데이트 내역
 
-Codex용 제작 키트의 최신 버전은 **0.1.18**입니다.
+Codex용 제작 키트의 최신 버전은 **0.1.19**입니다.
 
+- **0.1.19 · Claude Code 지원** · 같은 플러그인을 Claude Code에서도 설치해 쓸 수 있습니다. 역할 분담은 Claude Code 하위 에이전트로, Higgsfield 연결은 `/mcp`로 진행합니다. [Claude Code에서 쓰기](docs/plugin-install.md#claude-code에서-쓰기)
 - **0.1.18 · 기본 영상 모델 Kling 4.0 Flash** · 컷별 영상의 기본 모델을 Kling 4.0 Flash로 바꿔 같은 회차의 생성 비용을 크게 줄였습니다. [단계별 명령어와 실제 화면](docs/student-commands.md)
 - **0.1.17 · Higgsfield MCP 기본 경로** · 컷별 영상 생성을 Higgsfield MCP 도구로 진행합니다. 접수 이력 조회·견적·제출·결과 수신을 MCP로 처리하고 브라우저나 computer use로 화면을 조작하지 않습니다. 유료 컷은 회차 생성 한도를 받은 뒤 한 컷씩 제출합니다. [MCP 컷 생성 절차](skills/make-drama/references/higgsfield-mcp.md) · [계정 연결](docs/plugin-install.md#higgsfield-계정-연결) · [단계별 명령어](docs/student-commands.md)
 - **0.1.16 · 담당자별 검토사항 전달** · 새 작업과 재검토를 맡길 때 해당 담당자의 검토 목록이 작업 지시에 포함됩니다. [역할별 검토사항](docs/korean-writers-room.md#역할별-파일-인계)

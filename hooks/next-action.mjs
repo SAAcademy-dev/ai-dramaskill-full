@@ -6,12 +6,17 @@ import { lessonModel, nextLesson } from '../scripts/student-lesson.mjs';
 
 const footer = '**다음에 할 일** ·';
 const label = /다음에\s*할\s*일/g;
-const crew = '새 숏드라마 제작의 상위 세션은 먼저 받은 원문을 작품 폴더에 보존하고 플러그인의 scripts/produce.mjs를 실행하세요. 작가 → 감독 → 구현 담당은 반환된 crew.task 순서대로 spawn_agent로 실제 호출하세요. 각 도구의 스키마에 맞게 작업 이름과 안내를 전달하고 GPT-6.2 Sol, low, 대화 상속 없음(fork_turns="none", 지원되는 경우)을 사용하세요. 하위 담당자는 재위임하지 않습니다.';
+// Claude Code는 CLAUDE_PLUGIN_ROOT만, Codex는 PLUGIN_ROOT를 훅 환경에 넣는다.
+export const claudeCode = Boolean(process.env.CLAUDE_PLUGIN_ROOT) && !process.env.PLUGIN_ROOT;
+const claudeAgents = 'ai-drama-kit:drama-writer, ai-drama-kit:drama-director, ai-drama-kit:drama-builder';
+const claudeCrew = '새 숏드라마 제작의 상위 세션은 먼저 받은 원문을 작품 폴더에 보존하고 플러그인의 scripts/produce.mjs를 실행하세요. 작가 → 감독 → 구현 담당은 반환된 crew.task 순서대로 Agent 도구의 subagent_type ' + claudeAgents + '로 실제 호출하세요. 프롬프트에 crew.task 전체(JSON)와 플러그인 폴더 경로를 넣고, 앞 대화는 넘기지 마세요. 하위 담당자는 재위임하지 않습니다.';
+const codexCrew = '새 숏드라마 제작의 상위 세션은 먼저 받은 원문을 작품 폴더에 보존하고 플러그인의 scripts/produce.mjs를 실행하세요. 작가 → 감독 → 구현 담당은 반환된 crew.task 순서대로 spawn_agent로 실제 호출하세요. 각 도구의 스키마에 맞게 작업 이름과 안내를 전달하고 GPT-6.2 Sol, low, 대화 상속 없음(fork_turns="none", 지원되는 경우)을 사용하세요. 하위 담당자는 재위임하지 않습니다.';
+const crew = claudeCode ? claudeCrew : codexCrew;
 const guidance = '제작 채팅의 마지막 줄은 ' + footer
   + ' 현재 단계의 구체적인 행동 하나로 끝내세요. 사용자가 수업 단계의 종료점이나 확인 대기를 지정했으면 그때 필요한 확인 또는 다음 명령을 안내하세요. 그 외에는 최신 제작 명령의 student.next를 사용하세요.';
 
 const roles = { writer: '작가', director: '감독', builder: '구현 담당' };
-const revision = '기존 작품의 연출·대사·음성·테이크를 바꾸는 요청이면 제작요청.md에 담당 재검토와 재검토 범위를 적고 scripts/produce.mjs를 실행하세요. 반환된 역할의 기존 담당자에게 followup_task로 맡기고 결과를 확인하세요. 목소리 교체는 감독이 연기와 연결을 판정하고 구현 담당이 음원과 적용 구간을 인계합니다. 단순 재개는 남은 작업부터 진행하세요.';
+const revision = `기존 작품의 연출·대사·음성·테이크를 바꾸는 요청이면 제작요청.md에 담당 재검토와 재검토 범위를 적고 scripts/produce.mjs를 실행하세요. 반환된 역할의 기존 담당자에게 ${claudeCode ? 'SendMessage로 이어서(세션이 없으면 같은 역할 에이전트를 새로 호출)' : 'followup_task로'} 맡기고 결과를 확인하세요. 목소리 교체는 감독이 연기와 연결을 판정하고 구현 담당이 음원과 적용 구간을 인계합니다. 단순 재개는 남은 작업부터 진행하세요.`;
 const resumeWork = '기존 작품의 제작요청.md, progress.json과 접수 기록부터 읽고 남은 작업을 이어가세요. 기존 제작 경로와 수업 단계의 확인 대기를 유지하세요.';
 const lessonWork = '수업 상태는 작품의 수업메모.md에 다음 수업 단계: N으로 기록하세요. 1단계 작업은 2, 사진 요청은 3, 견적은 4, 한도 승인과 수신은 5로 기록한 뒤 제작 명령을 실행하세요. 5단계 합본 요청이 오면 6으로 업데이트하세요. 응답에서 따옴표나 괄호로 시작하거나 끝나는 어절은 굵게 표시하지 마세요.';
 const lessonHeadings = ['개요', '배역', '장소', '소품', '기준 사진 프롬프트'];
@@ -146,7 +151,7 @@ function run(input) {
       lessonCommand: result?.student?.lessonCommand, preparation: Boolean(result?.student?.preparation),
       pendingRole: result?.stage ? pendingRole : state.pendingRole });
     const dispatch = pendingRole
-      ? `제작 명령이 ${roles[pendingRole]}의 crew.task를 반환했습니다. ${result.crew.task.dispatch === 'followup_task' ? '기존 담당자를 followup_task로 호출하고 세션이 없으면 같은 역할만 새로 여세요.' : '이 턴에서 바로 해당 하위 에이전트를 호출하세요.'} 결과 확인 뒤 제작 명령을 다시 실행하세요. 호출이 실제로 차단되면 역할과 원인을 알려 주세요.\n`
+      ? `제작 명령이 ${roles[pendingRole]}의 crew.task를 반환했습니다. ${result.crew.task.dispatch === 'followup_task' ? (claudeCode ? '기존 담당 에이전트에 SendMessage로 이어서 맡기고 없으면 같은 역할만 새로 호출하세요.' : '기존 담당자를 followup_task로 호출하고 세션이 없으면 같은 역할만 새로 여세요.') : (claudeCode ? `이 턴에서 바로 Agent 도구로 ai-drama-kit:drama-${pendingRole} 하위 에이전트를 호출하세요.` : '이 턴에서 바로 해당 하위 에이전트를 호출하세요.')} 결과 확인 뒤 제작 명령을 다시 실행하세요. 호출이 실제로 차단되면 역할과 원인을 알려 주세요.\n`
       : '';
     const lessonContext = [
       result?.student?.lessonCommand && 'student.lessonCommand를 text 코드 블록에 원문 그대로 싣고 마지막 줄은 student.next를 사용하세요.',

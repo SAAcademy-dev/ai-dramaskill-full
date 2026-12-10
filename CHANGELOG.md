@@ -1,5 +1,11 @@
 # 변경 이력
 
+## 제작 키트 0.1.19 · 2026-12-10
+
+- Claude Code 플러그인으로도 설치할 수 있습니다(`.claude-plugin`). 같은 스킬·훅·Higgsfield MCP를 쓰며, 훅이 Claude Code를 감지해 하위 에이전트 호출·이미지 생성·로그인 안내를 Claude Code 방식으로 바꿉니다.
+- 작가·감독·구현 담당을 Claude Code 하위 에이전트(`agents/drama-writer.md` 등)로 추가했습니다. 제작 명령의 `crew.task`에 `claudeAgent`가 함께 나옵니다.
+- Higgsfield MCP 설정에 `"type": "http"`를 명시했습니다. Codex에서도 그대로 동작합니다.
+
 ## 제작 키트 0.1.18 · 2026-12-10
 
 - Higgsfield MCP 컷 생성의 기본 영상 모델을 Kling 4.0 Flash(`kling_4_0_flash`, 720p, 3~20초)로 바꿨습니다. 같은 12컷 57초 견적이 Seedance 2.5는 399크레딧, Kling 4.0 Flash는 85.5크레딧이었습니다. 다른 모델은 제작요청.md의 `영상 모델:`에 적으면 그 모델로 견적·제출합니다.

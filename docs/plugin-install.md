@@ -55,6 +55,22 @@ AI 숏드라마 제작 키트로 이 영상을 참고해 숏드라마를 만들�
 
 완성 영상에 편집을 더하려면 MP4와 사용할 음원을 첨부하고 **“중앙 자막 넣고 첨부한 효과음과 배경음악을 대사에 맞춰 붙여 줘.”**라고 보내세요. [Codex에서 자막과 소리 편집하기](../WORKFLOW.md#합본에-자막효과음배경음악-넣기)
 
+## Claude Code에서 쓰기
+
+Claude Code 채팅에서 아래 명령을 한 줄씩 보내세요.
+
+```text
+/plugin marketplace add SAAcademy-dev/ai-dramaskill
+/plugin install ai-drama-kit@ai-dramaskill
+```
+
+Claude Code 2.1.275 이상에서는 `/plugin install ai-drama-kit --marketplace SAAcademy-dev/ai-dramaskill` 한 줄로도 설치됩니다. 설치한 뒤 `/reload-plugins`를 보내거나 새 세션을 여세요.
+
+- **Higgsfield 연결** · 채팅에서 `/mcp`를 열고 `plugin:ai-drama-kit:higgsfield`를 골라 브라우저에서 로그인합니다.
+- **역할 분담** · 작가·감독·구현 담당은 플러그인의 하위 에이전트(`ai-drama-kit:drama-writer`, `drama-director`, `drama-builder`)로 실행됩니다.
+- **기준 사진** · Claude Code에는 이미지 생성 도구가 없어 Higgsfield MCP로 사진을 만듭니다. 사진 비용 견적을 먼저 보여 주고 승인을 받은 뒤 생성합니다.
+- **업데이트** · `/plugin marketplace update ai-dramaskill` 뒤 `/reload-plugins`를 보내세요.
+
 ## 기존 설치를 조직 저장소로 전환
 
 이전에 개인 저장소에서 설치했다면 아래 명령을 한 줄씩 한 번만 실행하세요. 마켓 등록 주소가 바뀌며 작품 폴더는 그대로 사용할 수 있습니다.

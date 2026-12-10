@@ -151,7 +151,7 @@ function higgsfieldMcpMode(project, options) {
 function mcpLogin(step) {
   return { ...step, stage: 'MCP 로그인', actor: 'user', skill: mcpSkill, destination: mcpDestination,
     announcement: 'Higgsfield MCP 로그인이 필요합니다.',
-    next: `터미널에서 codex mcp login higgsfield를 실행해 Higgsfield에 로그인한 뒤 새 Codex 세션에서 “${mcpResume}”라고 보내 주세요.` };
+    next: `Higgsfield에 로그인한 뒤(Codex는 터미널에서 codex mcp login higgsfield, Claude Code는 채팅에서 /mcp) 새 세션에서 “${mcpResume}”라고 보내 주세요.` };
 }
 
 function mcpGeneration(step, project, lesson) {
