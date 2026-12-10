@@ -15,7 +15,7 @@ Higgsfield Create Video 컷 생성의 기본 경로입니다. 제작 명령이 `
 
 | 제작 명령의 stage | 담당 | 할 일 |
 | --- | --- | --- |
-| `장면 목록 확인`·`생성 한도 승인` (`budget` 있음) | 사용자 | `balance`로 잔액을, `estimate_image_cost`와 `estimate_video_cost`로 사진 1장·컷 1개 견적을 받아 `budget`의 장수·컷 수로 곱하고 재생성 여유를 더한 전체 견적을 한 번 보여 줍니다. 승인 금액을 `생성 한도: 120`처럼 적습니다. |
+| `장면 목록 확인`·`생성 한도 승인` (`budget` 있음) | 사용자 | `balance`로 잔액을, `estimate_image_cost`와 `estimate_video_cost`로 사진 1장·클립 1개(`budget.cutSeconds` 길이) 견적을 받아 `budget`의 장수·클립 수로 곱하고 재생성 여유를 더한 전체 견적을 한 번 보여 줍니다. 승인 금액을 `생성 한도: 200`처럼 적습니다. |
 | `참조 이미지` | 에이전트 | 한도 안에서 [기준 사진](#기준-사진)을 만듭니다. |
 | `회차 준비` · `remaining` | 에이전트 | [컷 제출](#컷-제출)로 `generation.batch`를 한 번에 제출합니다. |
 | `회차 준비` · `budget` | 사용자 | 한도를 다 썼습니다. 남은 컷 견적을 보여 주고 늘릴 한도를 받습니다. |
@@ -28,7 +28,7 @@ Higgsfield Create Video 컷 생성의 기본 경로입니다. 제작 명령이 `
 
 ## 모델
 
-기본 모델은 **Seedance 2.5 Flash**(`seedance_2_5_flash`)입니다. 480p, `aspect_ratio: "9:16"`, `mode: "omni_reference"`, `duration` 4~30초 정수, `generate_audio: true`(대사 음성을 함께 생성)를 씁니다. 480p 5초 컷은 약 10크레딧입니다. `medias[].role`은 `start_image`, `end_image`, `image_references`(최대 10), `video_references`(최대 5), `audio_references`(최대 5)입니다. 기준 사진은 `image_references`로 넣습니다.
+기본 모델은 **Seedance 2.5 Flash**(`seedance_2_5_flash`)입니다. 480p, `aspect_ratio: "9:16"`, `mode: "omni_reference"`, `duration` 4~30초 정수, `generate_audio: true`(대사 음성을 함께 생성)를 씁니다. 480p는 초당 약 2크레딧(15초 클립 약 30크레딧)입니다. 컷 하나는 숏 2~4개를 담은 멀티숏 클립(보통 10~20초)입니다. `medias[].role`은 `start_image`, `end_image`, `image_references`(최대 10), `video_references`(최대 5), `audio_references`(최대 5)입니다. 기준 사진은 `image_references`로 넣습니다.
 
 사용자가 다른 모델을 지정하면 `영상 모델: <이름>(<모델 ID>)`로 기록하고 그 모델을 씁니다. 예: Kling 4.0 Flash(`kling_4_0_flash`, `mode: "reference-to-video"`). 역할 이름과 화질 인자는 모델마다 다르므로 `models_explore`(`action: "get"`)로 한 번 확인하고 `higgsfield-mcp-cache.mjs "<작품 폴더>" model <모델 ID> '<JSON>'`으로 저장해 다시 묻지 않습니다. 화질은 `generation.resolution`을 따릅니다.
 

@@ -48,7 +48,7 @@ node {baseDir}/scripts/novel-storyboard.mjs seed script.json --eps 1-3 --aspect 
 
 ## 2. 세그먼트와 컷 작성
 
-[콘티 생성 프롬프트](references/generation-prompt.md)를 읽고 대본에서 각 컷의 시작과 끝을 정합니다. 편집 판단은 [편집 문법](references/editing-grammar.md), 생성 구간 묶기는 [컷 분할](references/storyboard-pass.md)을 필요할 때 봅니다.
+[콘티 생성 프롬프트](references/generation-prompt.md)를 읽고 대본에서 각 컷의 시작과 끝을 정합니다. 세그먼트는 긴 멀티숏 클립입니다(15초당 1개 정도, 보통 10~20초, 숏 2~4개, 한 장소). 편집 판단은 [편집 문법](references/editing-grammar.md), 생성 구간 묶기는 [컷 분할](references/storyboard-pass.md)을 필요할 때 봅니다.
 
 - 컷에는 한국어 콘티 이미지 프롬프트 `frame`, 숏 본문 `shot`, 렌즈·카메라 위치·구도·시선·초점·안정성을 적습니다. 녹화·생성 단계에 이미지를 전달할 때 [키프레임 지침](references/frame.md)을 따릅니다.
 - 세그먼트에는 시작 배치, 환경음, 필요한 경우 음악을 씁니다. 첫 컷의 이미지 `f1.png`를 0.00초에, 이후 이미지를 해당 컷 시점에 맞춥니다.

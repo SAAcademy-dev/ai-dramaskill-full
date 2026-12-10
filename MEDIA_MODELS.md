@@ -32,7 +32,7 @@ node scripts/generate-images.mjs "output/my-drama" --model codex
 
 | 모델 | 모델 ID | 특징 |
 | --- | --- | --- |
-| **Seedance 2.5 Flash**(기본) | `seedance_2_5_flash` | `omni_reference` 모드, 480p, 9:16, 4~30초 정수, `generate_audio: true`로 대사 음성까지 생성. 480p 5초 약 10크레딧. 참조 역할: `start_image`, `end_image`, `image_references`(최대 10), `video_references`(최대 5), `audio_references`(최대 5) |
+| **Seedance 2.5 Flash**(기본) | `seedance_2_5_flash` | `omni_reference` 모드, 480p, 9:16, 4~30초 정수, `generate_audio: true`로 대사 음성까지 생성. 480p 초당 약 2크레딧(5초 약 10, 15초 클립 약 30). 참조 역할: `start_image`, `end_image`, `image_references`(최대 10), `video_references`(최대 5), `audio_references`(최대 5) |
 | Kling 4.0 Flash | `kling_4_0_flash` | `reference-to-video`, 720p, 3~20초. [모델 페이지](https://open.higgsfield.ai/models/kling-video/v4.0-flash/reference-to-video/playground) |
 | Seedance 2.5, Seedance 2.0 Mini, Kling 3.0 Omni 등 | 계정의 `models_explore`로 확인 | 모델마다 길이·화질·역할 이름이 다릅니다. |
 
