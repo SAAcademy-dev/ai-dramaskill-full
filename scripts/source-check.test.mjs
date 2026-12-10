@@ -45,3 +45,16 @@ test('상황 표기 안팎의 실제 화자 대사를 빠짐없이 대조한다'
     where: '대본 끝', expected: '관리인 “켰어요.”', actual: '(대본에서 누락)',
   });
 });
+
+test('각색 원문 첫머리의 상황·메모 줄은 화자 대사로 읽지 않는다', t => {
+  const line = { speaker: '관리인', line: '됐어요.' };
+  for (const note of ['상황: 호텔 레스토랑 별실, 상견례 자리.', '상황 : 호텔 레스토랑 별실.', '**상황:** 호텔 레스토랑 별실.', '메모: 늦게 온 손님이 회장이다.',
+    '[상황] 호텔 레스토랑 별실.', '(상황) 호텔 레스토랑 별실.', '[상황]: 호텔 레스토랑 별실.']) {
+    const check = fixture(t, note + '\n관리인: 됐어요.');
+    assert.equal(check([line], true), undefined, note);
+    assert.equal(check([{ speaker: '수리공', line: '됐어요.' }], true).difference.expected, '관리인 “됐어요.”', note);
+  }
+  // 이름이 설명 낱말로 시작하는 배역의 대사는 그대로 대조한다.
+  const check = fixture(t, '상황실장: 모두 모였습니다.');
+  assert.equal(check([{ speaker: '관리인', line: '됐어요.' }], true).difference.expected, '상황실장 “모두 모였습니다.”');
+});

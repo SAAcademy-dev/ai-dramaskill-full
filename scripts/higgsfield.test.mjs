@@ -503,8 +503,10 @@ test('Higgsfield MCP 경로는 이력 조회·한도·선점·수신을 MCP 도�
   assert.equal(ready.receiptExpected.version, version, '한도와 MCP 상태 기록은 판본을 바꾸지 않는다');
   assert.equal(ready.generation.mode, 'remaining');
   assert.equal(ready.student.actor, 'agent');
-  for (const word of ['1번 컷 하나만', 'generate_video', 'input.prompt', '--mcp', '"provider": "mcp"', '남은 한도 20크레딧'])
+  for (const word of ['1, 2, 3, 4번 컷을 한 번에', 'generate_video', 'input.prompt', 'generation.batch', '"provider": "mcp"', '남은 한도 20크레딧', 'generate_video_batch', '"index": <컷번호>', '접수 이력부터 확인', 'jobs_wait'])
     assert.ok(ready.student.next.includes(word), word + ' · ' + ready.student.next);
+  assert.deepEqual(ready.generation.batch.map(item => item.cut), [1, 2, 3, 4], '앞 컷에 이어지지 않는 미접수 컷은 모두 한 번에 안내한다');
+  assert.ok(ready.generation.batch.every(item => item.claim.includes(`claim ${item.cut} `) && item.claim.endsWith('--mcp') && item.duration > 0));
   await assert.rejects(claim(1), /크레딧을 숫자로/, '--mcp를 빠뜨려도 MCP 작품의 한도 규칙을 적용한다');
   const claimed = JSON.parse((await claim(1, '8', '--mcp')).stdout);
   assert.deepEqual(claimed.cuts, [1]);
@@ -516,7 +518,15 @@ test('Higgsfield MCP 경로는 이력 조회·한도·선점·수신을 MCP 도�
   const second = mcp();
   assert.deepEqual(second.generation.eligibleCuts, [2, 3, 4]);
   assert.deepEqual(second.generation.budget, { limit: 20, reserved: 8, remaining: 12 });
-  assert.match(second.student.next, /2번 컷 하나만/);
+  assert.match(second.student.next, /2, 3, 4번 컷을 한 번에/);
+  // 한 번에 여러 컷을 선점해도 예약 합계가 한도를 넘지 않는다.
+  assert.equal(JSON.parse((await claim(2, '8', '--mcp')).stdout).credits, 8);
+  const batching = mcp();
+  assert.deepEqual(batching.generation.budget, { limit: 20, reserved: 16, remaining: 4 });
+  assert.deepEqual(batching.generation.eligibleCuts, [3, 4], '선점만 하고 아직 기록하지 않은 컷은 다시 안내하지 않는다');
+  await assert.rejects(claim(3, '8', '--mcp'), /남은 한도 4크레딧/);
+  assert.equal(JSON.parse((await claim(3, '4', '--mcp')).stdout).credits, 4);
+  await assert.rejects(claim(4, '1', '--mcp'), /남은 한도 0크레딧/);
 
   for (const cut of [2, 3, 4]) cuts[cut - 1] = { cut, status: 'submitted', provider: 'mcp', requestId: 'mcp-job-0' + cut };
   p.json(first.job, { ...first.receiptExpected, ...first.historyCheck, cuts });
@@ -660,7 +670,8 @@ test('H3 · 실패한 MCP 작업은 접수 증거가 아니고 같은 컷을 새
   assert.deepEqual(retry.generation.eligibleCuts, [1, 2, 3, 4]);
   assert.deepEqual(retry.generation.failedCuts, [1]);
   assert.deepEqual(retry.generation.budget, { limit: 20, reserved: 8, remaining: 12 }, '실패한 시도의 예약은 남겨 과금 확인 전 중복 차감을 막는다');
-  assert.match(retry.student.next, /1번 컷 하나만.*다시 제출/);
+  assert.match(retry.student.next, /1, 2, 3, 4번 컷을 한 번에.*1번 컷은 이전 작업이 실패해 새 견적으로 다시 제출/);
+  assert.ok(retry.generation.batch.find(item => item.cut === 1).retry);
   await assert.rejects(claim(retry, 1, '13', '--mcp'), /남은 한도 12크레딧/);
   JSON.parse((await claim(retry, 1, '8', '--mcp')).stdout);
   const pending = p.withoutBrowser(0, '--higgsfield-mcp');
@@ -692,6 +703,31 @@ test('M1 · 종속 컷의 MCP 안내는 앞 컷 결과를 먼저 받고 --previo
   assert.ok(ready.student.next.includes(`duration ${Math.ceil(seconds)}`));
   const claimed = JSON.parse((await claim(first, 2, '8', '--mcp', '--previous', p.path(inbox + '01.mp4'), '0.5')).stdout);
   assert.equal(claimed.input.previousCut, 1);
+});
+
+test('M1b · 앞 컷에 이어지는 컷만 기다리고 나머지 미접수 컷은 한 번에 안내한 뒤 앞 컷 수신 후 풀어 준다', async t => {
+  const { p, request, claim, record } = mcpProject(t);
+  p.board.episodes[0].segments[0].cuts[1].continuesFromPrevious = true;
+  p.json('storyboard.json', p.board);
+  request('생성 한도: 40', 'Higgsfield MCP: 연결됨');
+  const first = p.withoutBrowser(0, '--higgsfield-mcp');
+  const cuts = [1, 2, 3, 4].map(cut => ({ cut, status: 'unsubmitted', provider: 'mcp' }));
+  record(first, cuts);
+  const batch = p.withoutBrowser(0, '--higgsfield-mcp');
+  assert.deepEqual(batch.generation.batch.map(item => item.cut), [1, 3, 4]);
+  assert.match(batch.student.next, /1, 3, 4번 컷을 한 번에.*2번 컷은 앞 컷 결과 MP4를 받은 뒤/);
+  for (const cut of [1, 3, 4]) JSON.parse((await claim(first, cut, '8', '--mcp')).stdout);
+  for (const cut of [1, 3, 4]) cuts[cut - 1] = { cut, status: 'submitted', provider: 'mcp', requestId: 'mcp-job-0' + cut };
+  record(first, cuts);
+  const waiting = p.withoutBrowser(0, '--higgsfield-mcp');
+  assert.equal(waiting.generation.batch, undefined);
+  assert.match(waiting.student.next, /2번 컷은 1번 컷의 실제 마지막 화면에서 이어집니다.*jobs_wait/);
+  video(p.path(inbox + '01.mp4'), 'blue', 1);
+  const released = p.withoutBrowser(0, '--higgsfield-mcp');
+  assert.deepEqual(released.generation.batch.map(item => item.cut), [2]);
+  assert.equal(released.generation.batch[0].previousCut, 1);
+  assert.ok(released.student.next.includes(`claim 2 `) && released.student.next.includes('--previous'), released.student.next);
+  assert.deepEqual(released.generation.budget, { limit: 40, reserved: 24, remaining: 16 });
 });
 
 test('M2 · MCP 작품은 클립 대조·편집·준비 확인에서 브라우저 입력 skill과 화면 요청을 쓰지 않는다', t => {

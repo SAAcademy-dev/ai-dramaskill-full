@@ -24,3 +24,9 @@ test('장면 목록: 설정 줄과 메모 칸은 대사로 세지 않는다', ()
   const tidy = sceneList('## 장면 1 · 사무실\n(가방을 닦는다)\n## 장면 2 · 사무실\n팀장: 제 권리거든요\n\n## 메모\n젊은여자: (설정)\n');
   assert.deepEqual(tidy.map(s => s.lines), [[], ['팀장: 제 권리거든요']]);
 });
+
+test('장면 목록: 각색 원문 첫머리의 상황·메모 줄은 대사로 세지 않는다', () => {
+  const scenes = sceneList('상황: 호텔 레스토랑 별실, 상견례 자리.\n메모: 늦게 온 손님이 회장이다.\n\n01 늦는 사돈 타박\n정숙: 바깥양반은 아직이신가 봐요.\n');
+  assert.deepEqual(scenes, [{ title: '01 늦는 사돈 타박', lines: ['정숙: 바깥양반은 아직이신가 봐요.'] }]);
+  assert.deepEqual(sceneList('상황: 호텔 레스토랑 별실.\n정숙: 아직이신가 봐요.\n'), [{ title: '장면 1', lines: ['정숙: 아직이신가 봐요.'] }]);
+});
