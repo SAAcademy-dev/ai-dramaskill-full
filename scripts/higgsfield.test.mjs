@@ -425,6 +425,282 @@ test('자동 제작은 회차의 승인 한도 안에서 미접수 컷의 비용
   await assert.rejects(claim(4, '7'), /제작 모드를 자동으로/);
 });
 
+test('Higgsfield MCP 경로는 이력 조회·한도·선점·수신을 MCP 도구로 안내하고 브라우저 입력을 쓰지 않는다', async t => {
+  const p = project(t);
+  for (const cut of p.board.episodes[0].segments[0].cuts) cut.continuesFromPrevious = false;
+  p.json('storyboard.json', p.board);
+  const request = (...lines) => p.write('제작요청.md', ['경로: Higgsfield', ...lines].join('\n'));
+  const mcp = (code = 0) => p.withoutBrowser(code, '--higgsfield-mcp');
+  request();
+  const first = mcp();
+  assert.equal(first.stage, '영상 생성');
+  assert.equal(first.skill, 'higgsfield-mcp');
+  assert.equal(first.student.actor, 'agent', 'MCP가 연결되면 이력 조회를 수강생에게 넘기지 않는다');
+  assert.match(first.next, /show_generations/);
+  assert.doesNotMatch(first.next + first.destination, /Assets|화면을 보내|https:\/\/higgsfield\.ai\/ai\/video/);
+  assert.match(first.destination, /computer use로 입력하지 않습니다/);
+
+  const version = first.receiptExpected.version;
+  const url = first.historyCheck.projectUrl;
+  const cuts = [1, 2, 3, 4].map(cut => ({ cut, status: 'unsubmitted', provider: 'mcp' }));
+  p.json(first.job, { ...first.receiptExpected, ...first.historyCheck, cuts });
+  const budget = mcp();
+  assert.equal(budget.generation.mode, 'budget', 'MCP는 자동 모드가 아니어도 회차 한도부터 받는다');
+  assert.equal(budget.student.actor, 'user');
+  assert.match(budget.student.next, /크레딧 한도를 채팅에/);
+  assert.match(budget.generation.next, /estimate_video_cost/);
+
+  const run = promisify(execFile);
+  const claim = (cut, credits, ...flags) => run(process.execPath, [join(root, 'scripts/higgsfield-generation.mjs'), p.folder, 'claim',
+    String(cut), version, url, ...(credits === undefined ? [] : [credits]), ...flags], { encoding: 'utf8' });
+  await assert.rejects(claim(1, '8', '--mcp'), /크레딧 한도를 먼저/);
+
+  request('생성 한도: 20', 'Higgsfield MCP: 연결됨');
+  const ready = mcp();
+  assert.equal(ready.receiptExpected.version, version, '한도와 MCP 상태 기록은 판본을 바꾸지 않는다');
+  assert.equal(ready.generation.mode, 'remaining');
+  assert.equal(ready.student.actor, 'agent');
+  for (const word of ['1번 컷 하나만', 'generate_video', 'input.prompt', '--mcp', '"provider": "mcp"', '남은 한도 20크레딧'])
+    assert.ok(ready.student.next.includes(word), word + ' · ' + ready.student.next);
+  await assert.rejects(claim(1), /크레딧을 숫자로/, '--mcp를 빠뜨려도 MCP 작품의 한도 규칙을 적용한다');
+  const claimed = JSON.parse((await claim(1, '8', '--mcp')).stdout);
+  assert.deepEqual(claimed.cuts, [1]);
+  assert.equal(claimed.credits, 8);
+  assert.ok(claimed.input.prompt);
+
+  cuts[0] = { cut: 1, status: 'submitted', provider: 'mcp', requestId: 'mcp-job-01' };
+  p.json(first.job, { ...first.receiptExpected, ...first.historyCheck, cuts });
+  const second = mcp();
+  assert.deepEqual(second.generation.eligibleCuts, [2, 3, 4]);
+  assert.deepEqual(second.generation.budget, { limit: 20, reserved: 8, remaining: 12 });
+  assert.match(second.student.next, /2번 컷 하나만/);
+
+  for (const cut of [2, 3, 4]) cuts[cut - 1] = { cut, status: 'submitted', provider: 'mcp', requestId: 'mcp-job-0' + cut };
+  p.json(first.job, { ...first.receiptExpected, ...first.historyCheck, cuts });
+  const waiting = mcp();
+  assert.equal(waiting.generation.mode, 'wait');
+  assert.match(waiting.student.next, /jobs_wait/);
+  assert.match(waiting.student.next, /clips\/higgsfield\/<두 자리 컷 번호>\.mp4/);
+
+  request('생성 한도: 20', 'Higgsfield MCP: 로그인 필요');
+  const login = p.withoutBrowser();
+  assert.equal(login.stage, 'MCP 로그인');
+  assert.equal(login.student.actor, 'user');
+  assert.match(login.student.next, /codex mcp login higgsfield/);
+  request('생성 한도: 20', 'Higgsfield MCP: 사용 안 함');
+  assert.notEqual(mcp().skill, 'higgsfield-mcp', '사용자가 MCP를 끄면 기존 경로로 돌아간다');
+});
+
+// MCP 결함 회귀 시험의 공통 준비. 독립 컷 여부와 한도를 바꿔 가며 같은 작품을 쓴다.
+function mcpProject(t, { independent = true } = {}) {
+  const p = project(t);
+  if (independent) for (const cut of p.board.episodes[0].segments[0].cuts) cut.continuesFromPrevious = false;
+  p.json('storyboard.json', p.board);
+  const request = (...lines) => p.write('제작요청.md', ['경로: Higgsfield', ...lines].join('\n') + '\n');
+  const run = promisify(execFile);
+  const claim = (step, cut, ...rest) => run(process.execPath, [join(root, 'scripts/higgsfield-generation.mjs'), p.folder, 'claim',
+    String(cut), step.receiptExpected.version, step.historyCheck?.projectUrl ?? step.generation.projectUrl, ...rest], { encoding: 'utf8' });
+  const record = (step, cuts) => p.json(step.job, { ...step.receiptExpected, projectUrl: 'https://higgsfield.ai/ai/video', lastStage: 'planned', historyChecked: true, cuts });
+  return { p, request, claim, record };
+}
+
+test('H2 · 제작요청.md의 Higgsfield MCP 줄과 MCP 접수 기록이 플래그 없이도 MCP 경로와 한도를 유지한다', async t => {
+  const { p, request, claim, record } = mcpProject(t);
+  request('생성 한도: 20');
+  const first = p.withoutBrowser(0, '--higgsfield-mcp');
+  assert.match(p.text('제작요청.md'), /^Higgsfield MCP: 연결됨$/m, '--higgsfield-mcp가 오면 연결됨을 기록한다');
+  assert.equal(first.mcp, true);
+  record(first, [1, 2, 3, 4].map(cut => ({ cut, status: 'unsubmitted', provider: 'mcp' })));
+  for (const flags of [[], ['--browser-input']]) {
+    const resumed = p.withoutBrowser(0, ...flags);
+    assert.equal(resumed.skill, 'higgsfield-mcp', '플래그를 빠뜨려도 브라우저 경로로 바뀌지 않는다 ' + flags);
+    assert.deepEqual(resumed.generation.budget, { limit: 20, reserved: 0, remaining: 20 });
+  }
+  await assert.rejects(claim(first, 1), /크레딧을 숫자로/);
+  await assert.rejects(claim(first, 1, '30'), /남은 한도 20크레딧을 넘습니다.*한도를 늘릴지/);
+  // 줄을 지워도 MCP 접수 기록이 있으면 MCP 작품이다.
+  request('생성 한도: 20');
+  assert.equal(p.withoutBrowser().skill, 'higgsfield-mcp');
+  const claimed = JSON.parse((await claim(first, 1, '8')).stdout);
+  assert.equal(claimed.credits, 8, '--mcp 없는 선점도 같은 한도에서 비용을 예약한다');
+  assert.deepEqual(p.withoutBrowser(0, '--higgsfield-mcp').generation.budget, { limit: 20, reserved: 8, remaining: 12 });
+  // 로그인 대기 상태는 MCP 도구가 보이는 실행에서 연결됨으로 바뀐다. 사용 안 함은 그대로 둔다.
+  request('생성 한도: 20', 'Higgsfield MCP: 연결 안 됨');
+  assert.equal(p.withoutBrowser().stage, 'MCP 로그인');
+  p.withoutBrowser(0, '--higgsfield-mcp');
+  assert.match(p.text('제작요청.md'), /^Higgsfield MCP: 연결됨$/m);
+  request('생성 한도: 20', 'Higgsfield MCP: 사용 안 함');
+  const browser = p.withoutBrowser(0, '--higgsfield-mcp');
+  assert.match(p.text('제작요청.md'), /^Higgsfield MCP: 사용 안 함$/m);
+  assert.notEqual(browser.skill, 'higgsfield-mcp');
+  assert.equal(browser.mcp, undefined);
+});
+
+test('H2 · MCP 줄이 없는 브라우저 작품은 기존 경로와 한도 규칙이 그대로다', async t => {
+  const { p, request, claim, record } = mcpProject(t);
+  request();
+  const first = p.advance();
+  assert.equal(first.skill, 'drama-browser-input');
+  assert.equal(first.mcp, undefined);
+  assert.doesNotMatch(p.text('제작요청.md'), /Higgsfield MCP/);
+  record(first, [1, 2, 3, 4].map(cut => ({ cut, status: 'unsubmitted' })));
+  const step = p.withoutBrowser();
+  assert.equal(step.generation.budget, undefined);
+  assert.match(step.student.next, /제출 전 화면을 보내/);
+  await assert.rejects(claim(first, 1, '8'), /제작 모드를 자동으로/);
+});
+
+test('H1·M5·L6 · MCP 이력 조회와 로그인 안내는 전체 이력과 재개 문장을 쓰고 안내를 한 번만 만든다', t => {
+  const { p, request } = mcpProject(t);
+  request();
+  const first = p.withoutBrowser(0, '--higgsfield-mcp');
+  for (const word of ['only_completed false', 'next_cursor', 'type "video"', 'params.prompt', 'failed·nsfw·ip_detected', '미접수로 적지 마세요'])
+    assert.ok(first.student.next.includes(word), word);
+  assert.equal(first.announcement.split(' / 다음 작업 · ')[1], first.next, '안내 문구는 최종 next로 한 번만 만든다');
+  request('Higgsfield MCP: 로그인 필요');
+  const login = p.withoutBrowser();
+  assert.equal(login.stage, 'MCP 로그인');
+  assert.match(login.student.next, /“이어서 만들어줘”/);
+  assert.equal(login.student.announcement, 'Higgsfield MCP 로그인이 필요합니다.');
+  const doc = readFileSync(join(root, 'skills/make-drama/references/higgsfield-mcp.md'), 'utf8');
+  for (const word of ['only_completed', 'next_cursor', 'quote_ref', 'media_confirm', 'unlim_choice', '"auto"', 'timeout_seconds', 'previousCut', '이어서 만들어줘'])
+    assert.ok(doc.includes(word), 'higgsfield-mcp.md · ' + word);
+  assert.doesNotMatch(doc, /continuesFromPrevious|미접수로 기록할 수 있습니다|\.\.\/\.\.\/docs\//);
+});
+
+test('H3 · 실패한 MCP 작업은 접수 증거가 아니고 같은 컷을 새 견적과 한도 안에서 다시 선점한다', async t => {
+  const { p, request, claim, record } = mcpProject(t);
+  request('생성 한도: 20', 'Higgsfield MCP: 연결됨');
+  const first = p.withoutBrowser(0, '--higgsfield-mcp');
+  const cuts = [1, 2, 3, 4].map(cut => ({ cut, status: 'unsubmitted', provider: 'mcp' }));
+  record(first, cuts);
+  JSON.parse((await claim(first, 1, '8', '--mcp')).stdout);
+  cuts[0] = { cut: 1, status: 'submitted', provider: 'mcp', requestId: 'mcp-job-01' };
+  record(first, cuts);
+  assert.deepEqual(p.withoutBrowser(0, '--higgsfield-mcp').generation.eligibleCuts, [2, 3, 4]);
+  cuts[0] = { cut: 1, status: 'nsfw', provider: 'mcp', requestId: 'mcp-job-01' };
+  record(first, cuts);
+  const retry = p.withoutBrowser(0, '--higgsfield-mcp');
+  assert.deepEqual(retry.generation.eligibleCuts, [1, 2, 3, 4]);
+  assert.deepEqual(retry.generation.failedCuts, [1]);
+  assert.deepEqual(retry.generation.budget, { limit: 20, reserved: 8, remaining: 12 }, '실패한 시도의 예약은 남겨 과금 확인 전 중복 차감을 막는다');
+  assert.match(retry.student.next, /1번 컷 하나만.*다시 제출/);
+  await assert.rejects(claim(retry, 1, '13', '--mcp'), /남은 한도 12크레딧/);
+  JSON.parse((await claim(retry, 1, '8', '--mcp')).stdout);
+  const pending = p.withoutBrowser(0, '--higgsfield-mcp');
+  assert.ok(!pending.generation.eligibleCuts.includes(1), '새로 선점한 뒤에는 같은 실패 기록으로 다시 선점하지 않는다');
+  assert.ok(pending.generation.unknownCuts.includes(1));
+  cuts[0] = { cut: 1, status: 'submitted', provider: 'mcp', requestId: 'mcp-job-01b' };
+  record(first, cuts);
+  const resubmitted = p.withoutBrowser(0, '--higgsfield-mcp');
+  assert.ok(resubmitted.generation.submittedCuts.includes(1));
+  assert.deepEqual(resubmitted.generation.eligibleCuts, [2, 3, 4]);
+});
+
+test('M1 · 종속 컷의 MCP 안내는 앞 컷 결과를 먼저 받고 --previous와 컷 길이를 붙여 선점한다', async t => {
+  const { p, request, claim, record } = mcpProject(t, { independent: false });
+  request('생성 한도: 40', 'Higgsfield MCP: 연결됨');
+  const first = p.withoutBrowser(0, '--higgsfield-mcp');
+  const cuts = [1, 2, 3, 4].map(cut => ({ cut, status: 'unsubmitted', provider: 'mcp' }));
+  cuts[0] = { cut: 1, status: 'submitted', provider: 'mcp', requestId: 'mcp-job-01' };
+  record(first, cuts);
+  const waiting = p.withoutBrowser(0, '--higgsfield-mcp');
+  assert.equal(waiting.generation.eligibleCuts[0], 2);
+  assert.match(waiting.student.next, /2번 컷은 1번 컷의 실제 마지막 화면에서 이어집니다.*clips\/higgsfield\/01\.mp4/);
+  assert.doesNotMatch(waiting.student.next, /claim 2/);
+  video(p.path(inbox + '01.mp4'), 'blue', 1);
+  const ready = p.withoutBrowser(0, '--higgsfield-mcp');
+  assert.equal(ready.stage, '회차 준비');
+  const seconds = p.board.episodes[0].segments[0].cuts[1].seconds;
+  assert.ok(ready.student.next.includes(`claim 2 `) && ready.student.next.includes(`--previous "${join(p.folder, inbox + '01.mp4')}"`), ready.student.next);
+  assert.ok(ready.student.next.includes(`duration ${Math.ceil(seconds)}`));
+  const claimed = JSON.parse((await claim(first, 2, '8', '--mcp', '--previous', p.path(inbox + '01.mp4'), '0.5')).stdout);
+  assert.equal(claimed.input.previousCut, 1);
+});
+
+test('M2 · MCP 작품은 클립 대조·편집·준비 확인에서 브라우저 입력 skill과 화면 요청을 쓰지 않는다', t => {
+  const { p, request, record } = mcpProject(t);
+  request('생성 한도: 40', 'Higgsfield MCP: 연결됨');
+  const first = p.withoutBrowser(0, '--higgsfield-mcp');
+  const cuts = [1, 2, 3, 4].map(cut => ({ cut, status: 'submitted', provider: 'mcp', requestId: 'mcp-job-0' + cut }));
+  record(first, cuts);
+  for (const [i, seconds] of [5, 3, 4, 5].entries()) video(p.path(inbox + '0' + (i + 1) + '.mp4'), 'red', seconds);
+  const screen = /화면을 보내|화면을 채팅|스크린샷|My projects|Assets/;
+  const compare = p.withoutBrowser(0, '--higgsfield-mcp');
+  assert.equal(compare.stage, '클립 대조');
+  assert.equal(compare.skill, 'make-drama');
+  assert.doesNotMatch(compare.student.next, screen);
+  p.json(compare.file, compare.confirmation);
+  const check = p.withoutBrowser();
+  assert.equal(check.stage, '준비 상태 확인');
+  assert.equal(check.skill, 'higgsfield-mcp');
+  assert.equal(check.student.actor, 'agent');
+  assert.match(check.student.next, /jobs_wait/);
+  assert.doesNotMatch(check.student.next + check.destination, screen);
+  record(first, cuts.map(row => ({ ...row, status: 'ready' })));
+  const edit = p.withoutBrowser();
+  assert.equal(edit.stage, '클립 편집');
+  assert.equal(edit.skill, 'make-drama', '클립 편집은 작품 폴더에서 처리한다');
+  assert.doesNotMatch(edit.student.next, screen);
+  p.json(inbox + '편집구간.json', { '01': { sourceIn: 0, sourceOut: 3 } });
+  const after = p.withoutBrowser();
+  assert.notEqual(after.skill, 'drama-browser-input');
+  assert.equal(after.stage, '검수 대기', after.stage + ' ' + after.next);
+  // 합본 뒤 접수 기록을 잃으면 화면 대신 MCP 이력 조회로 접수를 복구한다.
+  rmSync(p.path(job));
+  const lost = p.withoutBrowser();
+  assert.equal(lost.stage, '접수 확인');
+  assert.equal(lost.skill, 'higgsfield-mcp');
+  assert.equal(lost.student.actor, 'agent');
+  assert.match(lost.student.next, /show_generations/);
+  assert.doesNotMatch(lost.student.next + lost.destination, /화면을 보내|My projects|higgsfield\.ai\/short-drama/);
+});
+
+test('M2 · MCP 작품의 회차 기록이 사라지면 화면 대신 MCP 이력 조회부터 다시 한다', t => {
+  const { p, request, record } = mcpProject(t);
+  request('생성 한도: 40', 'Higgsfield MCP: 연결됨');
+  const first = p.withoutBrowser(0, '--higgsfield-mcp');
+  record(first, [1, 2, 3, 4].map(cut => ({ cut, status: 'submitted', provider: 'mcp', requestId: 'mcp-job-0' + cut })));
+  video(p.path(inbox + '01.mp4'), 'red', 3);
+  p.withoutBrowser(0, '--higgsfield-mcp');
+  rmSync(p.path(job));
+  const lost = p.withoutBrowser();
+  assert.equal(lost.skill, 'higgsfield-mcp', '접수 기록이 없어도 제작요청.md의 줄로 MCP 경로를 유지한다');
+  assert.equal(lost.student.actor, 'agent');
+  assert.match(lost.student.next, /show_generations/);
+  assert.doesNotMatch(lost.student.next + lost.destination, /화면을 보내|My projects|Assets|higgsfield\.ai\/short-drama/);
+});
+
+test('M2 · MCP 작품이 Short Drama 화면 단계에 있으면 브라우저로 넘기지 않고 이어갈 경로를 묻는다', t => {
+  const p = project(t);
+  p.request('Higgsfield MCP: 연결됨');
+  const step = p.withoutBrowser();
+  assert.equal(step.stage, 'MCP 경로 확인', step.stage);
+  assert.equal(step.skill, 'higgsfield-mcp');
+  assert.equal(step.student.actor, 'user');
+  assert.match(step.student.next, /브라우저로 이어갈지.*Higgsfield MCP로/);
+  assert.doesNotMatch(step.student.next, /화면을 보내|스크린샷/);
+  p.request('Higgsfield MCP: 사용 안 함');
+  assert.equal(p.advance().skill, 'drama-browser-input', '사용자가 MCP를 끄면 기존 브라우저 경로를 쓴다');
+});
+
+test('M4 · 단위가 붙은 한도를 숫자로 읽고 한도를 다 쓰면 사용자에게 증액을 묻는다', async t => {
+  const { p, request, claim, record } = mcpProject(t);
+  request('생성 한도: 1,000크레딧', 'Higgsfield MCP: 연결됨');
+  const first = p.withoutBrowser(0, '--higgsfield-mcp');
+  record(first, [1, 2, 3, 4].map(cut => ({ cut, status: 'unsubmitted', provider: 'mcp' })));
+  const parsed = p.withoutBrowser(0, '--higgsfield-mcp');
+  assert.equal(parsed.generation.mode, 'remaining');
+  assert.equal(parsed.generation.budget.limit, 1000);
+  request('생성 한도: 8 크레딧', 'Higgsfield MCP: 연결됨');
+  JSON.parse((await claim(first, 1, '8크레딧', '--mcp')).stdout);
+  const spent = p.withoutBrowser(0, '--higgsfield-mcp');
+  assert.equal(spent.generation.budget.remaining, 0);
+  assert.equal(spent.student.actor, 'user');
+  assert.match(spent.student.next, /생성 한도 8크레딧을 모두 썼습니다.*늘릴 한도를 채팅에/);
+  assert.match(spent.generation.next, /estimate_video_cost/);
+});
+
 test('Higgsfield는 지정한 화질로 이력을 대조하고 미접수 컷만 생성 대상으로 돌려준다', t => {
   const pending = [1, 2, 3, 4].map(cut => ({ cut, status: 'unsubmitted' }));
   const accepted = [
