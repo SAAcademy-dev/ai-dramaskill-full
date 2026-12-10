@@ -105,12 +105,18 @@ export function preparationSummary(project) {
     const prompt = line(item?.image?.[key] || item?.image?.prompt);
     return prompt ? [`- ${kind} · ${line(item.name)}\n\x60\x60\x60text\n${prompt}\n\x60\x60\x60`] : [];
   });
-  const source = existsSync(join(project, 'source.txt')) ? readText(join(project, 'source.txt')) : '';
+  // 작가가 형식을 정리한 확정 대본이 있으면 그 장면 구분을 쓴다.
+  const tidy = join(project, '작가실/확정대본/대본.md');
+  const source = existsSync(tidy) ? readText(tidy) : existsSync(join(project, 'source.txt')) ? readText(join(project, 'source.txt')) : '';
   const sceneItems = sceneList(source);
   const reference = existsSync(join(project, 'reference.json')) ? read('reference.json') : undefined;
   const sceneRows = sceneItems.length ? sceneItems.flatMap((scene, i) => [`${i + 1}. ${line(scene.title)}`,
     ...(scene.lines.length ? scene.lines.map(text => `   - ${line(text)}`) : ['   - 대사 없음'])]) : ['- 원문에서 장면 제목과 대사를 찾지 못했습니다. source.txt를 열어 장면을 확인하세요.'];
-  const cutCount = Array.isArray(reference?.cuts) ? `참고 영상 컷 수: ${reference.cuts.length}개. 콘티 컷 수는 이 흐름을 따라 정합니다.` : '컷 수는 장면 목록을 확인한 뒤 콘티에서 장면 내용에 맞게 정합니다.';
+  const crewSummary = join(project, '작가실/확정대본/장면요약.md');
+  const estimate = existsSync(crewSummary) && readText(crewSummary).match(/예상 컷 수\s*[:：]\s*(\d+)/)?.[1];
+  const cutCount = Array.isArray(reference?.cuts) ? `참고 영상 컷 수: ${reference.cuts.length}개. 콘티 컷 수는 이 흐름을 따라 정합니다.`
+    : estimate ? `예상 컷 수: ${estimate}개. 콘티에서 장면 내용에 맞게 확정합니다.`
+    : '컷 수는 장면 목록을 확인한 뒤 콘티에서 장면 내용에 맞게 정합니다.';
   return ['### 개요', line(outline.adaptation?.core || outline.summary || outline.episodes?.[0]?.synopsis),
     '### 장면 목록과 대사', `장면 ${sceneItems.length}개. ${cutCount}`, sceneRows.join('\n'),
     '### 배역', ...entries(people, item => item.oneLiner || item.persona?.appearance),

@@ -17,7 +17,7 @@ import { loadConfig } from '../skills/character-refs/scripts/models.mjs';
 import { slug } from '../skills/novel-art/scripts/novel-art.mjs';
 import { renderMarkdown, validateScript } from '../skills/novel-script/scripts/novel-script.mjs';
 import { writersRoom, writerStages } from './writers-room.mjs';
-import { confirmedScript, productionFollowup, sourceCrew } from './writers-crew.mjs';
+import { confirmedCrew, confirmedScript, crewDisabled, lightFolder, productionFollowup, sourceCrew } from './writers-crew.mjs';
 import { lessonModel, nextLesson, preparationSummary } from './student-lesson.mjs';
 import { studentSpeech } from './student-speech.mjs';
 
@@ -426,12 +426,17 @@ async function advanceSteps(project, done, options) {
   const previous = (fullVideo || materialOnly) && projectJson(project, 'progress.json');
   const pendingCrew = previous?.stage === '자료 준비' && previous.crew?.task;
   const needsOutline = !existsSync(path('outline.json'));
-  // 확정 대본은 하위 세션 없이 이 세션에서 개요·배역·미술과 장면 목록을 만든다.
-  const fastPath = !existsSync(path('작가실/선택.json')) && confirmedScript(project, request);
-  const crew = !fastPath && !castInput && !uploadOnly && !existsSync(path('작가실/선택.json'))
-    && existsSync(path('source.txt')) && read('source.txt').trim()
-    && (pendingCrew || needsOutline && !hasBoard && !hasFinal && !existsSync(path('script.json')))
-    ? sourceCrew(project) : undefined;
+  // 확정 대본은 작가(형식 정리) → 감독(요점) → 구현(outline·cast·art)을 한 번씩만 거친다.
+  // `역할 분담: 사용 안 함`이면 하위 세션 없이 이 세션에서 바로 만든다(fastPath).
+  const confirmed = !existsSync(path('작가실/선택.json')) && confirmedScript(project, request);
+  const fastPath = confirmed && crewDisabled(request);
+  const setupMissing = ['outline.json', 'cast.json', 'art.json'].some(file => !existsSync(path(file)));
+  const hasSource = !castInput && !uploadOnly && !existsSync(path('작가실/선택.json'))
+    && existsSync(path('source.txt')) && read('source.txt').trim();
+  const beforeScript = !hasBoard && !hasFinal && !existsSync(path('script.json'));
+  const crew = confirmed
+    ? !fastPath && hasSource && beforeScript && (setupMissing || existsSync(path(lightFolder))) ? confirmedCrew(project) : undefined
+    : hasSource && (pendingCrew || needsOutline && beforeScript) ? sourceCrew(project) : undefined;
   if (crew?.task) {
     done.push('source.txt');
     const next = `${crew.next} crew.task로 하위 세션을 호출하고 결과를 확인한 뒤 같은 제작 명령을 다시 실행하세요.`;
@@ -445,7 +450,7 @@ async function advanceSteps(project, done, options) {
         : `${join(root, 'skills', instruction.skill, 'references', 'generation-prompt.md')}의 작성 지침을 따르세요.`;
       // 확정 대본은 개요·배역·미술을 한 번에 저장하고 한 번만 다시 실행한다.
       const setup = ['outline.json', 'cast.json', 'art.json'];
-      const batch = fastPath && setup.includes(file) ? stages.filter(([name]) => setup.includes(name) && !existsSync(path(name))) : [];
+      const batch = confirmed && setup.includes(file) ? stages.filter(([name]) => setup.includes(name) && !existsSync(path(name))) : [];
       const save = batch.length > 1 ? batch.map(([name]) => name).join(', ') : file;
       return {
         stage: '자료 준비', actor: file === 'source.txt' ? 'user' : 'agent', route, file, resultFile, serviceProject,
@@ -454,7 +459,7 @@ async function advanceSteps(project, done, options) {
         announcement: completed ? `완료한 작업 · ${completed} / 다음 작업 · ${label}` : `먼저 ${label}부터 진행합니다.`,
         next: file === 'source.txt' ? '대본이나 참고 영상을 이 채팅에 첨부해 주세요.'
           : batch.length > 1
-            ? `확정 대본이므로 하위 세션 없이 이 세션에서 작성합니다. ${batch.map(([name, , text]) => `${name} · ${text}`).join(' ')}\n\n${save}을 모두 저장한 뒤 produce.mjs를 한 번 다시 실행하세요.`
+            ? `${fastPath ? '역할 분담을 끈 확정 대본이므로 하위 세션 없이' : '구현 담당이 남긴 자료를 확인하고 빠진 파일만'} 이 세션에서 작성합니다. ${batch.map(([name, , text]) => `${name} · ${text}`).join(' ')}\n\n${save}을 모두 저장한 뒤 produce.mjs를 한 번 다시 실행하세요.`
             : `${task}\n\n${file}을 저장한 뒤 같은 작품 폴더에 produce.mjs를 다시 실행해 다음 단계를 진행하세요.`,
       };
     }

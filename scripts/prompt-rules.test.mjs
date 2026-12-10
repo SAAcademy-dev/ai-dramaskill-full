@@ -16,3 +16,11 @@ test('장면 목록: 장면 제목마다 화자와 대사를 모은다', () => {
   assert.ok(scenes[0].lines.some(l => l.includes('변호사 집안이에요')));
   assert.deepEqual(scenes[1].lines, ['하린: 괜찮아요.']);
 });
+
+test('장면 목록: 설정 줄과 메모 칸은 대사로 세지 않는다', () => {
+  const raw = sceneList('캐릭터\n젊은여자: (이쁘고) 얼굴에 점\n부장님 : 40대 남성\n\n첫장면 : 가방을 닦는다\n\n상황1. 연차\n\n상황.2 야근\n');
+  assert.deepEqual(raw.map(s => s.lines.length), [0, 0, 0]);
+  assert.match(raw[1].title, /^상황1/);
+  const tidy = sceneList('## 장면 1 · 사무실\n(가방을 닦는다)\n## 장면 2 · 사무실\n팀장: 제 권리거든요\n\n## 메모\n젊은여자: (설정)\n');
+  assert.deepEqual(tidy.map(s => s.lines), [[], ['팀장: 제 권리거든요']]);
+});

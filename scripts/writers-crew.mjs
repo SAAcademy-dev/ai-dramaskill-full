@@ -26,26 +26,33 @@ export function dialogueLines(text) {
 }
 
 // 원문을 장면 제목으로 나누고 장면마다 대사를 모은다. 제목이 없으면 원문 전체를 한 장면으로 본다.
-const sceneHeading = /^\s*(?:#{1,6}\s*)?(?:S\s*#?\s*\d+\b|씬\s*\d+|장면\s*\d+|제?\s*\d+\s*(?:장|씬|장면)\b|\d{1,2}[.)]?\s+\S)/u;
+const sceneHeading = /^\s*(?:#{1,6}\s*)?(?:S\s*#?\s*\d+\b|씬\s*\d+|장면\s*\d+|상황\s*\.?\s*\d+|첫\s*장면\s*[:：.]|제?\s*\d+\s*(?:장|씬|장면)\b|\d{1,2}[.)]?\s+\S)/u;
 export function sceneList(text) {
   const scenes = [];
   let current;
+  let memo = false;
   for (const raw of normalizeText(text).split('\n')) {
     const line = raw.trim();
     if (!line) continue;
+    // 정리한 대본의 `## 메모` 아래(인물 설정 등)는 대사로 보지 않는다.
+    if (/^#{1,6}\s*(?:메모|설정|캐릭터|등장인물)\s*$/.test(line)) { memo = true; continue; }
     if (sceneHeading.test(line)) {
+      memo = false;
       current = { title: line.replace(/^#{1,6}\s*/, ''), lines: [] };
       scenes.push(current);
       continue;
     }
+    if (memo) continue;
     const spoken = line.match(speakerLine);
     const quoted = !spoken && line.match(quotedLine);
     if (spoken && memoLabel.test(spoken[1].trim())) continue;
     if (!spoken && !quoted) continue;
-    if (!current) scenes.push(current = { title: '장면 1', lines: [] });
+    if (!current) scenes.push(current = { title: '장면 1', lines: [], preamble: true });
     current.lines.push(spoken ? `${spoken[1].trim()}: ${spoken[2]}` : line);
   }
-  return scenes;
+  // 장면 제목이 따로 있으면 첫 제목 앞의 줄(인물 설정·전체 상황)은 장면으로 세지 않는다.
+  const titled = scenes.filter(scene => !scene.preamble);
+  return (titled.length ? titled : scenes).map(({ title, lines }) => ({ title, lines }));
 }
 
 // 내용과 무관한 줄바꿈·공백·화자 표기·메모 줄 차이는 같은 판본으로 본다.
@@ -60,13 +67,20 @@ export function normalizeStory(text) {
 
 export const sourceType = request => requestField(request, '원문 유형') ?? requestField(request, '원문 상태');
 
-// 사용자가 역할 분담을 직접 적었을 때만 확정 대본에서도 하위 세션을 연다.
-export function crewRequested(request) {
+const crewOff = /^(?:사용 ?안 ?함|안 ?함|없음|생략|아니오|아니요|no|off)$/i;
+// `역할 분담: 사용 안 함`이면 하위 세션 없이 상위 세션이 바로 만든다.
+export function crewDisabled(request) {
   const value = requestField(request, '역할 분담');
-  return Boolean(value) && !/^(?:사용 ?안 ?함|안 ?함|없음|생략|아니오|아니요|no|off)$/i.test(value);
+  return Boolean(value) && crewOff.test(value);
 }
 
-// 확정 대본은 작가·감독·구현 하위 세션 없이 상위 세션이 개요와 장면 목록을 바로 만든다.
+// `역할 분담: 사용`처럼 직접 적으면 확정 대본도 업로드 대본·클립표까지 만드는 전체 역할 분담을 쓴다.
+export function crewRequested(request) {
+  const value = requestField(request, '역할 분담');
+  return Boolean(value) && !crewOff.test(value);
+}
+
+// 확정 대본: 대사가 이미 정해진 원문. 기본은 가벼운 역할 분담(confirmedCrew)으로 처리한다.
 export function confirmedScript(project, request = '') {
   if (crewRequested(request)) return false;
   const type = sourceType(request);
@@ -98,18 +112,54 @@ export function sourceCrew(project) {
   return nextCrewTask(project, folder, inputs);
 }
 
-export function crewTask(role, inputs, outputs, questions = {}) {
-  const instructions = `skills/korean-writers-room/roles/${role}.md`;
+export function crewTask(role, inputs, outputs, questions = {}, light = false) {
+  const instructions = `skills/korean-writers-room/roles/${light ? 'confirmed/' : ''}${role}.md`;
   const document = readText(new URL('../' + instructions, import.meta.url));
   const section = document.split(/^## 인계 전 검토사항\s*$/m)[1]?.split(/^## /m)[0] ?? '';
   const reviewChecklist = [...section.matchAll(/^- (.+)$/gm)].map(match => match[1].trim()).filter(Boolean);
   if (!reviewChecklist.length) throw new Error(`${instructions}의 인계 전 검토사항 목록을 확인하세요.`);
   return {
     role, fork_turns: 'none', model: 'gpt-6.2-sol', reasoning_effort: 'low', claudeAgent: `ai-drama-kit:drama-${role}`,
-    instructions, reviewChecklist,
+    instructions, reviewChecklist, ...(light && { mode: '확정 대본' }),
     inputs, outputs, questions,
     ...(role === 'builder' && { optionalOutputs: ['배역음성.json'] }),
   };
+}
+
+export const lightFolder = '작가실/확정대본';
+const setupFiles = ['outline.json', 'cast.json', 'art.json'];
+
+/**
+ * 확정 대본의 가벼운 역할 분담. 작가(형식 정리) → 감독(장면·배역·장소·소품 요점) → 구현(outline·cast·art와 장면 요약)을
+ * 각각 한 번만 맡긴다. 경로는 고정이고 판본 해시를 쓰지 않으므로 원문 표기·제작요청 기록이 바뀌어도 다시 맡기지 않는다.
+ * 형식 문제와 검토 의견은 warnings로만 남기고 다른 역할로 되돌려 보내지 않는다.
+ */
+export function confirmedCrew(project) {
+  const text = file => existsSync(join(project, file)) ? readText(join(project, file)) : '';
+  const file = name => `${lightFolder}/${name}`;
+  const script = file('대본.md'), notes = file('연출요점.md'), summary = file('장면요약.md'), opinion = file('작가의견.md');
+  const warnings = [];
+  const withWarnings = step => warnings.length ? { ...step, warnings } : step;
+  if (!text(script).trim()) {
+    return { state: '작가 정리', next: '작가에게 확정 대본의 형식만 정리하도록 맡기세요.',
+      task: { ...crewTask('writer', ['source.txt'], [script], {}, true), optionalOutputs: [opinion] } };
+  }
+  const opinions = text(opinion).split('\n').map(line => line.replace(/^[-*]\s*/, '').trim()).filter(Boolean);
+  warnings.push(...opinions.slice(0, 5).map(line => `작가 의견 · ${line}`));
+  const { lines, memos } = dialogueLines(text('source.txt'));
+  if (JSON.stringify(lines) !== JSON.stringify(dialogueLines(text(script)).lines)) {
+    warnings.push(`${script}의 대사가 source.txt와 다릅니다. 장면 목록과 컷은 source.txt의 대사를 기준으로 합니다.`);
+  }
+  if (memos.length) warnings.push(`source.txt의 메모 줄 ${memos.length}개는 대사 대조에서 제외했습니다.`);
+  if (!text(notes).trim()) {
+    return withWarnings({ state: '감독 요점', next: '감독에게 장면 목록·배역·장소·소품과 연출 요점을 정리하도록 맡기세요.',
+      task: crewTask('director', [script], [notes], {}, true) });
+  }
+  if (!text(summary).trim() && !setupFiles.every(name => text(name).trim())) {
+    return withWarnings({ state: '구현 자료 작성', next: '구현 담당에게 outline·cast·art와 장면 요약을 맡기세요.',
+      task: crewTask('builder', [script, notes], [...setupFiles, summary], {}, true) });
+  }
+  return withWarnings({ state: '역할 분담 완료', next: '구현 담당이 만든 자료로 남은 단계를 이어 가세요.', files: { script, notes, summary } });
 }
 
 const followupRoles = new Map([['작가', 'writer'], ['감독', 'director'], ['구현', 'builder']]);
