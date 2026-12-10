@@ -281,10 +281,10 @@ test('대본만 재제작하면 원문만 보존하고 이전 이미지·대화 
   const fresh = p.file('새 작품');
   const args = [command, fresh, '--fresh-script', p.file('source.txt'), '--session-images'];
   const state = JSON.parse(execFileSync(process.execPath, args, { encoding: 'utf8' }));
-  // 확정 대본으로 새로 시작하므로 하위 세션 없이 개요부터 작성한다.
-  assert.equal(state.crew, undefined);
-  assert.equal(state.fastPath, '확정 대본');
-  assert.equal(state.file, 'outline.json');
+  // 확정 대본으로 새로 시작하므로 가벼운 역할 분담의 작가부터 맡긴다.
+  assert.equal(state.crew.task.role, 'writer');
+  assert.equal(state.crew.task.mode, '확정 대본');
+  assert.equal(state.fastPath, undefined);
   assert.equal(fileSha256(join(fresh, 'source.txt')), fileSha256(p.file('source.txt')));
   assert.doesNotMatch(readText(join(fresh, '제작요청.md')), /생성 한도|480p/);
   assert.ok(!existsSync(join(fresh, 'character-reuse.json')));
@@ -308,26 +308,55 @@ test('대본만 재제작하면 원문만 보존하고 이전 이미지·대화 
   await assert.rejects(prepareImages(fresh, { reuseOnly: true }), /재사용 목록/);
 });
 
-test('확정 대본은 하위 세션 없이 개요·배역·미술을 한 번에 작성하고 장면 목록 단계로 간다', t => {
+/** 가벼운 역할 분담에서 crew.task의 출력 파일을 채운다. builder는 나루터 자료로 outline·cast·art를 쓴다. */
+function completeLightTask(p, task) {
+  for (const output of task.outputs) {
+    const name = output.match(/^(outline|cast|art)\.json$/)?.[1];
+    if (name) { p.copy(name); continue; }
+    mkdirSync(dirname(p.file(output)), { recursive: true });
+    writeFileSync(p.file(output), output.endsWith('장면요약.md') ? '## 장면 목록\n1. 현관\n   - 서영: 문을 잠가 주세요.\n\n예상 컷 수: 3\n'
+      : output.endsWith('대본.md') ? '## 장면 1 · 현관 · 밤\n서영: 문을 잠가 주세요.\n민호: 벌써 잠갔어요.\n' : '## 장면 목록\n1. 현관 · 밤 · 서영, 민호\n');
+  }
+}
+
+test('확정 대본은 작가 → 감독 → 구현을 한 번씩만 거쳐 장면 목록 단계로 간다', t => {
   const source = '서영: 문을 잠가 주세요.\n민호: 벌써 잠갔어요.';
   for (const request of ['원문 유형: 확정 대본', '원문 상태: 확정 대본', '']) {
     const p = project(t, request, source);
-    const first = p.run();
-    assert.equal(first.crew, undefined, request);
-    assert.equal(first.fastPath, '확정 대본');
-    assert.equal(first.file, 'outline.json');
-    assert.match(first.next, /outline\.json, cast\.json, art\.json을 모두 저장/);
-    assert.ok(!existsSync(p.file('작가실')));
-    p.copy('outline', 'cast', 'art');
-    const listed = p.run();
+    const roles = [];
+    let state = p.run();
+    while (state.crew?.task) {
+      const task = state.crew.task;
+      assert.equal(task.mode, '확정 대본');
+      assert.match(task.instructions, /roles\/confirmed\//);
+      assert.equal(task.fork_turns, 'none');
+      roles.push(task.role);
+      if (task.role === 'writer') assert.deepEqual(task.inputs, ['source.txt']);
+      if (task.role === 'director') assert.deepEqual(task.inputs, ['작가실/확정대본/대본.md']);
+      if (task.role === 'builder') {
+        assert.deepEqual(task.inputs, ['작가실/확정대본/대본.md', '작가실/확정대본/연출요점.md']);
+        assert.deepEqual(task.outputs, ['outline.json', 'cast.json', 'art.json', '작가실/확정대본/장면요약.md']);
+      }
+      completeLightTask(p, task);
+      // 메모 표기나 제작요청 기록이 바뀌어도 같은 역할을 다시 맡기지 않는다.
+      if (task.role === 'director') {
+        writeFileSync(p.file('source.txt'), '메모: 표기 추가\n' + source);
+        writeFileSync(p.file('제작요청.md'), (request ? request + '\n' : '') + '메모: 기록 추가');
+      }
+      state = p.run();
+      assert.ok(roles.length <= 3, roles.join(','));
+    }
+    assert.deepEqual(roles, ['writer', 'director', 'builder'], request);
+    const listed = state;
     assert.equal(listed.stage, '장면 목록 확인', '일반 제작도 장면 목록에서 사용자 확인을 받는다.');
     assert.equal(listed.actor, 'user');
     assert.match(listed.student.preparation, /### 장소/);
-    assert.match(listed.student.preparation, /### 장면 목록과 대사\n\n장면 1개[\s\S]+- 서영: 문을 잠가 주세요\.\n   - 민호: 벌써 잠갔어요\./, '장면 목록에 장면과 대사를 함께 보여 준다');
+    assert.match(listed.student.preparation, /### 장면 목록과 대사\n\n장면 1개\. 예상 컷 수: 3개[\s\S]+- 서영: 문을 잠가 주세요\.\n   - 민호: 벌써 잠갔어요\./, '장면 목록에 장면과 대사, 컷 수를 함께 보여 준다');
     assert.match(listed.confirm, /장면 목록 확인: 완료/);
+    assert.equal(p.run().crew?.task, undefined, '완료 후 다시 실행해도 같은 역할이 나오지 않는다');
     writeFileSync(p.file('제작요청.md'), (request ? request + '\n' : '') + '장면 목록 확인: 완료');
     const next = p.run();
-    assert.equal(next.crew, undefined);
+    assert.equal(next.crew?.task, undefined);
     assert.equal(next.stage, '참조 이미지', '개요·배역·미술 다음 단계로 바로 넘어간다.');
     if (!request) {
       // 기본 출력은 짧게 하고 전체 기록은 progress.json에 남긴다.
@@ -344,13 +373,39 @@ test('확정 대본은 하위 세션 없이 개요·배역·미술을 한 번에
       const verbose = execFileSync(process.execPath, [command, p.dir, '--verbose'], { encoding: 'utf8', env });
       assert.deepEqual(JSON.parse(verbose), readJson(p.file('progress.json')));
     }
-    assert.equal(readText(p.file('source.txt')), source);
   }
-  // 진행 중이던 crew.task 기록이 남아 있어도 확정 대본이면 다시 부르지 않는다.
-  const p = project(t, '', source);
+});
+
+test('확정 대본 작가 의견과 대사 차이는 경고로만 남기고 작가에게 되돌리지 않는다', t => {
+  const p = project(t, '', '서영: 문을 잠가 주세요.\n민호: 벌써 잠갔어요.');
+  assert.equal(p.run().crew.task.role, 'writer');
+  mkdirSync(p.file('작가실/확정대본'), { recursive: true });
+  writeFileSync(p.file('작가실/확정대본/대본.md'), '서영: 문 좀 잠가 줘.\n민호: 벌써 잠갔어요.\n');
+  writeFileSync(p.file('작가실/확정대본/작가의견.md'), '- 2행 대사가 짧아 보입니다.\n');
+  const director = p.run().crew;
+  assert.equal(director.task.role, 'director');
+  assert.ok(director.warnings.some(w => /작가 의견 · 2행 대사/.test(w)));
+  assert.ok(director.warnings.some(w => /source\.txt와 다릅니다/.test(w)));
+});
+
+test('역할 분담을 끈 확정 대본은 하위 세션 없이 개요·배역·미술을 한 번에 작성한다', t => {
+  const p = project(t, '역할 분담: 사용 안 함', '서영: 문을 잠가 주세요.\n민호: 벌써 잠갔어요.');
+  const first = p.run();
+  assert.equal(first.crew, undefined);
+  assert.equal(first.fastPath, '확정 대본');
+  assert.match(first.next, /outline\.json, cast\.json, art\.json을 모두 저장/);
+  assert.ok(!existsSync(p.file('작가실')));
+  p.copy('outline', 'cast', 'art');
+  assert.equal(p.run().stage, '장면 목록 확인');
+});
+
+test('0.1.22에서 개요·배역·미술을 이미 만든 확정 대본은 역할 분담을 새로 시작하지 않는다', t => {
+  const p = project(t, '원문 유형: 확정 대본', '서영: 문을 잠가 주세요.');
+  p.copy('outline', 'cast', 'art');
   writeFileSync(p.file('progress.json'), JSON.stringify({ stage: '자료 준비', crew: { task: { role: 'writer' } } }));
-  writeFileSync(p.file('제작요청.md'), '원문 유형: 확정 대본');
-  assert.equal(p.run().crew, undefined);
+  const state = p.run();
+  assert.equal(state.crew, undefined);
+  assert.equal(state.stage, '장면 목록 확인');
 });
 
 test('제작요청 기록이나 메모 줄 표기만 바뀌면 작가실 판본 경로를 유지한다', t => {
