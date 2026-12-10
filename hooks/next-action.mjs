@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, openSync, readFileSync, readSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { lessonModel, lessonRequest, nextLesson } from '../scripts/student-lesson.mjs';
@@ -17,6 +17,26 @@ const guidance = '제작 채팅의 마지막 줄은 ' + footer
 
 const roles = { writer: '작가', director: '감독', builder: '구현 담당' };
 const revision = `기존 작품의 연출·대사·음성·테이크를 바꾸는 요청이면 제작요청.md에 담당 재검토와 재검토 범위를 적고 scripts/produce.mjs를 실행하세요. 반환된 역할의 기존 담당자에게 ${claudeCode ? 'SendMessage로 이어서(세션이 없으면 같은 역할 에이전트를 새로 호출)' : 'followup_task로'} 맡기고 결과를 확인하세요. 목소리 교체는 감독이 연기와 연결을 판정하고 구현 담당이 음원과 적용 구간을 인계합니다. 단순 재개는 남은 작업부터 진행하세요.`;
+// 하위 담당자 호출 도구: Claude Code는 Agent(구 Task)·SendMessage, Codex는 spawn_agent·followup_task·send_input.
+const agentTools = /^(?:Agent|Task|SendMessage|spawn_agent|followup_task|send_input)$/;
+const roleAgent = role => new RegExp(`drama-(?:${Object.hasOwn(roles, role) ? role : Object.keys(roles).join('|')})\\b`);
+
+// 호스트가 PostToolUse를 보내지 않는 도구도 있으므로, 마지막 제작 명령 뒤의 대화 기록에서 호출을 찾는다.
+function dispatchedInTranscript(path, role) {
+  if (typeof path !== 'string' || !path) return false;
+  try {
+    const size = statSync(path).size;
+    const length = Math.min(size, 4 * 1024 * 1024);
+    const buffer = Buffer.alloc(length);
+    const fd = openSync(path, 'r');
+    try { readSync(fd, buffer, 0, length, size - length); } finally { closeSync(fd); }
+    const text = buffer.toString('utf8');
+    const runs = [...text.matchAll(/scripts[\\/]+produce\.mjs/g)];
+    const after = text.slice(runs.length ? runs.at(-1).index : 0);
+    return /"name"\s*:\s*"(?:SendMessage|spawn_agent|followup_task|send_input)"/.test(after)
+      || [...after.matchAll(/"(?:subagent_type|agent_type)"\s*:\s*"([^"]*)"/g)].some(([, type]) => roleAgent(role).test(type));
+  } catch { return false; }
+}
 const resumeWork = '기존 작품의 제작요청.md, progress.json과 접수 기록부터 읽고 남은 작업을 이어가세요. 기존 제작 경로와 수업 단계의 확인 대기를 유지하세요.';
 const lessonWork = '수업 상태는 작품의 수업메모.md에 다음 수업 단계: N으로 기록하세요. 1단계 작업은 2, 사진 요청은 3, 견적은 4, 한도 승인과 수신은 5로 기록한 뒤 제작 명령을 실행하세요. 5단계 합본 요청이 오면 6으로 업데이트하세요. 응답에서 따옴표나 괄호로 시작하거나 끝나는 어절은 굵게 표시하지 마세요.';
 const lessonHeadings = ['개요', '배역', '장소', '소품', '기준 사진 프롬프트'];
@@ -142,6 +162,13 @@ function run(input) {
     return { hookSpecificOutput: { hookEventName: event, permissionDecision: 'deny',
       permissionDecisionReason: '계정 전체 위젯에는 다른 작품이 나타납니다. 이번 작품·회차 폴더로 제한한 list_project_assets 또는 확인된 작업 ID의 jobs_wait를 사용하세요.' } };
   }
+  if (event === 'PostToolUse' && agentTools.test(input.tool_name ?? '')) {
+    // 역할 에이전트를 호출했으면 Stop 훅이 그 결과를 기다리는 응답을 막지 않는다.
+    const type = tool?.subagent_type ?? tool?.agent_type;
+    const counts = !/^(?:Agent|Task)$/.test(input.tool_name) || typeof type === 'string' && roleAgent(state.pendingRole).test(type);
+    if (counts && (state.pendingRole || state.needsFollowup)) save({ ...state, dispatched: true });
+    return;
+  }
   if (event === 'PostToolUse') {
     const command = tool?.command ?? tool?.cmd ?? '';
     if (/\bnode(?:\.exe)?["']?\s+[^\r\n]*\bscripts[\\/]+student-lesson\.mjs(?=["'\s]|$)/i.test(command)) {
@@ -158,7 +185,7 @@ function run(input) {
     save({ ...state, turn, active: true, hasProduction: true, needsFollowup: state.needsFollowup && !result?.crew?.followup,
       lesson: state.lesson || (typeof result?.project === 'string' && Boolean(nextLesson(result.project))),
       lessonCommand: result?.student?.lessonCommand, preparation: Boolean(result?.student?.preparation),
-      pendingRole: result?.stage ? pendingRole : state.pendingRole });
+      pendingRole: result?.stage ? pendingRole : state.pendingRole, dispatched: false, waitNotified: false, waitFooterBlocked: false });
     const dispatch = pendingRole
       ? `제작 명령이 ${roles[pendingRole]}의 crew.task를 반환했습니다. ${result.crew.task.dispatch === 'followup_task' ? (claudeCode ? '기존 담당 에이전트에 SendMessage로 이어서 맡기고 없으면 같은 역할만 새로 호출하세요.' : '기존 담당자를 followup_task로 호출하고 세션이 없으면 같은 역할만 새로 여세요.') : (claudeCode ? `이 턴에서 바로 Agent 도구로 ai-drama-kit:drama-${pendingRole} 하위 에이전트를 호출하세요.` : '이 턴에서 바로 해당 하위 에이전트를 호출하세요.')} 결과 확인 뒤 제작 명령을 다시 실행하세요. 호출이 실제로 차단되면 역할과 원인을 알려 주세요.\n`
       : '';
@@ -176,11 +203,23 @@ function run(input) {
   const issue = lessonReply(state, reply);
   if (issue) return { decision: 'block', reason: issue };
   const last = reply.split(/\r?\n/).at(-1).trim();
-  if (state.needsFollowup) return { decision: 'block', reason: '이번 수정 요청의 담당 재검토가 아직 확인되지 않았습니다. 맡은 역할과 범위를 기록하고 기본 제작 명령의 crew.task를 수행하세요. 호출이나 기록이 차단되면 해당 단계와 원인을 알려 주세요.' };
-  if (Object.hasOwn(roles, state.pendingRole)) return { decision: 'block',
-    reason: `마지막 제작 명령에서 ${roles[state.pendingRole]} 작업이 남았습니다. 이미 호출했다면 기존 담당자의 결과를 확인하고 제작 명령을 다시 실행하세요. 아직 호출 전이면 현재 crew.task를 수행하세요. 도구가 없거나 차단됐다면 실제 사유를 알려 주세요. ${guidance}` };
-  if (last.startsWith(footer + ' ') && last.length > footer.length + 1 && reply.match(label)?.length === 1) return;
-  return { decision: 'block', reason: guidance + ' 완료 보고의 마지막 줄만 보완하세요. 이미 끝낸 작업, 생성 요청, 파일 쓰기를 재실행하지 마세요.' };
+  const footerDone = last.startsWith(footer + ' ') && last.length > footer.length + 1 && reply.match(label)?.length === 1;
+  const footerReason = guidance + ' 완료 보고의 마지막 줄만 보완하세요. 이미 끝낸 작업, 생성 요청, 파일 쓰기를 재실행하지 마세요.';
+  const pending = Object.hasOwn(roles, state.pendingRole);
+  if (pending || state.needsFollowup) {
+    // 하위 담당자를 이미 불렀거나 한 번 안내했으면 결과를 기다리는 응답을 반복해서 막지 않는다.
+    if (state.dispatched || state.waitNotified || dispatchedInTranscript(input.transcript_path, state.pendingRole)) {
+      if (footerDone || state.waitFooterBlocked) return;
+      save({ ...state, dispatched: true, waitFooterBlocked: true });
+      return { decision: 'block', reason: footerReason };
+    }
+    save({ ...state, waitNotified: true });
+    if (state.needsFollowup) return { decision: 'block', reason: '이번 수정 요청의 담당 재검토가 아직 확인되지 않았습니다. 맡은 역할과 범위를 기록하고 기본 제작 명령의 crew.task를 수행하세요. 호출이나 기록이 차단되면 해당 단계와 원인을 알려 주세요.' };
+    return { decision: 'block',
+      reason: `마지막 제작 명령에서 ${roles[state.pendingRole]} 작업이 남았습니다. 아직 호출 전이면 현재 crew.task를 수행하세요. 이미 호출해 작업 중이면 결과를 기다리고, 끝나면 결과를 확인한 뒤 제작 명령을 다시 실행하세요. 도구가 없거나 차단됐다면 실제 사유를 알려 주세요. ${guidance}` };
+  }
+  if (footerDone) return;
+  return { decision: 'block', reason: footerReason };
 }
 
 try {
