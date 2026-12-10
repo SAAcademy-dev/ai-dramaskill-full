@@ -1334,6 +1334,30 @@ test('감독의 연결 지시와 실제 앞 프레임이 맞아야 종속 컷을
   assert.ok(readFileSync(input.previousFrame.path).subarray(1, 4).equals(Buffer.from('PNG')));
 });
 
+test('컷 입력은 여러 칸 시트의 대표 칸을 참조로 고르고 긴 프롬프트를 경고하며 외형 과장 문장을 막는다', t => {
+  const p = project(t);
+  p.advance();
+  const plan = readJson(p.path(dir + 'handoff.json'));
+  const first = plan.shots.find(row => row.cut === 1);
+  const place = first.references[first.referenceRoles.findIndex(role => role.startsWith('장소 '))];
+  const sheet = solidPng(120, 80, undefined, (x, y) => x === 86 || x === 87 || (y === 56 || y === 57) && x < 86
+    ? [255, 255, 255] : [((x * 7 + y * 13) % 50) * 4, 40, 90]);
+  p.write(place, sheet);
+  const input = cutInput(p.folder, 1, 1);
+  const i = first.references.indexOf(place);
+  assert.match(input.references[i], /^images\/영상참조\//);
+  assert.deepEqual(input.sheetPanels.map(row => row.source), [place]);
+  assert.ok(readFileSync(p.path(place)).equals(sheet));
+  assert.equal(input.uploads[i].file, input.references[i]);
+  assert.match(input.preview, /^images\/확인용\/모음-/);
+  assert.match(input.promptWarnings[0], /권장 상한 400자/);
+  const cut = p.board.episodes[0].segments[0].cuts[0];
+  cut.shot = `${cut.shot} 심지유의 왼쪽 볼에 있는 점이 크게 보이도록 강조한다.`;
+  p.json('storyboard.json', p.board);
+  p.advance();
+  assert.throws(() => cutInput(p.folder, 1, 1), /기준 사진에 맡기고/);
+});
+
 test('기본 영상 모델은 Kling 4.0 Flash이고 제작요청.md의 영상 모델이 우선한다', async () => {
   const { videoModel, DEFAULT_VIDEO_MODEL } = await import('./project-files.mjs');
   assert.equal(DEFAULT_VIDEO_MODEL, 'kling_4_0_flash');
