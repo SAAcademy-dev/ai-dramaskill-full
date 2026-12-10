@@ -2,13 +2,100 @@ import { existsSync, realpathSync, statSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { fileSha256, readJson, readText, requestField, sha256 } from './project-files.mjs';
 
+const adaptationTypes = ['소재', '소설', '줄거리'];
+// 대사가 아닌 설정·메모 줄이다. 화자 표기처럼 보여도 대사 대조와 판본 계산에서 뺀다.
+const memoLabel = /^(?:메모|참고|비고|노트|설명|작가 메모|구현 메모|이름|나이|직업|성격|외모|의상|인물|등장인물|배경|장소|시간|장면|소품|지문|행동|제목|로그라인|주제|분량|톤|카메라|소리|S#\s*\d*)$/u;
+const speakerLine = /^\s*(?:[-*]\s*)?\**([^:：\r\n]{1,30}?)\**\s*[:：](?!\/\/)\s*(\S.*?)\s*$/u;
+const quotedLine = /^\s*([\p{L}\d ]{1,20}?)\s*[“"「].+[”"」]\s*$/u;
+
+export const normalizeText = text => String(text ?? '').normalize('NFC').replace(/\r\n?/g, '\n')
+  .split('\n').map(line => line.trimEnd()).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+
+// 화자 줄은 `화자: 대사`로 맞추고 메모 줄은 따로 돌려준다.
+export function dialogueLines(text) {
+  const lines = [];
+  const memos = [];
+  for (const raw of normalizeText(text).split('\n')) {
+    const match = raw.match(speakerLine);
+    if (!match) continue;
+    const speaker = match[1].trim();
+    if (memoLabel.test(speaker)) memos.push(raw.trim());
+    else lines.push(`${speaker}: ${match[2]}`);
+  }
+  return { lines, memos };
+}
+
+// 원문을 장면 제목으로 나누고 장면마다 대사를 모은다. 제목이 없으면 원문 전체를 한 장면으로 본다.
+const sceneHeading = /^\s*(?:#{1,6}\s*)?(?:S\s*#?\s*\d+\b|씬\s*\d+|장면\s*\d+|제?\s*\d+\s*(?:장|씬|장면)\b|\d{1,2}[.)]?\s+\S)/u;
+export function sceneList(text) {
+  const scenes = [];
+  let current;
+  for (const raw of normalizeText(text).split('\n')) {
+    const line = raw.trim();
+    if (!line) continue;
+    if (sceneHeading.test(line)) {
+      current = { title: line.replace(/^#{1,6}\s*/, ''), lines: [] };
+      scenes.push(current);
+      continue;
+    }
+    const spoken = line.match(speakerLine);
+    const quoted = !spoken && line.match(quotedLine);
+    if (spoken && memoLabel.test(spoken[1].trim())) continue;
+    if (!spoken && !quoted) continue;
+    if (!current) scenes.push(current = { title: '장면 1', lines: [] });
+    current.lines.push(spoken ? `${spoken[1].trim()}: ${spoken[2]}` : line);
+  }
+  return scenes;
+}
+
+// 내용과 무관한 줄바꿈·공백·화자 표기·메모 줄 차이는 같은 판본으로 본다.
+export function normalizeStory(text) {
+  return normalizeText(normalizeText(text).split('\n').flatMap(raw => {
+    const match = raw.match(speakerLine);
+    if (!match) return [raw];
+    const speaker = match[1].trim();
+    return memoLabel.test(speaker) ? [] : [`${speaker}: ${match[2]}`];
+  }).join('\n'));
+}
+
+export const sourceType = request => requestField(request, '원문 유형') ?? requestField(request, '원문 상태');
+
+// 사용자가 역할 분담을 직접 적었을 때만 확정 대본에서도 하위 세션을 연다.
+export function crewRequested(request) {
+  const value = requestField(request, '역할 분담');
+  return Boolean(value) && !/^(?:사용 ?안 ?함|안 ?함|없음|생략|아니오|아니요|no|off)$/i.test(value);
+}
+
+// 확정 대본은 작가·감독·구현 하위 세션 없이 상위 세션이 개요와 장면 목록을 바로 만든다.
+export function confirmedScript(project, request = '') {
+  if (crewRequested(request)) return false;
+  const type = sourceType(request);
+  if (type) return !adaptationTypes.includes(type) && /대본/.test(type);
+  const source = join(project, 'source.txt');
+  if (!existsSync(source)) return false;
+  const text = readText(source);
+  const quoted = normalizeText(text).split('\n').filter(line => quotedLine.test(line)).length;
+  return dialogueLines(text).lines.length + quoted >= 2;
+}
+
+// 새 판본 경로가 아직 없고 예전 계산의 경로에 작업이 있으면 그 경로를 계속 쓴다.
+function stableFolder(project, prefix, values, legacyValues) {
+  const id = values => sha256(JSON.stringify(values)).slice(0, 16);
+  const folder = `${prefix}${id(values)}`;
+  if (!legacyValues || existsSync(join(project, folder))) return folder;
+  const legacy = `${prefix}${id(legacyValues)}`;
+  return legacy !== folder && existsSync(join(project, legacy)) ? legacy : folder;
+}
+
 export function sourceCrew(project) {
   const request = join(project, '제작요청.md');
   const type = existsSync(request) ? requestField(readText(request), '원문 유형') : undefined;
   const inputs = ['source.txt'];
   if (existsSync(join(project, 'reference.json'))) inputs.push('reference.json');
-  const revision = sha256(JSON.stringify([type, ...inputs.map(file => readText(join(project, file)))])).slice(0, 16);
-  return nextCrewTask(project, `작가실/원문-${revision}`, inputs);
+  const texts = inputs.map(file => readText(join(project, file)));
+  // 원문 유형은 각색 여부만 판본에 넣는다. 제작요청 기록만 바뀌면 같은 경로에서 이어간다.
+  const folder = stableFolder(project, '작가실/원문-', [adaptationTypes.includes(type), ...texts.map(normalizeText)], [type, ...texts]);
+  return nextCrewTask(project, folder, inputs);
 }
 
 export function crewTask(role, inputs, outputs, questions = {}) {
@@ -148,7 +235,6 @@ export function reviewStudio(project, files) {
 // 상위 세션이 한 번에 한 역할만 호출한다. 앞 단계가 바뀌면 새 경로에서 이어간다.
 export function nextCrewTask(project, folder, writer = ['작가실/선택.json', '작가실/이야깃줄.md']) {
   const content = file => existsSync(join(project, file)) ? readText(join(project, file)) : '';
-  const revision = values => sha256(JSON.stringify(values)).slice(0, 16);
   const story = `${folder}/소설.md`;
   const storyText = content(story);
   if (!storyText.trim()) {
@@ -157,7 +243,7 @@ export function nextCrewTask(project, folder, writer = ['작가실/선택.json',
   }
   const conditions = '작가실/연출조건.md';
   const constraints = content(conditions);
-  const designFolder = `${folder}/감독-${revision([storyText, constraints])}`;
+  const designFolder = stableFolder(project, `${folder}/감독-`, [normalizeStory(storyText), normalizeText(constraints)], [storyText, constraints]);
   const design = `${designFolder}/연출설계.md`;
   const designText = content(design);
   const director = constraints.trim() ? [story, conditions] : [story];
@@ -170,7 +256,7 @@ export function nextCrewTask(project, folder, writer = ['작가실/선택.json',
     return { state: '감독 설계', next: '감독에게 장면별 감정과 샷, 화면·소리 규칙을 설계하도록 맡기세요.',
       task: crewTask('director', director, [design], { writer: writerQuestion }) };
   }
-  const buildFolder = `${designFolder}/구현-${revision(designText)}`;
+  const buildFolder = stableFolder(project, `${designFolder}/구현-`, [normalizeText(designText)], designText);
   const directorQuestion = `${buildFolder}/감독에게.md`;
   if (content(directorQuestion).trim()) {
     return { state: '감독 재검토', next: '감독에게 해당 샷과 충돌한 지시를 전달해 연출설계를 갱신하세요.',
@@ -180,16 +266,18 @@ export function nextCrewTask(project, folder, writer = ['작가실/선택.json',
   const upload = `${buildFolder}/업로드대본.txt`;
   const clips = `${buildFolder}/클립표.md`;
   const uploadText = content(upload);
-  const dialogue = text => text.split(/\r?\n/).filter(line => /^[^:\r\n]+: /.test(line));
-  const lines = dialogue(storyText);
+  const { lines, memos } = dialogueLines(storyText);
+  // 메모 줄은 작가에게 되돌리지 않고 경고로 남긴다.
+  const warnings = memos.length ? [`${story}의 메모 줄 ${memos.length}개(${memos.slice(0, 3).join(' / ')})는 대사 대조에서 제외했습니다.`] : [];
+  const withWarnings = step => warnings.length ? { ...step, warnings } : step;
   const task = crewTask('builder', [...director, design], [upload, clips], { director: directorQuestion });
   if (!uploadText.trim() || !content(clips).trim()) {
-    return { state: '구현 자료 작성', next: '구현 담당에게 업로드 대본과 클립표를 맡기세요.', task };
+    return withWarnings({ state: '구현 자료 작성', next: '구현 담당에게 업로드 대본과 클립표를 맡기세요.', task });
   }
-  if (JSON.stringify(lines) !== JSON.stringify(dialogue(uploadText))) {
-    return { state: '대사 대조 필요', next: '구현 담당이 소설의 화자와 대사를 원문 순서대로 복원해야 합니다.',
-      task: { ...task, dispatch: 'followup_task' } };
+  if (JSON.stringify(lines) !== JSON.stringify(dialogueLines(uploadText).lines)) {
+    return withWarnings({ state: '대사 대조 필요', next: '구현 담당이 소설의 화자와 대사를 원문 순서대로 복원해야 합니다.',
+      task: { ...task, dispatch: 'followup_task' } });
   }
-  return { state: '제작 전 검수', next: '첫 프레임, 정보 순서, 출연자, 카메라와 소리를 클립표와 대조하세요.',
-    files: { story, design, upload, clips } };
+  return withWarnings({ state: '제작 전 검수', next: '첫 프레임, 정보 순서, 출연자, 카메라와 소리를 클립표와 대조하세요.',
+    files: { story, design, upload, clips } });
 }

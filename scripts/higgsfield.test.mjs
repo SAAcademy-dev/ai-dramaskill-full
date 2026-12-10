@@ -14,6 +14,9 @@ import { lessonCommand } from './student-lesson.mjs';
 import { speechEvidenceFile, studentSpeech } from './student-speech.mjs';
 import { inspectFrameSheets, recordShotPlayback } from './test-support/inspect-frame-sheets.mjs';
 
+// 테스트는 progress.json과 같은 전체 출력을 비교한다.
+process.env.AI_DRAMA_VERBOSE = '1';
+
 const root = fileURLToPath(new URL('..', import.meta.url));
 const readJson = file => JSON.parse(readFileSync(file, 'utf8'));
 const saveJson = (file, value) => writeFileSync(file, JSON.stringify(value));
@@ -328,6 +331,7 @@ test('H10 · 처음 받은 원문과 지정 TXT를 첨부만 한다', t => {
 
 test('H03 · 빈/끊긴/구접수·등록한 프로젝트·유실 기록과 준비/접수 단계를 구분한다', t => {
   const p = project(t);
+  p.request('장면 목록 확인: 완료');
   rmSync(p.path('script.json'));
   rmSync(p.path('storyboard.json'));
   const registered = { route: 'higgsfield', project: projectUrl, sourceSha256: fileHash(p.path('source.txt')), images: [] };
@@ -438,7 +442,7 @@ test('자동 제작은 회차의 승인 한도 안에서 미접수 컷의 비용
   assert.equal(blocked.student.actor, 'user');
   assert.match(blocked.student.next, /한도를 채팅에/);
   await assert.rejects(claim(2, '8'), /크레딧 한도를 먼저/);
-  request('자동 생성 한도: 12.5');
+  request('생성 한도: 12.5');
   assert.equal(p.advance().receiptExpected.version, version);
   await assert.rejects(claim(1, '8'), /미접수로 확인된/);
   await assert.rejects(claim(2), /표시된 이 컷의 크레딧/);
@@ -455,7 +459,7 @@ test('자동 제작은 회차의 승인 한도 안에서 미접수 컷의 비용
   await assert.rejects(claim(pending, '4.501'), /남은 한도 4.5크레딧/);
   assert.equal(JSON.parse((await claim(pending, '4.5')).stdout).credits, 4.5);
   await assert.rejects(claim(4, '0.001'), /남은 한도 0크레딧/);
-  request('자동 생성 한도: 20');
+  request('자동 생성 한도: 20'); // 예전 키도 계속 읽는다.
   const resumed = p.advance();
   assert.equal(resumed.receiptExpected.version, version);
   assert.deepEqual(resumed.generation.budget, { limit: 20, reserved: 12.5, remaining: 7.5 });
@@ -1329,6 +1333,30 @@ test('감독의 연결 지시와 실제 앞 프레임이 맞아야 종속 컷을
   assert.ok(input.references.includes('images/선실에서-갑판쪽-sheet.png'));
   assert.ok(input.referenceRoles.includes('장소 선실에서-갑판쪽'));
   assert.ok(readFileSync(input.previousFrame.path).subarray(1, 4).equals(Buffer.from('PNG')));
+});
+
+test('컷 입력은 여러 칸 시트의 대표 칸을 참조로 고르고 긴 프롬프트를 경고하며 외형 과장 문장을 막는다', t => {
+  const p = project(t);
+  p.advance();
+  const plan = readJson(p.path(dir + 'handoff.json'));
+  const first = plan.shots.find(row => row.cut === 1);
+  const place = first.references[first.referenceRoles.findIndex(role => role.startsWith('장소 '))];
+  const sheet = solidPng(120, 80, undefined, (x, y) => x === 86 || x === 87 || (y === 56 || y === 57) && x < 86
+    ? [255, 255, 255] : [((x * 7 + y * 13) % 50) * 4, 40, 90]);
+  p.write(place, sheet);
+  const input = cutInput(p.folder, 1, 1);
+  const i = first.references.indexOf(place);
+  assert.match(input.references[i], /^images\/영상참조\//);
+  assert.deepEqual(input.sheetPanels.map(row => row.source), [place]);
+  assert.ok(readFileSync(p.path(place)).equals(sheet));
+  assert.equal(input.uploads[i].file, input.references[i]);
+  assert.match(input.preview, /^images\/확인용\/모음-/);
+  assert.match(input.promptWarnings[0], /권장 상한 400자/);
+  const cut = p.board.episodes[0].segments[0].cuts[0];
+  cut.shot = `${cut.shot} 심지유의 왼쪽 볼에 있는 점이 크게 보이도록 강조한다.`;
+  p.json('storyboard.json', p.board);
+  p.advance();
+  assert.throws(() => cutInput(p.folder, 1, 1), /기준 사진에 맡기고/);
 });
 
 test('기본 영상 모델은 Kling 4.0 Flash이고 제작요청.md의 영상 모델이 우선한다', async () => {

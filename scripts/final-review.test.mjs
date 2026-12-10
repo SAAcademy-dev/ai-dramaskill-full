@@ -9,6 +9,9 @@ import { reviewFinal } from './final-review.mjs';
 import { joinClips, probe } from './join-clips.mjs';
 import { inspectFrameSheets, recordShotPlayback } from './test-support/inspect-frame-sheets.mjs';
 
+// 테스트는 progress.json과 같은 전체 출력을 비교한다.
+process.env.AI_DRAMA_VERBOSE = '1';
+
 test('화자 교차 15컷의 40초 콘티와 60초 생성 원본을 구분한다', t => {
   const project = mkdtempSync(join(tmpdir(), 'drama-edit-length-'));
   t.after(() => rmSync(project, { recursive: true, force: true }));
@@ -42,13 +45,13 @@ test('화자 교차 15컷의 40초 콘티와 60초 생성 원본을 구분한다
   assert.ok(samples.some(value => Math.abs(value) > 100), '원본 1초 뒤에 시작하는 소리도 같은 시점에서 잘린다');
 });
 
-test('전환 프레임 기준 첫 컷과 마지막 컷의 4초 상한 및 롱테이크 예외', t => {
+test('작품에서 지정한 컷 상한만 검사하고 기본 상한은 두지 않는다', t => {
   const project = mkdtempSync(join(tmpdir(), 'drama-cut-limit-'));
   t.after(() => rmSync(project, { recursive: true, force: true }));
   const save = (file, value) => writeFileSync(join(project, file), JSON.stringify(value));
   execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=white:s=64x64:r=25:d=4',
     '-f', 'lavfi', '-i', 'color=black:s=64x64:r=25:d=4', '-filter_complex', 'concat=n=2:v=1:a=0', join(project, 'final.mp4')]);
-  const board = { episodes: [{ segments: [{ cuts: [{ seconds: 4, action: '흰 화면' }, { seconds: 4, action: '검은 화면' }] }] }] };
+  const board = { params: { maxCutSeconds: 4 }, episodes: [{ segments: [{ cuts: [{ seconds: 4, action: '흰 화면' }, { seconds: 4, action: '검은 화면' }] }] }] };
   save('storyboard.json', board);
   const status = () => reviewFinal(project, '', 'Google Flow');
   const review = { id: status().id, transitions: [{ label: '흰 화면에서 검은 화면', at: 4 }] };
@@ -76,6 +79,11 @@ test('전환 프레임 기준 첫 컷과 마지막 컷의 4초 상한 및 롱테
   review.id = status().id;
   save('최종검수.json', review);
   assert.equal(status().stage, '검수 대기', '허용된 길이의 원테이크는 재생 검수로 이어진다');
+  delete board.params;
+  save('storyboard.json', board);
+  review.id = status().id;
+  save('최종검수.json', review);
+  assert.equal(status().stage, '검수 대기', '상한을 지정하지 않은 작품은 8초 컷도 길이로 막지 않는다');
 });
 
 test('최종 길이·실제 자막 렌더·암전·오디오·재검수', t => {

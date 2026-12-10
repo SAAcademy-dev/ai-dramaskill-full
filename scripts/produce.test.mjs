@@ -7,6 +7,9 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { commonSheet, courseCuts, handoffFiles } from '../skills/novel-storyboard/scripts/handoff.mjs';
 
+// 테스트는 progress.json과 같은 전체 출력을 비교한다.
+process.env.AI_DRAMA_VERBOSE = '1';
+
 test('기본 넘김 자료에 콘티의 컷 경계와 화자 순서가 전달된다', () => {
   const flow = [
     { speaker: 'A', line: '문을 잠그기 전에 장부부터 확인해 주세요.' },
@@ -217,7 +220,12 @@ test('대본 접수부터 요청 재개와 합본 전달까지', t => {
   for (const name of ['outline', 'cast', 'art']) {
     copyFileSync(join(root, 'skills/novel-storyboard/references/test-fixtures/upstream', `나루터-${name}.json`), path(name + '.json'));
   }
-  const promptFor = skill => readFileSync(join(root, 'skills', skill, 'references/generation-prompt.md'), 'utf8').trim();
+  const listStep = advance();
+  assert.equal(listStep.stage, '장면 목록 확인', '일반 제작은 장면 목록에서 사용자 확인을 받고 멈춘다');
+  assert.equal(listStep.actor, 'user');
+  writeFileSync(path('제작요청.md'), '# 제작 요청\n\n- 경로: 직접 생성(Seedance)\n- 장면 목록 확인: 완료\n');
+  // 긴 작성 지침은 출력에 싣지 않고 파일 경로로 알린다.
+  const promptFor = skill => join(root, 'skills', skill, 'references/generation-prompt.md');
   const scriptStep = advance();
   assert.equal(scriptStep.file, 'script.json');
   assert.ok(scriptStep.next.includes(promptFor('novel-script')));
@@ -228,12 +236,12 @@ test('대본 접수부터 요청 재개와 합본 전달까지', t => {
   assert.equal(afterScript.announcement, '완료한 작업 · 대본 정리 / 다음 작업 · 장면별 인물 배치와 동선 정리');
   writeFileSync(path('제작요청.md'), '경로: Google Flow\n제작 범위: 대본만');
   assert.equal(advance().stage, '대본 완료');
-  writeFileSync(path('제작요청.md'), '경로: 직접 생성(Seedance)');
+  writeFileSync(path('제작요청.md'), '경로: 직접 생성(Seedance)\n장면 목록 확인: 완료');
   copyFileSync(join(root, 'skills/novel-staging/examples/나루터-staging.json'), path('staging.json'));
   const boardStep = advance();
   assert.equal(boardStep.file, 'storyboard.json');
   assert.ok(boardStep.next.includes(promptFor('novel-storyboard')));
-  assert.match(boardStep.next, /editCue/);
+  assert.match(readFileSync(promptFor('novel-storyboard'), 'utf8'), /editCue/);
   const board = JSON.parse(readFileSync(join(root, 'skills/novel-storyboard/examples/나루터-storyboard.json'), 'utf8'));
   const opening = '여행가방을 품에 안는 행동이 읽히면 강가에서 길을 막는 사람에게 연결한다.';
   board.episodes[0].segments[0].cuts[0].editCue = opening;

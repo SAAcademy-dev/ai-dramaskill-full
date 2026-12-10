@@ -2,6 +2,7 @@ import { existsSync, writeFileSync } from 'node:fs';
 import { basename, join, relative, sep } from 'node:path';
 import { fileSha256, readJson, readingFile } from './project-files.mjs';
 import { higgsfieldVideoDestination } from '../skills/novel-storyboard/scripts/handoff.mjs';
+import { exaggeratedFeature } from './prompt-rules.mjs';
 
 export const photoDestination = {
   higgsfield: higgsfieldVideoDestination,
@@ -13,6 +14,11 @@ export function pendingImages(project, images, route, { sessionImages, browser, 
   if (!first) return;
   if (!first.text) return { stage: '이미지 프롬프트 보완', actor: 'agent', route, file: first.kind === '인물' ? 'cast.json' : 'art.json',
     announcement: first.name + '의 기준 사진을 준비합니다.', next: first.name + '의 지정 사진을 연결하거나 이미지 프롬프트를 작성하세요.' };
+  // 인물 외형 특징(점·흉터 등)을 크게·뚜렷하게 강조한 사진 프롬프트는 과장된 얼룩으로 나온다. 만들기 전에 고친다.
+  const exaggerated = missing.map(i => ({ image: i, sentence: i.kind === '인물' && exaggeratedFeature(i.text) })).find(found => found.sentence);
+  if (exaggerated) return { stage: '이미지 프롬프트 보완', actor: 'agent', route, file: 'cast.json',
+    announcement: exaggerated.image.name + '의 기준 사진 프롬프트를 다듬습니다.',
+    next: `${exaggerated.image.name}의 사진 프롬프트에서 외형 특징을 크기나 강조 없이 한 번만 적으세요(예: a small mole below the left eye). “${exaggerated.sentence}” 문장을 cast.json에서 고친 뒤 같은 명령을 다시 실행하세요.` };
   const ready = images.filter(i => i.ready);
   const actor = (imagesInService ? browser : sessionImages) ? 'agent' : 'user';
   const destination = route === 'higgsfield' && imagesInService

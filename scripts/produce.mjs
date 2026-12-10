@@ -17,7 +17,7 @@ import { loadConfig } from '../skills/character-refs/scripts/models.mjs';
 import { slug } from '../skills/novel-art/scripts/novel-art.mjs';
 import { renderMarkdown, validateScript } from '../skills/novel-script/scripts/novel-script.mjs';
 import { writersRoom, writerStages } from './writers-room.mjs';
-import { productionFollowup, sourceCrew } from './writers-crew.mjs';
+import { confirmedScript, productionFollowup, sourceCrew } from './writers-crew.mjs';
 import { lessonModel, nextLesson, preparationSummary } from './student-lesson.mjs';
 import { studentSpeech } from './student-speech.mjs';
 
@@ -178,7 +178,7 @@ function mcpGeneration(step, project, lesson) {
   const direction = lesson && previous ? '감독이 앞 영상의 화면·화자·대사와 실제 연결 프레임을 확인한 뒤 진행하세요. ' : '';
   const agentNext = {
     budget: `${folder}Higgsfield MCP의 estimate_video_cost(model "${step.videoModel ?? DEFAULT_VIDEO_MODEL}")로 미접수 ${eligibleCuts.join(', ')}번 컷의 ${resolution} 예상 크레딧과 합계를 보여 주고, 사용자가 정한 한도를 제작요청.md의 "생성 한도:"에 기록하세요.`,
-    remaining: `${cut}번 컷 하나만 진행하세요. ${direction}${folder}${failedCuts?.includes(cut) ? '이전 작업이 실패해 새 견적으로 다시 제출합니다. ' : ''}참조 사진을 media_upload → PUT → media_confirm(type "image")으로 올리고, estimate_video_cost(model "${step.videoModel ?? DEFAULT_VIDEO_MODEL}"${(step.videoModel ?? DEFAULT_VIDEO_MODEL) === DEFAULT_VIDEO_MODEL ? ', mode "reference-to-video", 참조 사진 role "image_references"' : ''}, 9:16${seconds}, ${resolution})로 견적과 quote_ref를 받은 뒤 ${claim}을 실행하세요. `
+    remaining: `${cut}번 컷 하나만 진행하세요. ${direction}${folder}${failedCuts?.includes(cut) ? '이전 작업이 실패해 새 견적으로 다시 제출합니다. ' : ''}컷 입력(scripts/higgsfield-cut-input.mjs)의 input.references만 참조로 씁니다(여러 칸 시트는 대표 칸으로 잘려 있음). input.uploads에 mediaId가 있으면 재사용하고, 없는 사진만 media_upload → PUT → media_confirm(type "image")으로 올린 뒤 higgsfield-mcp-cache.mjs media로 ID를 저장하고, estimate_video_cost(model "${step.videoModel ?? DEFAULT_VIDEO_MODEL}"${(step.videoModel ?? DEFAULT_VIDEO_MODEL) === DEFAULT_VIDEO_MODEL ? ', mode "reference-to-video", 참조 사진 role "image_references"' : ''}, 9:16${seconds}, ${resolution})로 견적과 quote_ref를 받은 뒤 ${claim}을 실행하세요. `
       + `반환된 input.prompt가 견적의 params.prompt와 한 글자도 다르지 않을 때만 generate_video에 params {"ref": quote_ref}로 한 번만 제출하세요${budget ? `(남은 한도 ${budget.remaining}크레딧, 견적이 이보다 크면 제출하지 말고 사용자에게 한도를 물으세요)` : ''}. `
       + `반환된 작업 ID를 ${job}의 cuts에 { "cut": ${cut}, "status": "submitted", "provider": "mcp", "requestId": "<작업 ID>" }로 바로 기록하고 같은 명령을 다시 실행하세요.`,
     verify: `${lesson ? lessonHistoryLookup : historyLookup}. ${unknownCuts.join(', ')}번 컷의 접수 여부를 실제 프롬프트가 확인표와 정확히 같은 생성으로 대조해 ${job}의 cuts에 기록하세요. 접수가 확인되지 않으면 다시 제출하지 말고 사용자에게 알리세요.`,
@@ -316,7 +316,7 @@ async function advanceSteps(project, done, options) {
     if (step.stage === '외부 편집') externalEdit = step;
     if (step.stage !== '레퍼런스 완료' && !(externalEdit && hasFinal)) {
       const { ref, ...rest } = step;
-      return { route, destination: destinationBeforeVideo, actor: step.stage === '레퍼런스 분석' ? 'agent' : 'user', ...rest };
+      return { route, destination: destinationBeforeVideo, actor: step.actor ?? (['레퍼런스 분석', '각색'].includes(step.stage) ? 'agent' : 'user'), ...rest };
     }
     done.push('reference.json');
   }
@@ -426,7 +426,9 @@ async function advanceSteps(project, done, options) {
   const previous = (fullVideo || materialOnly) && projectJson(project, 'progress.json');
   const pendingCrew = previous?.stage === '자료 준비' && previous.crew?.task;
   const needsOutline = !existsSync(path('outline.json'));
-  const crew = !castInput && !uploadOnly && !existsSync(path('작가실/선택.json'))
+  // 확정 대본은 하위 세션 없이 이 세션에서 개요·배역·미술과 장면 목록을 만든다.
+  const fastPath = !existsSync(path('작가실/선택.json')) && confirmedScript(project, request);
+  const crew = !fastPath && !castInput && !uploadOnly && !existsSync(path('작가실/선택.json'))
     && existsSync(path('source.txt')) && read('source.txt').trim()
     && (pendingCrew || needsOutline && !hasBoard && !hasFinal && !existsSync(path('script.json')))
     ? sourceCrew(project) : undefined;
@@ -438,15 +440,22 @@ async function advanceSteps(project, done, options) {
   }
   for (const [index, [file, label, instruction]] of neededStages.entries()) {
     if (!existsSync(path(file))) {
+      // 긴 작성 지침은 출력에 싣지 않고 경로만 알린다. 같은 지침을 실행마다 다시 읽지 않게 한다.
       const task = typeof instruction === 'string' ? instruction
-        : readFileSync(join(root, 'skills', instruction.skill, 'references', 'generation-prompt.md'), 'utf8').trim();
+        : `${join(root, 'skills', instruction.skill, 'references', 'generation-prompt.md')}의 작성 지침을 따르세요.`;
+      // 확정 대본은 개요·배역·미술을 한 번에 저장하고 한 번만 다시 실행한다.
+      const setup = ['outline.json', 'cast.json', 'art.json'];
+      const batch = fastPath && setup.includes(file) ? stages.filter(([name]) => setup.includes(name) && !existsSync(path(name))) : [];
+      const save = batch.length > 1 ? batch.map(([name]) => name).join(', ') : file;
       return {
         stage: '자료 준비', actor: file === 'source.txt' ? 'user' : 'agent', route, file, resultFile, serviceProject,
-        ...(crew && { crew }),
+        ...(crew && { crew }), ...(fastPath && file !== 'source.txt' && { fastPath: '확정 대본' }),
         destination: destinationBeforeVideo,
         announcement: completed ? `완료한 작업 · ${completed} / 다음 작업 · ${label}` : `먼저 ${label}부터 진행합니다.`,
         next: file === 'source.txt' ? '대본이나 참고 영상을 이 채팅에 첨부해 주세요.'
-          : `${task}\n\n${file}을 저장한 뒤 같은 작품 폴더에 produce.mjs를 다시 실행해 다음 단계를 진행하세요.`,
+          : batch.length > 1
+            ? `확정 대본이므로 하위 세션 없이 이 세션에서 작성합니다. ${batch.map(([name, , text]) => `${name} · ${text}`).join(' ')}\n\n${save}을 모두 저장한 뒤 produce.mjs를 한 번 다시 실행하세요.`
+            : `${task}\n\n${file}을 저장한 뒤 같은 작품 폴더에 produce.mjs를 다시 실행해 다음 단계를 진행하세요.`,
       };
     }
     if (!read(file).trim()) throw new Error(`${file} 파일이 비어 있습니다.`);
@@ -467,6 +476,14 @@ async function advanceSteps(project, done, options) {
     if (nextFile && !existsSync(path(nextFile))) resultFile = briefStage(project, file, label);
     if (file === 'art.json' && options.lesson?.number === 2) {
       return { stage: '자료 준비', actor: 'user', route, resultFile, announcement: '개요·배역·장소·소품과 기준 사진 프롬프트를 정리했습니다.' };
+    }
+    // 일반 제작도 장면 목록과 컷 수를 보여 주고 사용자 확인을 받은 뒤 사진 준비로 넘어간다. 자동 제작 모드는 끝까지 이어간다.
+    if (file === 'art.json' && fullVideo && !options.lesson && !hasBoard && !hasFinal && !castInput
+      && field('장면 목록 확인') !== '완료' && field('제작 모드') !== '자동') {
+      return { stage: '장면 목록 확인', actor: 'user', route, resultFile,
+        announcement: '개요·배역·장소·소품과 장면 목록을 정리했습니다.',
+        confirm: '사용자가 확인하면 제작요청.md에 `장면 목록 확인: 완료`를 적고 같은 제작 명령을 다시 실행하세요. 바꿀 곳을 말하면 해당 파일을 고친 뒤 다시 보여 주세요.',
+        next: '장면 목록과 컷 수를 확인하고, 바꿀 곳이 없으면 “장면 목록 확인, 이어서 만들어줘”라고 보내 주세요.' };
     }
     const earlyImages = higgsfield && ((!hasBoard && fullVideo) || castInput);
     if (file === 'art.json' && (earlyImages || scope === '참조 이미지까지')) {
@@ -722,6 +739,7 @@ async function runProject(project, options) {
   result.student = { announcement: needsRepair ? '제작 자료에서 보완할 부분을 찾았습니다.' : parts[0].replace(/^완료한 작업 · /, ''), file, actor,
     next: result.crew?.task ? result.crew.next : next,
     ...(result.compare ? { compare: result.compare } : {}),
+    ...(result.analysis ? { analysis: result.analysis } : {}),
     ...(actor === 'user' && result.manual ? { promptFile: result.promptFile, ...result.manual } : {}),
     ...(result.destination ? { destination: result.destination } : {}) };
   if (lesson?.number === 4 && result.generation?.mode === 'budget') {
@@ -730,7 +748,7 @@ async function runProject(project, options) {
   }
   const preparation = lesson?.number === 2 && ['자료 준비', '참조 이미지', '넘김 자료'].includes(result.stage)
     && !result.crew?.task && ['outline.json', 'cast.json', 'art.json'].every(file => done.includes(file));
-  if (preparation) result.student.preparation = preparationSummary(project);
+  if (preparation || result.stage === '장면 목록 확인') result.student.preparation = preparationSummary(project);
   const stop = preparation || lesson?.number === 3 && result.stage === '넘김 자료' && result.images?.every(image => image.ready)
     || clips && (!result.speechAudit || result.speechAudit.complete)
     || lesson?.number === 6 && result.stage === '검수 대기';
@@ -756,7 +774,25 @@ async function runProject(project, options) {
     }
     return reportStorageFailure(project, done, error, temporary, result);
   }
-  console.log(status);
+  console.log(options.verbose ? status : JSON.stringify(compactStatus(JSON.parse(status), project), null, 2));
+}
+
+// 채팅에는 단계·다음 행동·결과 파일만 보낸다. 전체 기록(완료 파일 목록, 이미지 프롬프트 원문 등)은 progress.json에 남는다.
+function compactStatus(status, project) {
+  const slim = items => items.map(item => item && typeof item === 'object' && !Array.isArray(item)
+    ? Object.fromEntries(Object.entries(item).filter(([key]) => !['text', 'negative'].includes(key))) : item);
+  const { done, handoff, images, actors, ...rest } = status;
+  const compact = { ...rest, detail: join(project, 'progress.json') };
+  if (Array.isArray(done)) compact.doneCount = done.length;
+  if (Array.isArray(images)) compact.images = slim(images);
+  if (Array.isArray(actors)) compact.actors = slim(actors);
+  if (Array.isArray(handoff)) {
+    compact.handoff = handoff.slice(0, 3);
+    if (handoff.length > 3) compact.handoffCount = handoff.length;
+  }
+  // student에 같은 문장이 있으면 한 번만 싣는다.
+  for (const key of ['next', 'announcement']) if (compact[key] === compact.student?.[key]) delete compact[key];
+  return compact;
 }
 
 function startFromScript(project, source) {
@@ -778,13 +814,13 @@ function startFromScript(project, source) {
 const cli = (() => {
   try { return parseArgs({ allowPositionals: true, options: {
     'image-model': { type: 'string' }, 'session-images': { type: 'boolean' }, 'browser-input': { type: 'boolean' },
-    'higgsfield-mcp': { type: 'boolean' },
+    'higgsfield-mcp': { type: 'boolean' }, verbose: { type: 'boolean' },
     'writers-room': { type: 'string' }, 'approve-outline': { type: 'string' }, 'fresh-script': { type: 'string' },
   } }); } catch { return null; }
 })();
 if (cli?.positionals.length !== 1 || (cli.values['approve-outline'] !== undefined && !cli.values['writers-room']) ||
     (cli.values['fresh-script'] !== undefined && cli.values['writers-room'] !== undefined)) {
-  console.error(`사용법: node scripts/produce.mjs <작품 폴더> [--fresh-script 원문.txt] [--image-model 모델] [--session-images] [--higgsfield-mcp] [--browser-input] 또는 --writers-room <${writerStages.join('|')}> [--approve-outline 승인 ID]`);
+  console.error(`사용법: node scripts/produce.mjs <작품 폴더> [--fresh-script 원문.txt] [--image-model 모델] [--session-images] [--higgsfield-mcp] [--browser-input] [--verbose] 또는 --writers-room <${writerStages.join('|')}> [--approve-outline 승인 ID]`);
   process.exitCode = 1;
 } else if (cli.values['writers-room'] !== undefined) {
   try {
@@ -802,5 +838,6 @@ if (cli?.positionals.length !== 1 || (cli.values['approve-outline'] !== undefine
     try { startFromScript(project, cli.values['fresh-script']); }
     catch (error) { console.error(error.message); process.exitCode = 1; }
   }
-  if (!process.exitCode) await runProject(project, { imageModel: cli.values['image-model'], sessionImages: cli.values['session-images'], browser: cli.values['browser-input'], mcp: cli.values['higgsfield-mcp'] });
+  if (!process.exitCode) await runProject(project, { imageModel: cli.values['image-model'], sessionImages: cli.values['session-images'], browser: cli.values['browser-input'], mcp: cli.values['higgsfield-mcp'],
+    verbose: cli.values.verbose || process.env.AI_DRAMA_VERBOSE === '1' });
 }

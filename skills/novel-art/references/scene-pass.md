@@ -43,12 +43,12 @@
 
    **B · 지속 관리**(궁전, 관청, 고관대작 저택의 앞채, 새로 짓거나 막 보수한 공간):
    ```
-   Well-kept, actively maintained materials: sound lacquer with an even sheen, swept stone and timber, polished metal fittings, tight joinery, no peeling paint and no water staining; wear confined to the traffic a space like this really takes — thresholds, handrails, the stone directly inside a doorway. Atmospheric depth with haze or volumetric light where the space allows
+   Well-kept, actively maintained materials: sound lacquer with an even sheen, swept stone and timber, polished metal fittings, tight joinery, no peeling paint and no water staining; wear confined to the traffic a space like this really takes. Atmospheric depth with haze or volumetric light where the space allows
    ```
 
    공간의 실제 관리 상태에 맞춰 고릅니다. 관리하는 관청에는 벗겨진 칠과 누수 자국을 일괄 적용하지 않습니다.
 
-   B를 골라도 마모는 써야 한다. 다만 **닳을 곳이 닳는다**: 문턱 한가운데, 난간 손잡이, 계단 디딤면 — 사람이 다녀서 생긴 것이지 오래 방치해서 생긴 게 아니다.
+   B를 골라도 마모는 써야 한다. 다만 **닳을 곳이 닳는다**. 닳는 곳은 이 장소에 실제로 있는 표면만 골라 덧붙인다(전통 건물이면 문턱과 난간, 호텔 레스토랑이면 카펫 동선과 의자 팔걸이, 사무실이면 책상 모서리). 장소에 없는 돌바닥·문턱·난간을 위 문구에 그대로 붙이지 않는다. A의 문구도 장소에 없는 재질(금속 녹, 종이 소품 등)은 빼고 쓴다.
 
    네거티브 프롬프트 기본(장면에 따라 보충):
    ```

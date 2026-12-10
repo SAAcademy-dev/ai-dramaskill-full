@@ -33,7 +33,7 @@
     ],
     "PostToolUse": [
       {
-        "matcher": "Bash|exec_command",
+        "matcher": "Bash|exec_command|Agent|Task|SendMessage|spawn_agent|followup_task|send_input",
         "hooks": [
           {
             "type": "command",

@@ -10,6 +10,9 @@ import { clipDialogueIssue, editRangeIssue, joinClips, probe } from './join-clip
 import { inspectFrameSheets, recordShotPlayback } from './test-support/inspect-frame-sheets.mjs';
 import { captureFrameSheets } from './transition-frames.mjs';
 
+// 테스트는 progress.json과 같은 전체 출력을 비교한다.
+process.env.AI_DRAMA_VERBOSE = '1';
+
 function fixture(t) {
   const project = mkdtempSync(join(tmpdir(), 'drama-review-'));
   t.after(() => rmSync(project, { recursive: true, force: true }));

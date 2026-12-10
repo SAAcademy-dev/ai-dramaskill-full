@@ -207,7 +207,7 @@ function claim(project, target, version, projectUrl, credits, video, seconds, mc
   if (revision !== generation.revision) throw new Error('다른 제출 기록이 추가되었습니다. 현재 컷 상태를 다시 확인하세요.');
   const units = creditUnits(credits);
   if (generation.budget) {
-    if (generation.budget.limit === null) throw new Error(mcp ? '이번 회차의 생성 크레딧 한도를 먼저 제작요청.md의 생성 한도에 기록하세요.' : '이번 회차의 자동 생성 크레딧 한도를 먼저 확인하세요.');
+    if (generation.budget.limit === null) throw new Error('이번 회차의 생성 크레딧 한도를 먼저 제작요청.md의 생성 한도에 기록하세요.');
     if (units === null) throw new Error('제출 화면에 표시된 이 컷의 크레딧을 숫자로 지정하세요.');
     if (units > Math.round(generation.budget.remaining * 1000)) {
       throw new Error(`${target}번 컷의 ${credits}크레딧이 남은 한도 ${generation.budget.remaining}크레딧을 넘습니다.`
