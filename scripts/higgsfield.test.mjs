@@ -14,6 +14,9 @@ import { lessonCommand } from './student-lesson.mjs';
 import { speechEvidenceFile, studentSpeech } from './student-speech.mjs';
 import { inspectFrameSheets, recordShotPlayback } from './test-support/inspect-frame-sheets.mjs';
 
+// 테스트는 progress.json과 같은 전체 출력을 비교한다.
+process.env.AI_DRAMA_VERBOSE = '1';
+
 const root = fileURLToPath(new URL('..', import.meta.url));
 const readJson = file => JSON.parse(readFileSync(file, 'utf8'));
 const saveJson = (file, value) => writeFileSync(file, JSON.stringify(value));

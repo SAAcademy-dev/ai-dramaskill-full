@@ -7,6 +7,9 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { writersRoom } from './writers-room.mjs';
 
+// 테스트는 progress.json과 같은 전체 출력을 비교한다.
+process.env.AI_DRAMA_VERBOSE = '1';
+
 test('crew는 승인한 회차에서 역할별 입력을 제한하고 질문과 수정 판본을 다시 연결한다', t => {
   const project = mkdtempSync(join(tmpdir(), 'drama-crew-'));
   t.after(() => rmSync(project, { recursive: true, force: true }));

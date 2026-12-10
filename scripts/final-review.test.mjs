@@ -9,6 +9,9 @@ import { reviewFinal } from './final-review.mjs';
 import { joinClips, probe } from './join-clips.mjs';
 import { inspectFrameSheets, recordShotPlayback } from './test-support/inspect-frame-sheets.mjs';
 
+// 테스트는 progress.json과 같은 전체 출력을 비교한다.
+process.env.AI_DRAMA_VERBOSE = '1';
+
 test('화자 교차 15컷의 40초 콘티와 60초 생성 원본을 구분한다', t => {
   const project = mkdtempSync(join(tmpdir(), 'drama-edit-length-'));
   t.after(() => rmSync(project, { recursive: true, force: true }));

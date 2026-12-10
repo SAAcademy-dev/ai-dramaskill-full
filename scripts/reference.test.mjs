@@ -9,6 +9,9 @@ import {
   advanceReference, findReferenceVideo, checkReference, compareToReference, cutsFromTimes, faceSwapBrief, sourceText, template,
 } from './reference.mjs';
 
+// 테스트는 progress.json과 같은 전체 출력을 비교한다.
+process.env.AI_DRAMA_VERBOSE = '1';
+
 const root = fileURLToPath(new URL('../', import.meta.url));
 
 /** 밝기가 다른 세 구간(2초, 3초, 2.5초)으로 컷 세 개짜리 영상을 만든다. 색상만 다르고 밝기가 비슷하면 FFmpeg가 컷으로 보지 않는다. */
