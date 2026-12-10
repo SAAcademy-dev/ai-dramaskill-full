@@ -10,6 +10,9 @@ import { flowCardId, flowHandoff, flowLength } from '../skills/novel-storyboard/
 import { inspectFlowCards } from './flow-production.mjs';
 import { readReceipt } from './service-receipt.mjs';
 
+// 테스트는 progress.json과 같은 전체 출력을 비교한다.
+process.env.AI_DRAMA_VERBOSE = '1';
+
 const root = fileURLToPath(new URL('../', import.meta.url));
 const skill = join(root, 'skills/novel-storyboard');
 const json = file => JSON.parse(readFileSync(file, 'utf8'));

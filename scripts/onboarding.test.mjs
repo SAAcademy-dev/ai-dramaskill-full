@@ -11,6 +11,9 @@ import { solidPng } from '../skills/character-refs/scripts/png.mjs';
 import { fileSha256, readJson, readText } from './project-files.mjs';
 import { prepareImages } from './generate-images.mjs';
 
+// 테스트는 progress.json과 같은 전체 출력을 비교한다.
+process.env.AI_DRAMA_VERBOSE = '1';
+
 const root = fileURLToPath(new URL('../', import.meta.url));
 const command = join(root, 'scripts/produce.mjs');
 const upstream = 'skills/novel-storyboard/references/test-fixtures/upstream';
@@ -276,9 +279,10 @@ test('대본만 재제작하면 원문만 보존하고 이전 이미지·대화 
   const fresh = p.file('새 작품');
   const args = [command, fresh, '--fresh-script', p.file('source.txt'), '--session-images'];
   const state = JSON.parse(execFileSync(process.execPath, args, { encoding: 'utf8' }));
-  assert.equal(state.crew.task.role, 'writer');
-  assert.equal(state.student.next, state.crew.next);
-  assert.deepEqual(state.crew.task.inputs, ['source.txt']);
+  // 확정 대본으로 새로 시작하므로 하위 세션 없이 개요부터 작성한다.
+  assert.equal(state.crew, undefined);
+  assert.equal(state.fastPath, '확정 대본');
+  assert.equal(state.file, 'outline.json');
   assert.equal(fileSha256(join(fresh, 'source.txt')), fileSha256(p.file('source.txt')));
   assert.doesNotMatch(readText(join(fresh, '제작요청.md')), /자동 생성 한도|480p/);
   assert.ok(!existsSync(join(fresh, 'character-reuse.json')));
@@ -302,9 +306,75 @@ test('대본만 재제작하면 원문만 보존하고 이전 이미지·대화 
   await assert.rejects(prepareImages(fresh, { reuseOnly: true }), /재사용 목록/);
 });
 
-test('일반 제작 명령이 확정 대본에서 독립된 세 역할을 순서대로 지정하고 원문을 보존한다', t => {
+test('확정 대본은 하위 세션 없이 개요·배역·미술을 한 번에 작성하고 장면 목록 단계로 간다', t => {
+  const source = '서영: 문을 잠가 주세요.\n민호: 벌써 잠갔어요.';
+  for (const request of ['원문 유형: 확정 대본', '원문 상태: 확정 대본', '']) {
+    const p = project(t, request, source);
+    const first = p.run();
+    assert.equal(first.crew, undefined, request);
+    assert.equal(first.fastPath, '확정 대본');
+    assert.equal(first.file, 'outline.json');
+    assert.match(first.next, /outline\.json, cast\.json, art\.json을 모두 저장/);
+    assert.ok(!existsSync(p.file('작가실')));
+    p.copy('outline', 'cast', 'art');
+    const next = p.run();
+    assert.equal(next.crew, undefined);
+    assert.equal(next.stage, '참조 이미지', '개요·배역·미술 다음 단계로 바로 넘어간다.');
+    if (!request) {
+      // 기본 출력은 짧게 하고 전체 기록은 progress.json에 남긴다.
+      const { AI_DRAMA_VERBOSE, ...env } = p.env;
+      const stdout = execFileSync(process.execPath, [command, p.dir], { encoding: 'utf8', env });
+      const compact = JSON.parse(stdout);
+      const full = readJson(p.file('progress.json'));
+      assert.equal(compact.stage, full.stage);
+      assert.equal(compact.detail, p.file('progress.json'));
+      assert.equal(compact.done, undefined);
+      assert.deepEqual(compact.student, full.student);
+      assert.ok(compact.images.every(image => image.text === undefined && image.file));
+      assert.ok(stdout.length * 2 < JSON.stringify(full, null, 2).length, `${stdout.length}자`);
+      const verbose = execFileSync(process.execPath, [command, p.dir, '--verbose'], { encoding: 'utf8', env });
+      assert.deepEqual(JSON.parse(verbose), readJson(p.file('progress.json')));
+    }
+    assert.equal(readText(p.file('source.txt')), source);
+  }
+  // 진행 중이던 crew.task 기록이 남아 있어도 확정 대본이면 다시 부르지 않는다.
+  const p = project(t, '', source);
+  writeFileSync(p.file('progress.json'), JSON.stringify({ stage: '자료 준비', crew: { task: { role: 'writer' } } }));
+  writeFileSync(p.file('제작요청.md'), '원문 유형: 확정 대본');
+  assert.equal(p.run().crew, undefined);
+});
+
+test('제작요청 기록이나 메모 줄 표기만 바뀌면 작가실 판본 경로를 유지한다', t => {
   const source = '손님: 고맙습니다.';
-  const p = project(t, '원문 유형: 확정 대본', source);
+  const p = project(t, '역할 분담: 사용', source);
+  const writer = p.run().crew.task;
+  assert.equal(writer.role, 'writer');
+  const story = writer.outputs[0];
+  mkdirSync(dirname(p.file(story)), { recursive: true });
+  writeFileSync(p.file(story), '손님: 고맙습니다.');
+  const director = p.run().crew.task;
+  assert.equal(director.role, 'director');
+  writeFileSync(p.file('제작요청.md'), '역할 분담: 사용\n원문 유형: 확정 대본\n원문 상태: 확정 대본\n메모: 기록 추가');
+  assert.deepEqual(p.run().crew.task.outputs, director.outputs);
+  writeFileSync(p.file(story), '이름: 손님\r\n손님 :  고맙습니다.  \r\n');
+  const same = p.run().crew;
+  assert.equal(same.task.role, 'director');
+  assert.deepEqual(same.task.outputs, director.outputs);
+  mkdirSync(dirname(p.file(director.outputs[0])), { recursive: true });
+  writeFileSync(p.file(director.outputs[0]), '01 고정');
+  const builder = p.run().crew;
+  assert.equal(builder.task.role, 'builder');
+  assert.match(builder.warnings[0], /메모 줄 1개/);
+  const [upload, clips] = builder.task.outputs;
+  mkdirSync(dirname(p.file(upload)), { recursive: true });
+  writeFileSync(p.file(upload), '손님: 고맙습니다.');
+  writeFileSync(p.file(clips), '01 고정');
+  assert.equal(p.run().crew.files.upload, upload, '메모 줄 때문에 구현 담당을 다시 부르지 않는다.');
+});
+
+test('일반 제작 명령이 역할 분담을 지정한 확정 대본에서 독립된 세 역할을 순서대로 지정하고 원문을 보존한다', t => {
+  const source = '손님: 고맙습니다.';
+  const p = project(t, '원문 유형: 확정 대본\n역할 분담: 작가, 감독, 구현', source);
   function complete(role, contents) {
     const state = p.run();
     const task = state.crew.task;

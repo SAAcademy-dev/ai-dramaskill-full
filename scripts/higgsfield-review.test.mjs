@@ -6,6 +6,9 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 
+// 테스트는 progress.json과 같은 전체 출력을 비교한다.
+process.env.AI_DRAMA_VERBOSE = '1';
+
 test('Higgsfield 합본은 컷과 원문을 대조하고 H3 대사 태그는 요구하지 않는다', t => {
   const project = mkdtempSync(join(tmpdir(), 'drama-higgsfield-review-'));
   t.after(() => rmSync(project, { recursive: true, force: true }));
