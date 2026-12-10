@@ -51,6 +51,15 @@ export function requestField(text, label) {
   return String(text ?? '').match(pattern)?.[1].trim().replace(/^\*\*(.*)\*\*$/, '$1').trim();
 }
 
+// Higgsfield MCP 컷 생성의 기본 영상 모델. 제작요청.md의 "영상 모델:"이 있으면 그 값을 쓴다.
+export const DEFAULT_VIDEO_MODEL = 'kling_4_0_flash';
+
+export function videoModel(request) {
+  const value = requestField(request, '영상\\s*모델');
+  // "Kling 4.0 Flash(kling_4_0_flash)"처럼 이름 뒤 괄호에 모델 ID를 적으면 ID를 쓴다.
+  return value?.match(/\(([a-z0-9_.-]+)\)\s*$/i)?.[1] || value || DEFAULT_VIDEO_MODEL;
+}
+
 export function videoResolution(request) {
   const value = requestField(request, '(?:영상\\s*)?(?:해상도|화질)') || '720p';
   // 값 뒤 괄호는 적용 범위 메모다. 화질 선택지가 여럿이면 원문을 유지해 확인한다.

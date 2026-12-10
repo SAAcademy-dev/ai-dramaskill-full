@@ -10,7 +10,7 @@ import { advanceReference, compareToReference, findReferenceVideo } from './refe
 import { advanceHiggsfield, announceHiggsfield, higgsfieldEpisode, higgsfieldFinalStep, higgsfieldHandoffState, higgsfieldInputOnly, higgsfieldReviewFiles, higgsfieldUsesMcp } from './higgsfield.mjs';
 import { pendingImages, photoDestination, readRegistration, registerImages, registrationFile, registrationProject } from './image-step.mjs';
 import { prepareImages } from './generate-images.mjs';
-import { decodeText, isFileAccessDenied, readJson, readingFile, readText, requestField, videoResolution } from './project-files.mjs';
+import { decodeText, isFileAccessDenied, readJson, readingFile, readText, requestField, DEFAULT_VIDEO_MODEL, videoResolution } from './project-files.mjs';
 import { receiveSource } from './source-input.mjs';
 import { checkSource } from './source-check.mjs';
 import { loadConfig } from '../skills/character-refs/scripts/models.mjs';
@@ -172,8 +172,8 @@ function mcpGeneration(step, project) {
     + (previous ? ` --previous "${join(project, previousClip)}" <앞 컷에서 이어 쓸 마지막 프레임 시각(초)>` : '');
   const seconds = shot?.seconds ? `, duration ${Math.ceil(shot.seconds)}` : '';
   const agentNext = {
-    budget: `Higgsfield MCP의 estimate_video_cost로 미접수 ${eligibleCuts.join(', ')}번 컷의 ${resolution} 예상 크레딧과 합계를 보여 주고, 사용자가 정한 한도를 제작요청.md의 "생성 한도:"에 기록하세요.`,
-    remaining: `${cut}번 컷 하나만 진행하세요.${failedCuts?.includes(cut) ? ' 이전 작업이 실패해 새 견적으로 다시 제출합니다.' : ''} 참조 사진을 media_upload → PUT → media_confirm(type "image")으로 올리고, estimate_video_cost(model "auto", 9:16${seconds}, ${resolution})로 견적과 quote_ref를 받은 뒤 ${claim}을 실행하세요. `
+    budget: `Higgsfield MCP의 estimate_video_cost(model "${step.videoModel ?? DEFAULT_VIDEO_MODEL}")로 미접수 ${eligibleCuts.join(', ')}번 컷의 ${resolution} 예상 크레딧과 합계를 보여 주고, 사용자가 정한 한도를 제작요청.md의 "생성 한도:"에 기록하세요.`,
+    remaining: `${cut}번 컷 하나만 진행하세요.${failedCuts?.includes(cut) ? ' 이전 작업이 실패해 새 견적으로 다시 제출합니다.' : ''} 참조 사진을 media_upload → PUT → media_confirm(type "image")으로 올리고, estimate_video_cost(model "${step.videoModel ?? DEFAULT_VIDEO_MODEL}"${(step.videoModel ?? DEFAULT_VIDEO_MODEL) === DEFAULT_VIDEO_MODEL ? ', mode "reference-to-video", 참조 사진 role "image_references"' : ''}, 9:16${seconds}, ${resolution})로 견적과 quote_ref를 받은 뒤 ${claim}을 실행하세요. `
       + `반환된 input.prompt가 견적의 params.prompt와 한 글자도 다르지 않을 때만 generate_video에 params {"ref": quote_ref}로 한 번만 제출하세요${budget ? `(남은 한도 ${budget.remaining}크레딧, 견적이 이보다 크면 제출하지 말고 사용자에게 한도를 물으세요)` : ''}. `
       + `반환된 작업 ID를 ${job}의 cuts에 { "cut": ${cut}, "status": "submitted", "provider": "mcp", "requestId": "<작업 ID>" }로 바로 기록하고 같은 명령을 다시 실행하세요.`,
     verify: `${historyLookup}. ${unknownCuts.join(', ')}번 컷의 접수 여부를 params.prompt가 확인표의 컷 프롬프트와 정확히 같은 생성으로 대조해 ${job}의 cuts에 기록하세요. 접수가 확인되지 않으면 다시 제출하지 말고 사용자에게 알리세요.`,

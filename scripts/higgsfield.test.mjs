@@ -563,7 +563,7 @@ test('H1·M5·L6 · MCP 이력 조회와 로그인 안내는 전체 이력과 �
   assert.match(login.student.next, /“이어서 만들어줘”/);
   assert.equal(login.student.announcement, 'Higgsfield MCP 로그인이 필요합니다.');
   const doc = readFileSync(join(root, 'skills/make-drama/references/higgsfield-mcp.md'), 'utf8');
-  for (const word of ['only_completed', 'next_cursor', 'quote_ref', 'media_confirm', 'unlim_choice', '"auto"', 'timeout_seconds', 'previousCut', '이어서 만들어줘'])
+  for (const word of ['only_completed', 'next_cursor', 'quote_ref', 'media_confirm', 'unlim_choice', 'kling_4_0_flash', 'reference-to-video', 'timeout_seconds', 'previousCut', '이어서 만들어줘'])
     assert.ok(doc.includes(word), 'higgsfield-mcp.md · ' + word);
   assert.doesNotMatch(doc, /continuesFromPrevious|미접수로 기록할 수 있습니다|\.\.\/\.\.\/docs\//);
 });
@@ -1257,4 +1257,12 @@ test('감독의 연결 지시와 실제 앞 프레임이 맞아야 종속 컷을
   assert.ok(input.references.includes('images/선실에서-갑판쪽-sheet.png'));
   assert.ok(input.referenceRoles.includes('장소 선실에서-갑판쪽'));
   assert.ok(readFileSync(input.previousFrame.path).subarray(1, 4).equals(Buffer.from('PNG')));
+});
+
+test('기본 영상 모델은 Kling 4.0 Flash이고 제작요청.md의 영상 모델이 우선한다', async () => {
+  const { videoModel, DEFAULT_VIDEO_MODEL } = await import('./project-files.mjs');
+  assert.equal(DEFAULT_VIDEO_MODEL, 'kling_4_0_flash');
+  assert.equal(videoModel('경로: Higgsfield'), 'kling_4_0_flash');
+  assert.equal(videoModel('영상 모델: Kling 4.0 Flash(kling_4_0_flash)'), 'kling_4_0_flash');
+  assert.equal(videoModel('- 영상 모델: seedance_2_5'), 'seedance_2_5');
 });

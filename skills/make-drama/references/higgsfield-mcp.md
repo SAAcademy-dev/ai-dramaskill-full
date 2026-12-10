@@ -51,7 +51,7 @@ Higgsfield Create Video 컷 생성의 기본 경로입니다. 제작 명령이 `
 
 1. **입력 확인** · `node "<플러그인 폴더>/scripts/higgsfield-cut-input.mjs" "<작품 폴더>" <회차> <컷번호>`로 프롬프트와 참조 사진 목록을 읽습니다. 앞 컷에 이어지는 컷(`previousCut`이 숫자)은 앞 컷 결과 MP4를 먼저 받아 `clips/higgsfield/<두 자리 번호>.mp4`로 저장하고, 같은 명령 끝에 그 MP4와 이어 쓸 마지막 프레임 시각(초)을 붙입니다. 저장 전에는 제작 명령이 앞 컷 수신을 먼저 안내합니다.
 2. **참조 업로드** · 참조 사진마다 `media_upload`(`filename` 또는 `files[]`)로 `upload_url`을 받고, 파일 바이트를 그 주소에 PUT합니다. 모든 PUT이 HTTP 200이면 `media_confirm`을 `type: "image"`와 `media_id` 또는 `media_ids`로 호출합니다. 앞 컷 연결 프레임(`input.previousFrame.path`)도 같은 방법으로 올립니다.
-3. **모델과 화질 확인** · `model`은 사용자가 지정하지 않으면 `"auto"`입니다. `medias[].role`과 화질 인자 이름은 모델마다 다르므로 `models_explore`(`action: "get"`, `model_id`)로 확인합니다. `models_explore`의 `action: "list"`, `type: "video"`는 기본 모델과 용도별 모델을 보여 줍니다. 화질은 제작 명령의 `generation.resolution`(기본 720p)을 씁니다.
+3. **모델과 화질 확인** · 기본 모델은 **Kling 4.0 Flash**(`kling_4_0_flash`, 720p, 3~20초)이고 `mode: "reference-to-video"`로 참조 사진을 `image_references` 역할로 넣습니다. 사용자가 다른 모델을 지정하면 제작요청.md에 `영상 모델: <이름>(<모델 ID>)`로 기록하고 그 모델을 씁니다. Kling 4.0 Flash에는 별도 오디오 스위치가 없으므로 대사가 있는 컷은 결과를 받은 뒤 대사가 실제로 들리는지 확인합니다. `medias[].role`과 화질 인자 이름은 모델마다 다르므로 `models_explore`(`action: "get"`, `model_id`)로 확인합니다. `models_explore`의 `action: "list"`, `type: "video"`는 기본 모델과 용도별 모델을 보여 줍니다. 화질은 제작 명령의 `generation.resolution`(기본 720p)을 씁니다.
 4. **견적** · `estimate_video_cost`를 `params`로 호출합니다. `params`에는 `model`, `prompt`(1번의 프롬프트), `medias`(`[{ "value": "<media_id>", "role": "<모델의 역할>" }]`, 참조 순서 유지), `duration`(콘티 컷 길이를 올림한 정수, 제작 명령의 `duration` 값), `aspect_ratio: "9:16"`, 화질 인자를 넣습니다. 응답의 크레딧과 `quote_ref`를 보관합니다.
 5. **선점** · `next`의 선점 명령에서 `<견적 크레딧>`에 4번의 숫자를 넣어 실행합니다. 종속 컷은 `--previous "<앞 컷 MP4>" <앞 컷에서 이어 쓸 마지막 프레임 시각(초)>`가 붙어 있습니다.
    ```

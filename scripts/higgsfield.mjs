@@ -4,7 +4,7 @@ import { HIGGSFIELD_VIDEO, higgsfieldDestination, higgsfieldVideoDestination } f
 import { expandScript } from '../skills/novel-storyboard/scripts/novel-storyboard.mjs';
 import { uploadName } from '../skills/novel-storyboard/scripts/higgsfield-files.mjs';
 import { confirmationFile, digest, fileHash, hasReceivedMedia, higgsfieldRangeHash, inbox, projectFile, rangesFile, readRecord, receiveHiggsfield } from './higgsfield-media.mjs';
-import { readJson, readText, requestField, saveState, videoResolution } from './project-files.mjs';
+import { readJson, readText, requestField, saveState, videoModel, videoResolution } from './project-files.mjs';
 import { higgsfieldGeneration, higgsfieldProjectUrl as projectUrl } from './higgsfield-generation.mjs';
 import { cutPlan, episodeDocument, projectJson } from './review-inputs.mjs';
 import { readReceipt } from './service-receipt.mjs';
@@ -302,7 +302,7 @@ export function advanceHiggsfield(project, request, browser, plan, episode, inpu
   const checklist = dir + plan.checklist.file;
   const historyCheck = { projectUrl: HIGGSFIELD_VIDEO, lastStage: 'planned', historyChecked: true };
   const state = { ...common, ...(direct ? { destination: higgsfieldVideoDestination } : { upload, destination: higgsfieldDestination(plan.upload) }),
-    job, file: 'final.mp4', resolution, receiptExpected: expected, serviceProject: expected.serviceProject };
+    job, file: 'final.mp4', resolution, videoModel: videoModel(request), receiptExpected: expected, serviceProject: expected.serviceProject };
   if (direct && receipt.status !== 'valid') return { ...state, stage: '영상 생성', receiptStatus: receipt.status,
     resultFile: checklist, historyCheck,
     next: '같은 계정의 Assets에서 이 회차의 기존 접수를 컷 번호별로 확인하세요.' };
