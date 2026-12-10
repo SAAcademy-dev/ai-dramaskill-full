@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node -e \"const root = process.env.PLUGIN_ROOT; import(require('node:url').pathToFileURL(require('node:path').join(root, 'hooks', 'session-start.mjs')).href)\""
+            "command": "node -e \"const root = process.env.PLUGIN_ROOT || process.env.CLAUDE_PLUGIN_ROOT; import(require('node:url').pathToFileURL(require('node:path').join(root, 'hooks', 'session-start.mjs')).href)\""
           }
         ]
       }
@@ -15,18 +15,18 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node -e \"const root = process.env.PLUGIN_ROOT; import(require('node:url').pathToFileURL(require('node:path').join(root, 'hooks', 'next-action.mjs')).href)\""
+            "command": "node -e \"const root = process.env.PLUGIN_ROOT || process.env.CLAUDE_PLUGIN_ROOT; import(require('node:url').pathToFileURL(require('node:path').join(root, 'hooks', 'next-action.mjs')).href)\""
           }
         ]
       }
     ],
     "PreToolUse": [
       {
-        "matcher": "mcp__.*higgsfield.*__show_generations",
+        "matcher": "mcp__.*[Hh]iggs[Ff]ield.*__show_generations",
         "hooks": [
           {
             "type": "command",
-            "command": "node -e \"const root = process.env.PLUGIN_ROOT; import(require('node:url').pathToFileURL(require('node:path').join(root, 'hooks', 'next-action.mjs')).href)\""
+            "command": "node -e \"const root = process.env.PLUGIN_ROOT || process.env.CLAUDE_PLUGIN_ROOT; import(require('node:url').pathToFileURL(require('node:path').join(root, 'hooks', 'next-action.mjs')).href)\""
           }
         ]
       }
@@ -37,7 +37,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node -e \"const root = process.env.PLUGIN_ROOT; import(require('node:url').pathToFileURL(require('node:path').join(root, 'hooks', 'next-action.mjs')).href)\""
+            "command": "node -e \"const root = process.env.PLUGIN_ROOT || process.env.CLAUDE_PLUGIN_ROOT; import(require('node:url').pathToFileURL(require('node:path').join(root, 'hooks', 'next-action.mjs')).href)\""
           }
         ]
       }
@@ -47,7 +47,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node -e \"const root = process.env.PLUGIN_ROOT; import(require('node:url').pathToFileURL(require('node:path').join(root, 'hooks', 'next-action.mjs')).href)\""
+            "command": "node -e \"const root = process.env.PLUGIN_ROOT || process.env.CLAUDE_PLUGIN_ROOT; import(require('node:url').pathToFileURL(require('node:path').join(root, 'hooks', 'next-action.mjs')).href)\""
           }
         ]
       }

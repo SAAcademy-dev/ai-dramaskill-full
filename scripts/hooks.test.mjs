@@ -21,10 +21,10 @@ const resumePrompts = [
   '이어서',
 ];
 
-function fixture(t) {
+function fixture(t, extraEnv = {}) {
   const cwd = mkdtempSync(join(tmpdir(), '제작 훅 '));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
-  const env = { ...process.env, TMPDIR: cwd, TMP: cwd, TEMP: cwd };
+  const env = { ...process.env, PLUGIN_ROOT: '', CLAUDE_PLUGIN_ROOT: '', TMPDIR: cwd, TMP: cwd, TEMP: cwd, ...extraEnv };
   function run(input, hook = nextAction) {
     const result = spawnSync(process.execPath, [hook], { input: JSON.stringify({ cwd, ...input }), encoding: 'utf8', env });
     assert.equal(result.status, 0, result.stderr);
@@ -142,4 +142,17 @@ test('수업 훅은 요약, 정확한 다음 문장과 승인 문장을 검사�
     assert.match(check(fence(approval.replace('화면·화자·대사와 ', ''))).reason, /출력 전문/);
     assert.equal(check(fence(approval)), undefined);
   }
+});
+
+test('Claude Code 훅은 하위 에이전트와 이미지·로그인 안내를 Claude Code 방식으로 바꾼다', t => {
+  const f = fixture(t, { CLAUDE_PLUGIN_ROOT: fileURLToPath(new URL('..', import.meta.url)) });
+  const start = f.run({ hook_event_name: 'SessionStart', session_id: 'claude-start' }, sessionStart).hookSpecificOutput.additionalContext;
+  assert.match(start, /이 세션은 Claude Code입니다/);
+  assert.match(start, /ai-drama-kit:drama-writer/);
+  assert.match(start, /\/mcp/);
+  const context = f.prompt('이 대본으로 숏드라마 만들어줘', 'claude-crew');
+  assert.match(context, /subagent_type ai-drama-kit:drama-writer/);
+  assert.doesNotMatch(context, /spawn_agent/);
+  const codex = fixture(t, { PLUGIN_ROOT: 'codex' });
+  assert.doesNotMatch(codex.run({ hook_event_name: 'SessionStart', session_id: 'codex-start' }, sessionStart).hookSpecificOutput.additionalContext, /이 세션은 Claude Code입니다/);
 });

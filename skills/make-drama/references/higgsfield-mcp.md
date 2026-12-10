@@ -25,7 +25,7 @@ Higgsfield Create Video 컷 생성의 기본 경로입니다. 제작 명령이 `
 | `회차 준비` · `wait`, `영상 수신`, `준비 상태 확인`, `수신 파일 확인` | 에이전트 | [결과 받기](#결과-받기)로 상태를 확인하고 MP4를 내려받습니다. |
 | `접수 확인`, `제출 판본 대조` | 에이전트 | 접수 이력 조회로 `job` 파일의 컷 기록과 작업 ID를 현재 확인표의 컷 프롬프트와 대조해 같은 판본으로 다시 기록합니다. 판본이 다른 컷은 기록을 보존하고 사용자에게 알립니다. |
 | `클립 대조`, `클립 편집`, `회차 대조`, `수신 파일 선택` 등 | 에이전트 | `skill: make-drama`입니다. 받은 파일을 작품 폴더에서 재생·대조·편집합니다. Higgsfield 화면은 쓰지 않습니다. |
-| `MCP 로그인` | 수강생 | 터미널에서 `codex mcp login higgsfield`를 실행하고 새 Codex 세션에서 “이어서 만들어줘”라고 보냅니다. |
+| `MCP 로그인` | 수강생 | Codex는 터미널에서 `codex mcp login higgsfield`, Claude Code는 채팅의 `/mcp`에서 `plugin:ai-drama-kit:higgsfield`를 인증한 뒤 새 세션에서 “이어서 만들어줘”라고 보냅니다. |
 | `MCP 경로 확인` | 수강생 | 기존 Short Drama 프로젝트 화면이 필요한 작품입니다. 브라우저로 이어갈지, 기존 자료를 보존한 채 Create Video에서 MCP로 만들지 답을 받습니다. 브라우저를 고르면 `Higgsfield MCP: 사용 안 함`을 적습니다. |
 
 각 단계를 마치면 같은 제작 명령을 다시 실행합니다.
@@ -79,7 +79,7 @@ Higgsfield Create Video 컷 생성의 기본 경로입니다. 제작 명령이 `
 
 ## 기준 사진
 
-Codex 이미지 생성 도구가 없고 Higgsfield MCP가 연결돼 있으면 `참조 이미지` 단계의 프롬프트로 `generate_image`를 호출합니다. 이미지도 유료이므로 먼저 `estimate_image_cost`로 확인한 비용을 알립니다. 결과를 `images`에 표시된 경로에 PNG로 저장하고 `--session-images`를 붙여 제작 명령을 다시 실행합니다.
+세션에 이미지 생성 도구(Codex 이미지 생성 도구)가 없고(Claude Code 포함) Higgsfield MCP가 연결돼 있으면 `참조 이미지` 단계의 프롬프트로 `generate_image`를 호출합니다. 이미지도 유료이므로 먼저 `estimate_image_cost`로 확인한 비용을 알립니다. 결과를 `images`에 표시된 경로에 PNG로 저장하고 `--session-images`를 붙여 제작 명령을 다시 실행합니다.
 
 ## 수강생에게 보이는 답변
 

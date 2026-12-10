@@ -18,7 +18,7 @@ export function crewTask(role, inputs, outputs, questions = {}) {
   const reviewChecklist = [...section.matchAll(/^- (.+)$/gm)].map(match => match[1].trim()).filter(Boolean);
   if (!reviewChecklist.length) throw new Error(`${instructions}의 인계 전 검토사항 목록을 확인하세요.`);
   return {
-    role, fork_turns: 'none', model: 'gpt-6.2-sol', reasoning_effort: 'low',
+    role, fork_turns: 'none', model: 'gpt-6.2-sol', reasoning_effort: 'low', claudeAgent: `ai-drama-kit:drama-${role}`,
     instructions, reviewChecklist,
     inputs, outputs, questions,
     ...(role === 'builder' && { optionalOutputs: ['배역음성.json'] }),
