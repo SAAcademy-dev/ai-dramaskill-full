@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { approvalCommand, lessonCommand } from './student-lesson.mjs';
 
 const nextAction = fileURLToPath(new URL('../hooks/next-action.mjs', import.meta.url));
 const sessionStart = fileURLToPath(new URL('../hooks/session-start.mjs', import.meta.url));
@@ -102,4 +103,43 @@ test('세션 시작 훅은 MCP 방식의 컷 생성에만 화면 조작 제한�
   assert.match(additionalContext, /이 MCP 경로의 컷 생성에는 브라우저나 computer use를 사용하지 마세요/);
   assert.match(additionalContext, /기존 Studio\(short-drama\) 작품과 사용자가 브라우저 입력을 지정한 작품/);
   assert.match(additionalContext, /Higgsfield MCP: 사용 안 함/);
+});
+
+test('수업 훅은 지정 모델을 확인하고 계정 전체 갤러리만 차단한다', t => {
+  const f = fixture(t);
+  const prompt = 'AI 숏드라마 제작 키트와 Higgsfield MCP 도구가 이 채팅에서 사용 가능한지 확인해 줘.';
+  assert.match(f.prompt(prompt, '기본'), /action "get", model_id "kling_4_0_flash"/);
+  const project = f.project('작품 A');
+  writeFileSync(join(project, '제작요청.md'), '영상 모델: Seedance 2.5(seedance_2_5)');
+  assert.match(f.prompt(prompt, '선택'), /model_id "seedance_2_5"/);
+  const event = { hook_event_name: 'PreToolUse', session_id: '선택', turn_id: '1' };
+  assert.equal(f.run({ ...event, tool_name: 'mcp__higgsfield__show_generations' }).hookSpecificOutput.permissionDecision, 'deny');
+  assert.equal(f.run({ ...event, tool_name: 'mcp__higgsfield__list_project_assets' }), undefined);
+  assert.equal(f.run({ ...event, tool_name: 'mcp__higgsfield__show_generations', session_id: '일반' }), undefined);
+});
+
+test('수업 훅은 요약, 정확한 다음 문장과 승인 문장을 검사한다', t => {
+  const f = fixture(t);
+  const project = f.project('수업');
+  const session = { session_id: '정확한 수업 문장', turn_id: '1' };
+  f.prompt('AI 숏드라마를 만들어줘. 수업 단계와 확인 대기를 기록해 줘.', session.session_id);
+  const post = { ...session, hook_event_name: 'PostToolUse', tool_input: { cmd: 'node scripts/produce.mjs' } };
+  const check = message => f.run({ ...session, hook_event_name: 'Stop', last_assistant_message: message + '\n**다음에 할 일** · 위 문장을 보내 주세요.' });
+  const fence = content => '```text\n' + content + '\n```';
+  const command = lessonCommand(2);
+  f.run({ ...post, tool_response: JSON.stringify({ project, stage: '자료 준비', student: { lessonCommand: command, preparation: '요약' } }) });
+  assert.match(check('사진부터 만들어 주세요.').reason, /원문 그대로/);
+  assert.match(check(fence(command)).reason, /채팅 본문/);
+  const summary = ['개요', '배역', '장소', '소품', '기준 사진 프롬프트'].map(heading => '### ' + heading + '\n설정').join('\n');
+  assert.match(check(summary + '\n**12번 컷(52.917–56.542초)**\n' + fence(command)).reason, /굵은 표시/);
+  assert.match(check(summary + '\n**“대사”**\n' + fence(command)).reason, /굵은 표시/);
+  assert.equal(check(summary + '\n' + fence(command)), undefined);
+  for (const [model, cost] of [['Seedance 2.5', '399'], ['Kling 4.0 Flash', '85.5']]) {
+    const approval = approvalCommand(1, model, cost);
+    assert.match(approval, /감독이 앞 영상의 화면·화자·대사와 실제 사용할 연결 프레임을 확인/);
+    f.run({ ...post, tool_response: JSON.stringify({ project, stage: '회차 준비' }) });
+    f.run({ ...post, tool_input: { cmd: 'node scripts/student-lesson.mjs' }, tool_response: approval });
+    assert.match(check(fence(approval.replace('화면·화자·대사와 ', ''))).reason, /출력 전문/);
+    assert.equal(check(fence(approval)), undefined);
+  }
 });

@@ -1126,7 +1126,7 @@ export function seedFromScript(script, epRange = null, aspectRatio = '16:9') {
     });
   }
   const { minCutSeconds, maxCutSeconds } = paramsOf(script);
-  return { source: script?.source ?? '', aspectRatio, params: { minCutSeconds, maxCutSeconds }, episodes };
+  return { source: script?.source ?? '', aspectRatio, higgsfieldPromptVersion: 2, params: { minCutSeconds, maxCutSeconds }, episodes };
 }
 
 /* ------------------------------------------------------------------ */

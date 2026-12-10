@@ -20,6 +20,17 @@
         ]
       }
     ],
+    "PreToolUse": [
+      {
+        "matcher": "mcp__.*higgsfield.*__show_generations",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node -e \"const root = process.env.PLUGIN_ROOT; import(require('node:url').pathToFileURL(require('node:path').join(root, 'hooks', 'next-action.mjs')).href)\""
+          }
+        ]
+      }
+    ],
     "PostToolUse": [
       {
         "matcher": "Bash|exec_command",

@@ -57,7 +57,9 @@ export const DEFAULT_VIDEO_MODEL = 'kling_4_0_flash';
 export function videoModel(request) {
   const value = requestField(request, '영상\\s*모델');
   // "Kling 4.0 Flash(kling_4_0_flash)"처럼 이름 뒤 괄호에 모델 ID를 적으면 ID를 쓴다.
-  return value?.match(/\(([a-z0-9_.-]+)\)\s*$/i)?.[1] || value || DEFAULT_VIDEO_MODEL;
+  return value?.match(/\(([a-z0-9_.-]+)\)\s*$/i)?.[1] ||
+    requestField(request, '영상\\s*모델\\s*ID') ||
+    (/^Kling\s+4\.0\s+Flash$/i.test(value ?? '') ? DEFAULT_VIDEO_MODEL : value) || DEFAULT_VIDEO_MODEL;
 }
 
 export function videoResolution(request) {

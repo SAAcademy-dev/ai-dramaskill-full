@@ -282,7 +282,7 @@ export function higgsfieldUsesMcp(project) {
   });
 }
 
-export function advanceHiggsfield(project, request, browser, plan, episode, inputOnly, studio, mcp = false) {
+export function advanceHiggsfield(project, request, browser, plan, episode, inputOnly, studio, mcp = false, nextLessonNumber) {
   const common = { ...browser, episode };
   const issue = sourceIssue(project, plan, episode, request);
   if (issue) return { ...common, ...issue };
@@ -327,13 +327,14 @@ export function advanceHiggsfield(project, request, browser, plan, episode, inpu
   const cuts = shots.map(shot => shot.cut);
   // MCP 경로는 제작 모드와 관계없이 사용자가 정한 회차 한도 안에서만 유료 컷을 제출한다.
   // 선점 명령도 이 계산 결과(generation.budget)만 쓰므로 두 경로의 한도가 항상 같다.
-  const creditLimit = mcp ? requestField(request, '생성 한도') ?? requestField(request, '자동 생성 한도') ?? null
+  const creditLimit = mcp ? nextLessonNumber === 4 ? null : requestField(request, '생성 한도') ?? requestField(request, '자동 생성 한도') ?? null
     : requestField(request, '제작 모드') === '자동' ? requestField(request, '자동 생성 한도') ?? null : undefined;
   const generationInput = { receipt: { ...receipt.data, projectUrl: receipt.projectUrl }, cuts, resolution, creditLimit };
   let generation = higgsfieldGeneration(project, generationInput);
   const intake = receiveHiggsfield(project, { source: requestField(request, '받은 영상')?.replaceAll('\\', '/'), episode, shots,
     version: expected.version, receipt: [receipt.projectUrl, receipt.data.requestId || receipt.data.resultUrl], destination,
-    ready: ['ready', 'exported'].includes(receipt.data.lastStage), readyJobs: generation.readyJobs, generationPending: receipt.data.lastStage === 'planned' });
+    ready: ['ready', 'exported'].includes(receipt.data.lastStage), readyJobs: generation.readyJobs, generationPending: receipt.data.lastStage === 'planned',
+    stopBeforeJoin: nextLessonNumber === 4 || nextLessonNumber === 5, requireReadyJobs: mcp && nextLessonNumber === 5 });
   const localCuts = [...new Set(intake?.media?.filter(file => file.kind === 'clip' && cuts.includes(file.cut)).map(file => file.cut))];
   if (localCuts.length || intake?.confirmedCuts?.length) generation = higgsfieldGeneration(project, { ...generationInput, localCuts, confirmedCuts: intake.confirmedCuts });
   if (intake?.received) {
