@@ -144,6 +144,7 @@ test('제목이 같은 두 원본 컷과 분할 컷을 구별한다', () => {
   assert.ok(compare([undefined]).length);
   assert.ok(compare([1, 1]).length);
   assert.deepEqual(compare([1, 1, 2]), []);
+  assert.deepEqual(compareToReference({ episodes: [{ segments: [{ cuts: [{ title: '새 장면' }] }] }] }, { ...ref, adapted: true }), [], '각색은 원본 컷에 묶지 않는다');
 });
 
 test('대문자로 저장된 작업 파일이 있으면 새 영상으로 자동 접수하지 않는다', t => {
@@ -293,6 +294,9 @@ test('상황 변경을 적어 두면 원본 대본 대신 각색 단계로 가�
   assert.equal(adapt.student.actor, 'agent');
   assert.equal(adapt.file, 'source.txt');
   assert.match(adapt.student.next, /호텔 레스토랑 상견례/);
+  assert.match(adapt.student.next, /사건 구조와 감정선만/);
+  assert.doesNotMatch(adapt.student.next, /원본 순서대로/);
+  assert.equal(JSON.parse(readFileSync(path('reference.json'), 'utf8')).adapted, true);
   assert.ok(readFileSync(path('참고영상-원본.txt'), 'utf8').includes('01 가방을 닦는 서진'), '원본 흐름은 읽기 파일로 남긴다');
   assert.ok(!existsSync(path('source.txt')) || !readFileSync(path('source.txt'), 'utf8').includes('서진'));
 

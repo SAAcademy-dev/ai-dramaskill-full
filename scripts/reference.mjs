@@ -208,10 +208,12 @@ export function faceSwapBrief(ref) {
 }
 
 /**
- * 콘티가 레퍼런스 컷 순서를 따르는지: 레퍼런스 컷 제목이 콘티 컷 제목에 같은 순서로 나와야 한다.
+ * 원본 이야기를 유지한 콘티가 레퍼런스 컷 순서를 따르는지: 레퍼런스 컷 제목이 콘티 컷 제목에 같은 순서로 나와야 한다.
  * 레퍼런스 컷이 길면 콘티에서 여러 컷으로 나눌 수 있으므로, 같은 제목이 이어져도 된다.
+ * 상황을 바꾼 각색(adapted)은 원본의 사건 구조와 감정선만 빌리므로 컷 번호·수·순서를 대조하지 않는다.
  */
 export function compareToReference(board, ref) {
+  if (ref?.adapted) return [];
   const cuts = (board?.episodes ?? []).flatMap(e => (e.segments ?? []).flatMap(s => s.cuts ?? []));
   const originals = ref?.cuts ?? [];
   // 기존 콘티는 고유한 제목만 번호로 복원할 수 있습니다.
@@ -339,12 +341,16 @@ export function advanceReference(project, { threshold = 0.3, video = findReferen
     const variants = Array.isArray(ref.variants) ? ref.variants.filter((v) => clean(typeof v === 'string' ? v : v?.summary)) : [];
     if (!clean(ref.synopsis) || variants.length < 3) return { stage: '레퍼런스 분석', actor: 'agent', file: 'reference.json',
       announcement: '참고 영상의 컷과 대사를 정리했습니다. 바꿀 상황 제안을 준비합니다.',
-      next: 'reference.json의 synopsis에 원본 줄거리 한 단락을, variants에 바꿀 상황 제안 3개를 적으세요. 각 안은 장소·관계나 직업·반전을 바꾼 한 줄 기승전결입니다. 원본의 사건 구조·컷 흐름·감정선은 유지하고 원작의 고유 대사·이름·반전 조합은 그대로 옮기지 않습니다.' };
+      next: 'reference.json의 synopsis에 원본 줄거리 한 단락을, variants에 바꿀 상황 제안 3개를 적으세요. 각 안은 장소·관계나 직업·반전을 바꾼 한 줄 기승전결입니다. 원본에서는 사건 구조와 감정선, 핵심 관계와 결말의 감정적 보상만 가져오고 이름·대사·배경은 새로 정합니다.' };
     return { stage: '상황 변경', actor: 'user', file: 'reference.json', resultFile: ref.reference?.contact,
       analysis: referenceAnalysis(ref),
       announcement: `참고 영상 ${ref.reference?.duration}초, ${ref.cuts.length}개 컷을 분석했습니다. 이야기를 어떻게 바꿀지 정해 주세요.`,
       confirm: '사용자가 제안 번호나 바꿀 점을 보내면 제작요청.md에 `상황 변경: <고른 안이나 바꿀 점 전체>`를 적고, 원본 그대로 만들라고 하면 `원본 이야기: 유지`를 적은 뒤 같은 제작 명령을 다시 실행하세요.',
       next: '위 제안 중 번호 하나를 고르거나 바꿀 점(장소·관계·직업·반전·화풍)을 알려 주세요. 원본 이야기 그대로 만들려면 “그대로 다시 만들어”라고 보내 주세요.' };
+  }
+  if (!!decision.change !== !!ref.adapted) {
+    if (decision.change) ref.adapted = true; else delete ref.adapted;
+    writeFileSync(refPath, JSON.stringify(ref, null, 2) + '\n');
   }
   if (decision.change) {
     const original = join(project, '참고영상-원본.txt');
@@ -353,9 +359,9 @@ export function advanceReference(project, { threshold = 0.3, video = findReferen
     if (!current.trim() || current === generated || current === (existsSync(base) ? readText(base) : null)) {
       return { stage: '각색', actor: 'agent', file: 'source.txt', compare: '참고영상-원본.txt',
         announcement: '바꿀 상황을 받았습니다. 참고 영상의 흐름으로 새 대본을 씁니다.',
-        next: `참고영상-원본.txt의 컷 흐름·사건 구조·감정선을 유지하고 “${decision.change}”대로 장소·관계·직업·반전·이름·대사를 바꾼 새 대본을 source.txt에 쓰세요. 컷 번호와 제목 줄(예: 01 …)을 원본 순서대로 두고 대사는 「이름 “대사”」 형식으로 적습니다. 원작의 고유 대사·이름·반전 조합은 그대로 옮기지 않습니다. 저장한 뒤 같은 제작 명령을 다시 실행하세요.` };
+        next: `“${decision.change}”대로 새 대본을 source.txt에 쓰세요. 참고영상-원본.txt에서는 사건 구조와 감정선만 가져오고 원본 컷 번호·수·순서·길이는 따르지 않습니다. 핵심 관계와 결말의 감정적 보상은 살리고 이름·대사·배경은 새로 정합니다. 바뀐 요구나 소품은 새 배경에서 이유가 통해야 하며, 논리가 깨지면 반전을 억지로 바꾸지 않습니다. 대사는 「이름 “대사”」 형식으로 적습니다. 저장한 뒤 같은 제작 명령을 다시 실행하세요.` };
     }
-    return { stage: '레퍼런스 완료', next: '상황을 바꾼 source.txt가 준비됐습니다. 대본으로 제작할 때와 같은 순서로 진행하세요. 콘티의 referenceCut에 원본 컷 번호를 적으세요.', file: 'source.txt', ref };
+    return { stage: '레퍼런스 완료', next: '상황을 바꾼 source.txt가 준비됐습니다. 대본으로 제작할 때와 같은 순서로 진행하세요.', file: 'source.txt', ref };
   }
   const previous = existsSync(base) ? readText(base) : null;
   const current = existsSync(src) ? readText(src) : null;

@@ -1,7 +1,7 @@
 ---
 name: drama-director
 description: AI 숏드라마 제작 키트의 감독 하위 에이전트. 상위 세션이 제작 명령의 crew.task(role "director")를 넘길 때만 사용한다.
-model: sonnet
+model: opus
 effort: low
 tools: Read, Write, Edit
 ---
