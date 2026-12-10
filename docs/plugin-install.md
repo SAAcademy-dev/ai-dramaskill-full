@@ -7,8 +7,8 @@ Codex에 로그인하고 아래 설치 명령을 한 줄씩 실행하세요. 제
 PowerShell이나 macOS 터미널에 붙여넣으세요.
 
 ```text
-codex plugin marketplace add SAAcademy-dev/ai-dramaskill --ref main
-codex plugin add ai-drama-kit@ai-dramaskill
+codex plugin marketplace add SAAcademy-dev/ai-dramaskill-full --ref main
+codex plugin add ai-drama-kit@ai-dramaskill-full
 ```
 
 ## Higgsfield 계정 연결
@@ -60,26 +60,26 @@ AI 숏드라마 제작 키트로 이 영상을 참고해 숏드라마를 만들�
 Claude Code 채팅에서 아래 명령을 한 줄씩 보내세요.
 
 ```text
-/plugin marketplace add SAAcademy-dev/ai-dramaskill
-/plugin install ai-drama-kit@ai-dramaskill
+/plugin marketplace add SAAcademy-dev/ai-dramaskill-full
+/plugin install ai-drama-kit@ai-dramaskill-full
 ```
 
-Claude Code 2.1.275 이상에서는 `/plugin install ai-drama-kit --marketplace SAAcademy-dev/ai-dramaskill` 한 줄로도 설치됩니다. 설치한 뒤 `/reload-plugins`를 보내거나 새 세션을 여세요.
+Claude Code 2.1.275 이상에서는 `/plugin install ai-drama-kit --marketplace SAAcademy-dev/ai-dramaskill-full` 한 줄로도 설치됩니다. 설치한 뒤 `/reload-plugins`를 보내거나 새 세션을 여세요.
 
 - **Higgsfield 연결** · 채팅에서 `/mcp`를 열고 `plugin:ai-drama-kit:higgsfield`를 골라 브라우저에서 로그인합니다.
 - **역할 분담** · 작가·감독·구현 담당은 플러그인의 하위 에이전트(`ai-drama-kit:drama-writer`, `drama-director`, `drama-builder`)로 실행됩니다.
 - **기준 사진** · Claude Code에는 이미지 생성 도구가 없어 Higgsfield MCP로 사진을 만듭니다. 사진 비용은 장면 목록 확인 때 승인한 전체 생성 한도에 포함됩니다.
 - **하위 에이전트 모델** · 세 담당은 모두 Opus로 실행됩니다.
-- **업데이트** · `/plugin marketplace update ai-dramaskill` 뒤 `/reload-plugins`를 보내세요.
+- **업데이트** · `/plugin marketplace update ai-dramaskill-full` 뒤 `/reload-plugins`를 보내세요.
 
 ## 기존 설치를 조직 저장소로 전환
 
 이전에 개인 저장소에서 설치했다면 아래 명령을 한 줄씩 한 번만 실행하세요. 마켓 등록 주소가 바뀌며 작품 폴더는 그대로 사용할 수 있습니다.
 
 ```text
-codex plugin marketplace remove ai-dramaskill
-codex plugin marketplace add SAAcademy-dev/ai-dramaskill --ref main
-codex plugin add ai-drama-kit@ai-dramaskill
+codex plugin marketplace remove ai-dramaskill-full
+codex plugin marketplace add SAAcademy-dev/ai-dramaskill-full --ref main
+codex plugin add ai-drama-kit@ai-dramaskill-full
 ```
 
 전환한 뒤 작품 폴더에서 새 Codex 세션을 여세요.
@@ -89,8 +89,8 @@ codex plugin add ai-drama-kit@ai-dramaskill
 조직 저장소에서 설치한 뒤에는 새 버전이 나올 때 아래 두 줄을 실행하세요.
 
 ```text
-codex plugin marketplace upgrade ai-dramaskill
-codex plugin add ai-drama-kit@ai-dramaskill
+codex plugin marketplace upgrade ai-dramaskill-full
+codex plugin add ai-drama-kit@ai-dramaskill-full
 ```
 
 업데이트한 뒤 새 세션을 열어 사용하세요. “이 대본만 재사용하고 인물과 이미지는 전부 새로 만들어 줘”라고 요청하면 [대본만 재사용하기](../WORKFLOW.md#대본만-재사용하기) 절차로 시작합니다. 기존 작품을 그대로 이어갈 때는 해당 작품 폴더에서 재개를 요청하세요.

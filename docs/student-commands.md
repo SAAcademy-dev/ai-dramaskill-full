@@ -16,12 +16,12 @@ Codex 앱이나 Claude Code에서 단계마다 **한 줄 명령**을 한 번씩 
 
    Codex
    ```text
-   숏드라마 제작 키트 설치해 줘: codex plugin marketplace add SAAcademy-dev/ai-dramaskill --ref main && codex plugin add ai-drama-kit@ai-dramaskill
+   숏드라마 제작 키트 설치해 줘: codex plugin marketplace add SAAcademy-dev/ai-dramaskill-full --ref main && codex plugin add ai-drama-kit@ai-dramaskill-full
    ```
 
    Claude Code
    ```text
-   숏드라마 제작 키트 설치해 줘: claude plugin marketplace add SAAcademy-dev/ai-dramaskill && claude plugin install ai-drama-kit@ai-dramaskill
+   숏드라마 제작 키트 설치해 줘: claude plugin marketplace add SAAcademy-dev/ai-dramaskill-full && claude plugin install ai-drama-kit@ai-dramaskill-full
    ```
 
    ![설치 요청](images/student-commands/step0-install-input.png)

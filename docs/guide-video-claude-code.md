@@ -29,10 +29,10 @@
 
 ### 2 · 플러그인 설치
 ```text
-숏드라마 제작 키트 설치해 줘: claude plugin marketplace add SAAcademy-dev/ai-dramaskill && claude plugin install ai-drama-kit@ai-dramaskill
+숏드라마 제작 키트 설치해 줘: claude plugin marketplace add SAAcademy-dev/ai-dramaskill-full && claude plugin install ai-drama-kit@ai-dramaskill-full
 ```
 - 명령 실행 허락 창이 뜨면 허용합니다. 설치한 뒤 같은 폴더에서 **새 세션**을 엽니다.
-- 예비 방법: 위 한 줄이 실패하면 `/plugin marketplace add SAAcademy-dev/ai-dramaskill` → `/plugin install ai-drama-kit@ai-dramaskill` → `/reload-plugins`를 사용합니다.
+- 예비 방법: 위 한 줄이 실패하면 `/plugin marketplace add SAAcademy-dev/ai-dramaskill-full` → `/plugin install ai-drama-kit@ai-dramaskill-full` → `/reload-plugins`를 사용합니다.
 
 ### 3 · Higgsfield 연결
 1. `/mcp`에서 `plugin:ai-drama-kit:higgsfield`를 고르거나, 앱의 커넥터 설정에서 Higgsfield를 추가합니다. 브라우저에서 로그인합니다.

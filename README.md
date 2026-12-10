@@ -7,8 +7,8 @@
 Claude Code를 열고 채팅에 아래 명령을 한 줄씩 보내세요.
 
 ```text
-/plugin marketplace add SAAcademy-dev/ai-dramaskill
-/plugin install ai-drama-kit@ai-dramaskill
+/plugin marketplace add SAAcademy-dev/ai-dramaskill-full
+/plugin install ai-drama-kit@ai-dramaskill-full
 ```
 
 설치 후 `/reload-plugins`를 보내거나 새 세션을 여세요. **작품을 저장할 폴더**에서 작업을 시작하고, 영상 생성에 앞서 `/mcp`에서 `plugin:ai-drama-kit:higgsfield`를 선택해 로그인하세요. 제작 명령에는 Node.js가, 참고 영상 분석과 합본에는 FFmpeg와 ffprobe가 필요합니다. [Claude Code 설치와 연결 안내](docs/plugin-install.md#claude-code에서-쓰기)
@@ -57,8 +57,8 @@ Claude Code를 열고 채팅에 아래 명령을 한 줄씩 보내세요.
 Claude Code 채팅에서 마켓플레이스를 새로 고친 뒤 플러그인을 업데이트하세요.
 
 ```text
-/plugin marketplace update ai-dramaskill
-/plugin update ai-drama-kit@ai-dramaskill
+/plugin marketplace update ai-dramaskill-full
+/plugin update ai-drama-kit@ai-dramaskill-full
 /reload-plugins
 ```
 
@@ -88,8 +88,8 @@ Claude Code용 제작 키트의 최신 버전은 **0.2.0**입니다.
 저장소를 내려받은 뒤 Node.js 18 이상에서 아래 명령을 실행하세요.
 
 ```bash
-git clone https://github.com/SAAcademy-dev/ai-dramaskill.git
-cd ai-dramaskill
+git clone https://github.com/SAAcademy-dev/ai-dramaskill-full.git
+cd ai-dramaskill-full
 ```
 
 ### 통합 보고서
