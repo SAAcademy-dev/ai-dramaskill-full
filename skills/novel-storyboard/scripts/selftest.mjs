@@ -40,6 +40,8 @@ import {
   seedancePrompt,
   seedFromScript,
   segSeconds,
+  shotTimes,
+  shotTimesIssue,
   slug,
   validateStoryboard,
 } from './novel-storyboard.mjs';
@@ -141,7 +143,7 @@ ok(stats.batches[0].segments.length + stats.batches[1].segments.length === 10, "
 eq(stats.dialogue.length, 19, "1화의 19줄은 모두 맞습니다.");
 ok(stats.dialogue.every((d) => /^E01-\d{2}$/.test(d.segment) && d.cut >= 1), "단일 밴드 세그먼트 번호 및 절단 순서 정렬");
 eq(stats.episodes[0].withLines, 10, "세그먼트 분할 수 ——이 예는 각 단락에 줄이 있으며 순수한 그림은 스토리보드 수준에서 수집됩니다.");
-eq(paramsOf({}).maxSegmentSeconds, DEFAULT_PARAMS.maxSegmentSeconds, "기본 세그먼트 상한 15초");
+eq(paramsOf({}).maxSegmentSeconds, 30, "기본 세그먼트 상한은 Seedance 2.5 Flash 한 번 생성 길이인 30초");
 eq(paramsOf({}).maxCutSeconds, null, '편집 컷에는 기본 상한이 없다');
 eq(paramsOf(FIXTURE).maxCutSeconds, 5, '기존 예제의 5초 설정을 존중한다');
 
@@ -188,20 +190,20 @@ eq(gateReport(FIXTURE, CTX).length, 18, "18개의 문");
 // segment-cap
 {
   const doc = clone(FIXTURE);
-  doc.episodes[0].segments[0].cuts[0].seconds = 15; // 세그먼트 27의 총 시간(초)
+  doc.episodes[0].segments[0].cuts[0].seconds = 30; // 세그먼트 총 시간이 30초를 넘는다
   const g = gate(doc, 'segment-cap');
-  ok(!g.ok, "Duan Chao는 15초 후에 중지되었습니다.");
+  ok(!g.ok, "세그먼트 합계가 30초를 넘으면 막는다");
   ok(g.detail.includes('E01-01'), "세그먼트에 대한 롤 호출");
 }
 {
-  const cuts = [4, 4, 4, 3.01].map(seconds => ({ seconds }));
+  const cuts = [8, 8, 8, 6.01].map(seconds => ({ seconds }));
   const seg = { id: 'E01-01', sceneIndex: 1, cuts };
   const board = { episodes: [{ ep: 1, segments: [seg] }] };
-  eq(segSeconds(seg), 15.01, '컷 합계를 소수 첫째 자리로 잘라내지 않는다');
-  eq(computeStats(board).totals.seconds, 15.01, '콘티 보고서도 같은 합계를 쓴다');
-  ok(!gate(board, 'segment-cap', {}).ok, '네 컷이 개별 상한을 지켜도 합계 15.01초는 거부한다');
-  cuts[3].seconds = 3;
-  ok(gate(board, 'segment-cap', {}).ok, '정확히 15초인 세그먼트를 허용한다');
+  eq(segSeconds(seg), 30.01, '컷 합계를 소수 첫째 자리로 잘라내지 않는다');
+  eq(computeStats(board).totals.seconds, 30.01, '콘티 보고서도 같은 합계를 쓴다');
+  ok(!gate(board, 'segment-cap', {}).ok, '네 컷이 개별 상한을 지켜도 합계 30.01초는 거부한다');
+  cuts[3].seconds = 6;
+  ok(gate(board, 'segment-cap', {}).ok, '정확히 30초인 세그먼트를 허용한다');
 }
 // cut-length
 {
@@ -800,6 +802,7 @@ const seeded = seedFromScript(SCRIPT);
 eq(seeded.source, '나루터', "드라마 제목의 씨앗");
 eq(seeded.aspectRatio, '16:9', "시드는 기본적으로 공식 가로 화면 형식에 기록됩니다.");
 eq(seeded.params.maxCutSeconds, undefined, '새 콘티 초안에는 컷 길이 상한을 넣지 않는다');
+eq(seeded.multiShotClips, true, '새 콘티 초안은 여러 숏을 담은 긴 클립으로 만든다');
 eq(seedFromScript({ params: { maxCutSeconds: 6 } }).params.maxCutSeconds, 6, '작품에서 따로 정한 상한을 콘티 초안에 전달한다');
 eq(seeded.episodes.length, 6, "Seed의 전 6화");
 eq(seeded.episodes[0].segments.length, 0, "모델이 잘라낼 수 있도록 세그먼트가 비어 있습니다.");
@@ -1177,6 +1180,30 @@ non_diegetic_music: N/A`;
   ok(GATE_MSG.ko, '한국어 검증 메시지 표');
 }
 
+/* ---------------- 여러 숏 클립 ---------------- */
+{
+  const shot = 'Shot 1 (0–4s): 와이드, 문을 연다. Shot 2 (4–9s): 미디엄, 화자 A가 첫 대사. Shot 3 (9–14s): 클로즈업, 화자 B가 답한다.';
+  eq(shotTimes(shot).length, 3, '숏 구간 세 개를 읽는다');
+  eq(shotTimesIssue(shot, 14), '', '0초에서 시작해 클립 끝까지 이어지는 숏 구간은 통과');
+  eq(shotTimesIssue('숏 1 (0–6초): 문을 연다. 숏 2 (6–12초): 돌아선다.', 12), '', '한국어 「숏 1 (0–6초)」 표기도 읽는다');
+  ok(shotTimesIssue(shot, 20).includes('20초'), '마지막 숏이 클립 길이에서 끝나지 않으면 막는다');
+  ok(shotTimesIssue(shot.replace('(4–9s)', '(5–9s)'), 14).includes('4초에서 시작'), '숏 사이 빈틈을 막는다');
+  ok(shotTimesIssue(shot + ' Shot 4 (14–16s): a. Shot 5 (16–18s): b.', 18).includes('4개까지'), '클립 하나에 숏 다섯 개는 막는다');
+  ok(shotTimesIssue('문을 연다.', 15, { required: true }).includes('Shot 1'), '10초 이상 클립에 숏 구간이 없으면 안내한다');
+  eq(shotTimesIssue('문을 연다.', 6), '', '숏 구간을 쓰지 않은 짧은 클립은 그대로 둔다');
+
+  const cut = (seconds, text) => ({ seconds, beats: [1, 1], characters: [], shot: text });
+  const board = (cuts) => ({ multiShotClips: true, episodes: [{ ep: 1, segments: [{ id: 'E01-01', sceneIndex: 1, cuts }] }] });
+  const long = board([cut(15, 'Shot 1 (0–5s): a 문. Shot 2 (5–10s): b 문. Shot 3 (10–15s): c 문.')]);
+  eq(gate(long, 'clip-count', {}).ok, true, '15초 클립 하나는 통과');
+  eq(gate(long, 'shot-times', {}).ok, true, '구간이 맞는 여러 숏 클립은 통과');
+  const short = board(Array.from({ length: 7 }, () => cut(4, '문을 연다.')));
+  const g = gate(short, 'clip-count', {});
+  ok(!g.ok && g.detail.includes('최대 3개'), '28초에 짧은 컷 일곱 개는 막고 클립을 합치라고 안내한다');
+  eq(gate({ ...short, multiShotClips: undefined }, 'clip-count', {}), undefined, '기존 콘티에는 클립 수 게이트를 붙이지 않는다');
+  ok(!gate(board([cut(15, 'Shot 1 (0–5s): a. Shot 2 (5–12s): b.')]), 'shot-times', {}).ok, '숏 구간이 클립 길이와 다르면 막는다');
+}
+
 {
   const { flowHandoff, handoffFiles } = await import('./handoff.mjs');
   const board = { source: '닫히는 창구', episodes: [{ ep: 1, segments: [{
@@ -1192,6 +1219,13 @@ non_diegetic_music: N/A`;
   ok([higgsfield.guide, higgsfield.checklist].every(text => text.includes('목소리') && text.includes('인물·장소·행동')), '학생이 각 컷의 목소리와 장면을 확인할 기준');
   const prompts = [...higgsfield.checklist.matchAll(/```text\n([\s\S]*?)```/g)].map(match => match[1]);
   eq(prompts.length, 2, '콘티 컷마다 복사할 프롬프트 하나');
+  ok(prompts[0].includes('한 컷만 생성한다') && !prompts[0].includes('시간 구간 순서대로'), '숏 구간이 없는 컷은 한 컷 생성 머리줄');
+  {
+    const multi = structuredClone(board);
+    multi.episodes[0].segments[0].cuts[0].shot = 'Shot 1 (0–1.5s): 와이드, 고개를 든다. Shot 2 (1.5–3s): 클로즈업, 화자가 말한다.';
+    const head = [...handoffFiles(multi, script, { names }).higgsfield.checklist.matchAll(/```text\n([\s\S]*?)```/g)][0][1];
+    ok(head.includes('시간 구간 순서대로') && head.includes('Shot 2 (1.5–3s)'), '여러 숏 클립은 숏 구간 순서대로 한 클립을 생성하라고 지시한다');
+  }
   const reverse = structuredClone(board);
   reverse.episodes[0].segments[0].cuts[1].locationView = '창구-안에서-밖';
   reverse.episodes[0].segments[0].cuts[1].continuesFromPrevious = true;

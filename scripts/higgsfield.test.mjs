@@ -1157,9 +1157,14 @@ test('컷 입력은 여러 칸 시트의 대표 칸을 참조로 고르고 긴 �
   assert.ok(readFileSync(p.path(place)).equals(sheet));
   assert.equal(input.uploads[i].file, input.references[i]);
   assert.match(input.preview, /^images\/확인용\/모음-/);
-  assert.match(input.promptWarnings[0], /권장 상한 400자/);
+  assert.equal(input.promptWarnings, undefined, '여러 숏 클립이 들어갈 만큼의 본문은 경고하지 않는다');
   const cut = p.board.episodes[0].segments[0].cuts[0];
-  cut.shot = `${cut.shot} 심지유의 왼쪽 볼에 있는 점이 크게 보이도록 강조한다.`;
+  const shot = cut.shot;
+  cut.shot = `${shot} ${'인물이 천천히 복도를 걸어 사무실 문 앞에 멈추고 손잡이를 내려다본다. '.repeat(30)}`;
+  p.json('storyboard.json', p.board);
+  p.advance();
+  assert.match(cutInput(p.folder, 1, 1).promptWarnings[0], /권장 상한 1000자/);
+  cut.shot = `${shot} 심지유의 왼쪽 볼에 있는 점이 크게 보이도록 강조한다.`;
   p.json('storyboard.json', p.board);
   p.advance();
   assert.throws(() => cutInput(p.folder, 1, 1), /기준 사진에 맡기고/);

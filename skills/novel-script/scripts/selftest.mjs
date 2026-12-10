@@ -137,7 +137,7 @@ eq(gateReport(FIXTURE).length, 11, "열한 개의 문");
   const scene = (i) => ({ sceneId: `S${i}`, characters: ['C01'], flow: [{ action: '문을 연다.', seconds: 3 }, { speaker: 'C01', line: '왔어요.', delivery: '웃는다' }, { action: '돌아선다.', seconds: 3 }] });
   const doc = { episodes: [{ ep: 1, scenes: Array.from({ length: 9 }, (_, i) => scene(i + 1)) }] };
   const g = gateReport(doc).find((x) => x.id === 'scene-density');
-  ok(!g.ok && g.detail.includes('씬 9개'), "씬당 평균이 12초 미만이면 사건을 줄이라고 안내한다");
+  ok(!g.ok && g.detail.includes('씬 9개'), "씬당 평균이 10초 미만이면 사건을 줄이라고 안내한다");
   doc.params = { minSceneSeconds: 5 };
   ok(gateReport(doc).find((x) => x.id === 'scene-density').ok, "작품에서 하한을 낮추면 그 값을 따른다");
 }

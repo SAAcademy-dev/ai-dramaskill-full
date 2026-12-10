@@ -27,7 +27,7 @@ export const DEFAULT_PARAMS = {
   actionSeconds: 1,    // 길이를 적지 않은 독립 행동의 임시 추정값
   tolerance: 0.15,     // 러닝타임 허용 오차 ±15%
   hookWindow: 3,       // 도입을 확인할 비트 수
-  minSceneSeconds: 12, // 회차의 씬 평균 길이 하한(초). 짧은 회차에 사건을 몰아넣지 않는다.
+  minSceneSeconds: 10, // 회차의 씬 평균 길이 하한(초). 1분 회차는 장면 6개까지 — 장소마다 클립이 따로 필요하므로 긴 클립 규칙(1분 최대 6클립)과 맞춘다.
 };
 
 

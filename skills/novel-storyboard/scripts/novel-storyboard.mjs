@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 /*
  * AI 스킷의 전제는 내 뼈에 새겨져 있으며, 3층 구조는 다음과 같습니다.
  *
- *   세그먼트 = 비디오 생성 호출, 상한은 모델의 단일 세그먼트 길이입니다(기본값 15초).
+ *   세그먼트 = 비디오 생성 호출, 상한은 모델의 단일 세그먼트 길이입니다(기본값 30초, Seedance 2.5 Flash).
  *   컷 = 세그먼트 안에서 한 구도로 보여 주는 단위
  *   스토리보드 = 각 스토리보드에 대해 하나의 키프레임: 첫 번째 스토리보드는 기본 스토리보드입니다(다음에 고정됨).
  *                  0.00초), 나머지는 하위 스토리보드입니다(각각 자체 컷오프 순간이 정해져 있음).
@@ -25,7 +25,9 @@ import { fileURLToPath } from 'node:url';
  */
 
 export const DEFAULT_PARAMS = {
-  maxSegmentSeconds: 15, // 비디오 모델 단일 세그먼트 생성 상한(초)
+  maxSegmentSeconds: 30, // 비디오 모델 단일 세그먼트 생성 상한(초). Seedance 2.5 Flash는 한 번에 4–30초를 만든다.
+  clipSecondsPerClip: 10, // 여러 숏 클립 콘티(multiShotClips)에서 클립 평균 길이의 하한. 1분 회차는 최대 6클립(보통 15초에 한 클립).
+  maxShotsPerClip: 4,   // 여러 숏 클립 하나에 담는 숏 수 상한
   minCutSeconds: 0,      // 작품에서 지정할 때만 편집 컷에 하한을 둔다.
   maxCutSeconds: null,   // 기본 상한은 없다. 컷 길이는 장면 내용에 맞춰 콘티에서 정하고, 작품에서 지정할 때만 상한을 둔다.
   maxOnScreen: 3,        // 단일 스토리보드에는 동일한 프레임에 참여할 수 있는 최대 인원이 있습니다. 한계를 초과하는 경우 분해 지침을 제공해야 합니다.
@@ -433,6 +435,30 @@ export function expandScript(script) {
   return eps;
 }
 
+/**
+ * 여러 숏 클립의 shot 본문에서 「Shot 1 (0–4s): …」(또는 「숏 1 (0–4초)」) 구간을 읽는다.
+ * 클립 하나 = 유료 생성 한 번이고, 그 안에서 2–4개 숏이 시간 구간대로 바뀐다.
+ */
+const SHOT_TIME = /(?:Shot|숏)\s*(\d+)\s*\(\s*(\d+(?:\.\d+)?)\s*(?:s|초)?\s*[–\-~]\s*(\d+(?:\.\d+)?)\s*(?:s|초)?\s*\)/gi;
+export const shotTimes = (text) => [...String(text ?? '').matchAll(SHOT_TIME)].map((m) => ({ n: Number(m[1]), from: Number(m[2]), to: Number(m[3]) }));
+
+/** 숏 구간이 0초에서 시작해 빈틈없이 이어지고 클립 길이에서 끝나는지 본다. 문제가 없으면 빈 문자열. */
+export function shotTimesIssue(text, seconds, { required = false, maxShots = DEFAULT_PARAMS.maxShotsPerClip } = {}) {
+  const shots = shotTimes(text);
+  if (!shots.length) return required ? '10초 이상 클립은 숏 2–4개로 나눠 「Shot 1 (0–4s): …」처럼 구간을 적어야 함' : '';
+  if (shots.length > maxShots) return `숏 ${shots.length}개 — 클립 하나에 ${maxShots}개까지`;
+  const eps = 0.051;
+  for (const [i, s] of shots.entries()) {
+    if (s.n !== i + 1) return `숏 번호가 ${i + 1}이어야 하는데 ${s.n}`;
+    const start = i ? shots[i - 1].to : 0;
+    if (Math.abs(s.from - start) > eps) return `숏 ${s.n}은 ${start}초에서 시작해야 함`;
+    if (!(s.to > s.from)) return `숏 ${s.n}의 끝이 시작보다 늦어야 함`;
+  }
+  const end = shots.at(-1).to;
+  if (Number.isFinite(seconds) && Math.abs(end - seconds) > 0.5) return `마지막 숏이 ${end}초에 끝나지만 클립은 ${seconds}초`;
+  return '';
+}
+
 export const segSeconds = (segment) => roundToMillisecond((segment?.cuts ?? []).reduce((n, c) => n + (c?.seconds ?? 0), 0));
 
 /* ------------------------------------------------------------------ */
@@ -684,6 +710,8 @@ export const GATE_MSG = {
     dlgMissing: (sid, text) => `${sid} 의 h3Prompt 에 대사 「${text}…」 의 <d> 블록이 없음`,
     dlgTag: (sid, text, tag) => `${sid} 의 h3Prompt 대사 「${text}…」 의 <d> 언어 태그는 [${tag}] 이어야 함`,
     fit: (cid, d, s) => `${cid} 대사 ${d}초가 ${s}초 안에 들어가지 않음`,
+    clipCount: (l, n, max, total) => `${l} 클립 ${n}개 — 총 ${total}초에는 최대 ${max}개(15초에 한 클립 정도, 클립 하나 10–20초). 같은 장소의 이어지는 컷을 한 클립의 여러 숏으로 합치세요`,
+    shotTimes: (cid, why) => `${cid} 의 shot 숏 구간이 맞지 않음 — ${why}`,
     recipeRun: (at, name, min, run) => `${at} 의 레시피 「${name}」 은(는) ${min}컷 연속이어야 하는데 여기는 ${run}컷뿐 — 여러 컷 레시피는 같은 recipe 를 단 컷을 연달아 놓아 표현함`,
     beatRange: (cid, from, to, n) => `${cid} 의 비트 구간 [${from}, ${to}] 이(가) 잘못됨(해당 씬은 모두 ${n}비트)`,
     unclaimed: (l, s, b) => `${l} ${s}씬 ${b}번째 비트를 맡은 컷이 없음`,
@@ -701,6 +729,8 @@ export const GATE_MSG = {
       segmentCap: (max) => `세그먼트마다 0 < 총 초 ≤ ${max}(한 번 생성의 상한)`,
       cutLength: (min, max) => max == null ? (min > 0 ? `컷마다 ${min}초 이상` : '컷마다 0초보다 긴 숫자') : min > 0 ? `컷마다 ${min}–${max}초` : `컷마다 최대 ${max}초`,
       dialogueFit: '맡은 비트의 대사가 컷 초 수 안에 들어감',
+      clipCount: (per) => `회차 클립 수 ≤ 총 초 ÷ ${per}(긴 여러 숏 클립 위주)`,
+      shotTimes: (max) => `여러 숏 클립의 shot 에 「Shot 1 (0–4s): …」 숏 구간이 0초부터 클립 끝까지 순서대로 이어짐(숏 ${max}개 이하)`,
       epDuration: (pct) => `회차 총 길이가 대본 목표 ±${pct}% 안`,
       crowd: (max) => `한 컷에 한 화면 ≤ ${max}명, 넘으면 분해 설명 필수`,
       segmentId: '세그먼트 ID 는 E01-01 형식, 순서대로 연번',
@@ -750,7 +780,7 @@ export function gateReport(board, ctx = {}) {
   const expanded = script ? expandScript(script) : null;
   const eps = Array.isArray(board?.episodes) ? board.episodes : [];
   const bad = {
-    coverage: [], segCap: [], cutLen: [], fit: [], duration: [], crowd: [],
+    coverage: [], segCap: [], cutLen: [], fit: [], duration: [], crowd: [], clips: [], shotTimes: [],
     id: [], size: [], camera: [], frame: [], names: [], refs: [],
     h3s: [], h3d: [], h3e: [], recipe: [], comp: [], sd: [],
   };
@@ -760,6 +790,8 @@ export function gateReport(board, ctx = {}) {
 
   const promptLang = board?.promptLang ?? 'en';
   const serviceHandoff = ['flow', 'higgsfield'].includes(ctx.protocol);
+  // 새 콘티는 짧은 컷 여러 개 대신 15초 안팎의 여러 숏 클립 몇 개로 만든다(seedFromScript가 표시).
+  const multiShot = board?.multiShotClips === true;
 
   const cl = contentLangOf(board);
 
@@ -886,6 +918,10 @@ export function gateReport(board, ctx = {}) {
           for (const name of banned) {
             if (shot.includes(name)) bad.names.push(M.nameInShot(cid, name));
           }
+          if (multiShot || serviceHandoff) {
+            const why = shotTimesIssue(shot, cut?.seconds, { required: multiShot && cut?.seconds >= 10, maxShots: params.maxShotsPerClip });
+            if (why) bad.shotTimes.push(M.shotTimes(cid, why));
+          }
         }
 
         // 카메라 레시피: ID는 카드 라이브러리에 있고 각 필수 문구는 이 컷의 프레임에 있습니다.
@@ -958,6 +994,13 @@ export function gateReport(board, ctx = {}) {
       }
     }
 
+    if (multiShot) {
+      const clips = (ep?.segments ?? []).reduce((n, s) => n + (s?.cuts ?? []).length, 0);
+      const total = roundToMillisecond((ep?.segments ?? []).reduce((n, s) => n + segSeconds(s), 0));
+      const max = Math.max(1, Math.ceil(total / params.clipSecondsPerClip));
+      if (clips > max) bad.clips.push(M.clipCount(label, clips, max, r1(total)));
+    }
+
     // 전체 비트 적용: 각 장면의 비트는 정확히 한 번, 순서대로, 지속적으로 적용됩니다(스토리보드 수준).
     if (sEp) {
       for (const scene of sEp.scenes) {
@@ -1010,6 +1053,8 @@ export function gateReport(board, ctx = {}) {
   add('cut-length', ML.cutLength(params.minCutSeconds, params.maxCutSeconds), eps.length > 0 && bad.cutLen.length === 0, J(bad.cutLen));
   add('dialogue-fit', ML.dialogueFit, bad.fit.length === 0, script ? J(bad.fit) : SKIP_SCRIPT);
   add('ep-duration', ML.epDuration(Math.round(params.tolerance * 100)), bad.duration.length === 0, script ? J(bad.duration) : SKIP_SCRIPT);
+  if (multiShot) add('clip-count', ML.clipCount(params.clipSecondsPerClip), bad.clips.length === 0, J(bad.clips));
+  if (multiShot || bad.shotTimes.length) add('shot-times', ML.shotTimes(params.maxShotsPerClip), bad.shotTimes.length === 0, J(bad.shotTimes));
   add('crowd', ML.crowd(params.maxOnScreen), bad.crowd.length === 0, J(bad.crowd));
   add('segment-id', ML.segmentId, bad.id.length === 0, J(bad.id));
   add('size-phrase', ML.sizePhrase(cl), bad.size.length === 0, J(bad.size));
@@ -1126,7 +1171,7 @@ export function seedFromScript(script, epRange = null, aspectRatio = '16:9') {
     });
   }
   const { minCutSeconds, maxCutSeconds } = paramsOf(script);
-  return { source: script?.source ?? '', aspectRatio, higgsfieldPromptVersion: 2, params: { minCutSeconds, ...(maxCutSeconds == null ? {} : { maxCutSeconds }) }, episodes };
+  return { source: script?.source ?? '', aspectRatio, higgsfieldPromptVersion: 2, multiShotClips: true, params: { minCutSeconds, ...(maxCutSeconds == null ? {} : { maxCutSeconds }) }, episodes };
 }
 
 /* ------------------------------------------------------------------ */
@@ -1254,6 +1299,8 @@ const GATE_LABELS_EN = {
   'segment-cap': 'Each segment 0 < total ≤ {1}s (the single-generation cap)',
   'cut-length': 'Every cut {0}–{1}s — the short-drama attention rhythm',
   'dialogue-fit': 'Dialogue of the claimed beats fits within the cut duration',
+  'clip-count': 'Clips per episode ≤ total seconds ÷ {0} (a few long multi-shot clips)',
+  'shot-times': 'Multi-shot clip text lists "Shot 1 (0–4s): …" ranges from 0s to the clip end in order (at most {0} shots)',
   'ep-duration': 'Episode total within ±{0}% of the script\'s target',
   'crowd': 'At most {0} characters on screen per cut; more requires a breakdown note',
   'camera-move': 'Every cut specifies its camera movement',

@@ -81,7 +81,9 @@ export function approvalCommand(episode, model, credits) {
   return template.replace(/\[(회차|모델|금액)\]/g, (_, key) => ({ 회차: `${episode}화`, 모델: model, 금액: credits })[key]);
 }
 
-// 장면 목록 확인 때 한 번 보여 줄 전체 견적의 재료. 사진 장수와 예상 컷 수에 컷당 기본 길이를 곱해 견적한다.
+// 장면 목록 확인 때 한 번 보여 줄 전체 견적의 재료. 사진 장수와 예상 클립 수에 클립당 기본 길이를 곱해 견적한다.
+// 새 콘티는 여러 숏을 담은 15초 안팎의 클립으로 만들므로(1분 약 4클립) 장면마다 한 클립·15초로 어림한다.
+// 레퍼런스 영상의 컷을 그대로 따르는 경로만 원본 컷 수와 컷당 5초를 쓴다.
 export function budgetPlan(project, { sessionImages = false } = {}) {
   const read = file => existsSync(join(project, file)) ? readJson(join(project, file)) : {};
   const cast = read('cast.json'), art = read('art.json'), reference = read('reference.json');
@@ -90,9 +92,9 @@ export function budgetPlan(project, { sessionImages = false } = {}) {
   const estimate = existsSync(summary) && Number(readText(summary).match(/예상 컷 수\s*[:：]\s*(\d+)/)?.[1]);
   const tidy = join(project, '작가실/확정대본/대본.md');
   const source = existsSync(tidy) ? readText(tidy) : existsSync(join(project, 'source.txt')) ? readText(join(project, 'source.txt')) : '';
-  const cuts = Array.isArray(reference.cuts) ? reference.cuts.length : estimate || Math.max(1, sceneList(source).length * 2);
+  const cuts = Array.isArray(reference.cuts) ? reference.cuts.length : estimate || Math.max(1, sceneList(source).length);
   const request = existsSync(join(project, '제작요청.md')) ? readText(join(project, '제작요청.md')) : '';
-  const model = videoModel(request), resolution = videoResolution(request), cutSeconds = clipDuration(5);
+  const model = videoModel(request), resolution = videoResolution(request), cutSeconds = clipDuration(Array.isArray(reference.cuts) ? 5 : 15);
   return { images, cuts, cutSeconds, model, resolution,
     next: `Higgsfield MCP의 balance로 잔액을 확인하고, ${images ? `estimate_image_cost로 기준 사진 1장 견적을 받아 ${images}장으로 곱하고, ` : ''}`
       + `estimate_video_cost(model "${model}", ${resolution}, 9:16, duration ${cutSeconds})로 컷 1개 견적을 받아 예상 ${cuts}컷으로 곱한 뒤 재생성 여유 20%를 더해 `

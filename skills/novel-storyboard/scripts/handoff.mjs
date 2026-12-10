@@ -2,7 +2,7 @@
 
 import { createHash } from 'node:crypto';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
-import { CAMERA_MOVES_KO, SHOT_SIZES, dialogueDirection, expandScript, lineSpeech, slug } from './novel-storyboard.mjs';
+import { CAMERA_MOVES_KO, SHOT_SIZES, dialogueDirection, expandScript, lineSpeech, shotTimes, slug } from './novel-storyboard.mjs';
 
 /** Flow 영상 길이 선택지(초). */
 export const HIGGSFIELD_VIDEO = 'https://higgsfield.ai/ai/video';
@@ -467,7 +467,9 @@ export function higgsfieldHandoff(board, script, { names, ctx = {}, sheetExists 
     if (references.length) ck.push(`  - 참조 이미지 · ${references.map(file => '`' + file + '`').join(', ')}`);
     const lines = c.lines.map(l => `${l.speaker}${l.delivery ? ` (${l.delivery})` : ''}: “${l.text}”`);
     const prompt = [
-      `${c.ep}화 ${pad2(c.number)}번 컷 · 사용할 길이 ${c.cut.seconds}초. 아래 행동과 대사로 이어지는 한 컷만 생성한다.`,
+      `${c.ep}화 ${pad2(c.number)}번 컷 · 사용할 길이 ${c.cut.seconds}초. ` + (shotTimes(c.cut.shot).length > 1
+        ? '아래 숏을 적힌 시간 구간 순서대로 바꿔 가며 한 클립으로 생성한다. 대사는 적힌 순서대로, 각 숏에 적힌 화자가 말한다.'
+        : '아래 행동과 대사로 이어지는 한 컷만 생성한다.'),
       ...referenceRoles.map((role, i) => `참조 이미지 ${i + 1} = ${role}`),
       viewChanged && '카메라 시점이 바뀐다. 새 장소 사진을 이번 숏의 배경 기준으로 사용한다.',
       c.where, c.blocking && `동선: ${sentence(c.blocking)}`, c.people.length && `등장 배우: ${c.people.join(', ')}. 등록한 참조 이미지의 얼굴과 의상을 유지한다.`,

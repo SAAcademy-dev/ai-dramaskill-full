@@ -79,11 +79,11 @@ test('긴 컷 프롬프트는 경고하고 외형 특징을 글로 과장한 문
   const header = '1화 01번 컷 · 사용할 길이 5초. 아래 행동과 대사로 이어지는 한 컷만 생성한다.\n참조 이미지 1 = 인물 윤서';
   const dialogue = '윤서: “' + '제 권리거든요. '.repeat(40) + '”';
   assert.deepEqual(promptWarnings(`${header}\n윤서가 문을 연다.\n${dialogue}`), []);
-  const long = `${header}\n${'윤서가 천천히 복도를 걸어 사무실 문 앞에 멈춘다. '.repeat(16)}\n${dialogue}`;
-  assert.match(promptWarnings(long)[0], /권장 상한 400자/);
-  const english = `${header}\n${'Yunseo walks slowly down the hallway and stops at the office door. '.repeat(10)}`;
+  const long = `${header}\n${'윤서가 천천히 복도를 걸어 사무실 문 앞에 멈춘다. '.repeat(40)}\n${dialogue}`;
+  assert.match(promptWarnings(long)[0], /권장 상한 1000자/);
+  const english = `${header}\n${'Yunseo walks slowly down the hallway and stops at the office door. '.repeat(25)}`;
   assert.deepEqual(promptWarnings(english), []);
-  assert.match(promptWarnings(`${header}\n${english.repeat(2)}`)[0], /권장 상한 800자/);
+  assert.match(promptWarnings(`${header}\n${english.repeat(2)}`)[0], /권장 상한 2000자/);
   assert.match(promptIssues(`${header}\n윤서의 왼쪽 볼에 있는 점이 크게 보이도록 강조한다.`)[0], /기준 사진에 맡기고/);
   assert.match(promptIssues(`${header}\nA large mole is clearly visible on her cheek.`)[0], /기준 사진/);
   assert.deepEqual(promptIssues(`${header}\n점점 큰 소리로 외친다. 짙은 안개 속 지점에 선다.`), []);

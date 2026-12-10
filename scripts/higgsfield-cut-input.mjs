@@ -8,9 +8,10 @@ import { uploadPlan } from './higgsfield-mcp-cache.mjs';
 import { previewImage, videoReference } from './reference-image.mjs';
 import { emphasisWord, featureWord } from './prompt-rules.mjs';
 
-// 컷 프롬프트의 연출 본문 상한(한국어 약 400자, 영어는 비슷한 분량인 약 800자).
+// 클립 프롬프트의 연출 본문 상한(한국어 약 1000자, 영어는 비슷한 분량인 약 2000자).
+// 클립 하나에 숏 2–4개를 「Shot 1 (0–4s): …」 구간으로 적으므로 숏마다 250자 안팎이 들어간다.
 // 머리줄, 참조 이미지 대응, 대사 줄, 모든 컷에 들어가는 고정 안내 문장은 세지 않는다.
-export const PROMPT_LIMIT = 400;
+export const PROMPT_LIMIT = 1000;
 const fixedLines = [/^\d+화 \d+번 컷 · /, /^참조 이미지 \d+ = /, /^[^\n:：]{1,40}(?: \([^)]*\))?: “[\s\S]*”$/,
   /^카메라 시점이 바뀐다\./, /^등장 배우: /, /^편집 메모는 동작과 소리의/, /^대화 중에는 지정한 거리와/,
   /^속도가 따로 지정되지 않은 대사만/, /^배경음악 없이 생성한다\.$/, /^대사 없음\.$/];
@@ -25,7 +26,7 @@ export function promptWarnings(prompt) {
   const hangul = (body.match(/[가-힣]/g) ?? []).length;
   const limit = hangul * 2 >= body.replace(/\s/g, '').length ? PROMPT_LIMIT : PROMPT_LIMIT * 2;
   if (body.length <= limit) return [];
-  return [`컷 프롬프트의 연출 본문이 ${body.length}자로 권장 상한 ${limit}자를 넘습니다. 제출 전에 감독이 콘티에서 이 컷의 행동 하나·카메라·첫 화면만 남기고, 앞 컷과 같은 동선·현장음, 외형 묘사, 분위기 수식어를 덜어 다시 내보내세요. 대사는 줄이지 않습니다.`];
+  return [`컷 프롬프트의 연출 본문이 ${body.length}자로 권장 상한 ${limit}자를 넘습니다. 제출 전에 감독이 콘티에서 숏마다 행동 하나·카메라·첫 화면만 남기고, 앞 숏과 같은 동선·현장음, 외형 묘사, 분위기 수식어를 덜어 다시 내보내세요. 숏 구간과 대사는 줄이지 않습니다.`];
 }
 
 // 인물 외형 특징(점·흉터 등)은 기준 사진에 맡긴다. 글로 크기나 강조를 덧붙인 문장은 제출하지 않는다.
