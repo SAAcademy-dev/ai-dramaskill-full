@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
-import { lessonModel, nextLesson } from '../scripts/student-lesson.mjs';
+import { lessonModel, lessonRequest, nextLesson } from '../scripts/student-lesson.mjs';
 
 const footer = '**다음에 할 일** ·';
 const label = /다음에\s*할\s*일/g;
@@ -87,7 +87,10 @@ function run(input) {
       && /^(?:전체\s*상황|첫\s*장면|(?:상황|장면|씬|컷)\s*\d+)[ \t]*[.:：]/m.test(prompt);
     const resume = /^(?:이어서|계속|재개|다음\s*단계|어디까지\s*됐어|ㄱㄱ)(?:\s|[?!.]|해|만들|$)/.test(prompt);
     const postEdit = /(?:자막|효과음|배경\s*(?:음악|음)).{0,40}(?:넣어|붙여|입혀|깔아|추가해|편집해|맞춰)\s*(?:줘|주세요)/is.test(prompt);
-    const revise = (state.active || /영상|드라마|콘티|테이크|\d+\s*(?:컷|숏)/.test(prompt))
+    // 새 작품을 만들며 참고 영상의 상황을 바꾸라는 문장과, 바꿀 방법을 묻는 질문은 기존 작품 수정이 아니다.
+    const newWork = /(?:대본|원고|영상|링크).{0,40}(?:참고해서|으로|로)\s*.{0,20}(?:숏\s*드라마|영상)\s*(?:을|를)?\s*(?:만들어|제작해)/s.test(prompt);
+    const question = /(?:어떻게|뭘로|무엇으로).{0,20}(?:바꿀|할|고칠)|[?？]\s*$/.test(prompt);
+    const revise = !newWork && !question && (state.active || /영상|드라마|콘티|테이크|\d+\s*(?:컷|숏)/.test(prompt))
       && /(?:콘티|컷|숏|테이크|목소리|더빙|연출|영상).{0,45}(?:다시\s*(?:만들|만드|짜|찍|생성)|교체해|바꿔|통일해|고쳐|재제작)/s.test(prompt);
     const filePrompt = prompt.replace(/^@/, '').replace(/^(["'])(.+)\1$/, '$2');
     const sourcePath = /^(?:[A-Za-z]:[\\/])?[^\r\n?:!]+\.(?:txt|docx|mp4|mov|m4v|webm)$/i.test(filePrompt);
@@ -99,20 +102,25 @@ function run(input) {
     const hasProduction = state.hasProduction ?? state.active;
     const explicitResume = !script && !draft && resumeOrder.test(prompt);
     const cwd = resolve(typeof input.cwd === 'string' && input.cwd ? input.cwd : process.cwd());
-    if (/제작\s*키트와\s*Higgsfield\s*MCP.{0,50}사용\s*가능한지/i.test(prompt)) {
+    if (/(?:제작\s*)?키트(?:와|랑|하고)?\s*Higgsfield(?:\s*MCP)?.{0,50}(?:사용\s*가능한지|연결\s*(?:됐|되었|되어\s*있)는지)/i.test(prompt)) {
       const candidates = projectsIn(cwd).filter(project => existsSync(join(project, '제작요청.md')));
       const selected = existsSync(join(cwd, '제작요청.md')) ? cwd : candidates.length === 1 ? candidates[0] : undefined;
       const { id, name } = lessonModel(selected ?? cwd);
       save({ turn, lesson: true });
       return { hookSpecificOutput: { hookEventName: event, additionalContext: `제작 키트와 Higgsfield MCP 연결을 확인하세요. ${selected ? '선택 작품' : '작품 미지정 시 기본'} 모델은 ${name}(${id})입니다. MCP models_explore에 action "get", model_id "${id}"를 전달해 이 모델을 조회하세요. 서비스 기본 목록의 모델은 수업 모델 선택에 쓰지 마세요.` } };
     }
-    const projects = !exempt && !hasProduction && explicitResume ? projectsIn(cwd) : [];
+    // 수업 단계의 한 줄 명령: 1단계는 새 작품, 나머지는 진행 중인 작품을 이어 간다.
+    const step = !exempt && !script && !draft ? lessonRequest(prompt) : null;
+    const quoteApproval = /(?:견적|비용)\s*(?:을|를)?\s*승인/.test(prompt);
+    const stepResume = step?.number > 1 || quoteApproval;
+    const projects = !exempt && !hasProduction && (explicitResume || stepResume) ? projectsIn(cwd) : [];
     const continuing = !script && !draft && (
       explicitResume && (production || projects.length > 0) || hasProduction && (resume || explicitResume)
+      || stepResume && (hasProduction || projects.length > 0)
     );
-    const active = !exempt && (create || postEdit || revise || continuing);
+    const active = !exempt && (create || step?.number === 1 || postEdit || revise || continuing);
     const keepPending = continuing || !active;
-    const lesson = /수업\s*(?:단계|메모)|[2-6]\s*단계\s*(?:문장|승인)|합본\s*전에\s*멈춰/.test(prompt) || state.lesson && continuing;
+    const lesson = /수업\s*(?:단계|메모)|[2-6]\s*단계\s*(?:문장|승인)|합본\s*전에\s*멈춰/.test(prompt) || Boolean(step) && active || state.lesson && continuing;
     save({ turn, active, exempt, lesson, hasProduction: hasProduction || active,
       needsFollowup: keepPending ? revise || state.needsFollowup : revise,
       pendingRole: keepPending ? state.pendingRole : undefined });
@@ -122,8 +130,9 @@ function run(input) {
       if (paths.length === 1) resumeContext += ' 사용자가 작품을 따로 지정하지 않았다면 작업 폴더에서 찾은 이 작품을 사용하세요. ' + JSON.stringify(paths[0]);
       if (paths.length > 1) resumeContext = '진행 중 작품 후보: ' + JSON.stringify(paths)
         + '. 요청이나 앞 대화에서 작품을 특정할 수 없으면 먼저 후보를 보여 주고 작품 하나를 선택받으세요. ' + resumeWork;
-      const instruction = continuing ? [resumeContext, revision].join('\n') : revise ? revision : create && !postEdit ? crew : '';
-      return { hookSpecificOutput: { hookEventName: event, additionalContext: [instruction, lesson && lessonWork, guidance].filter(Boolean).join('\n') } };
+      const instruction = continuing ? [resumeContext, revision].join('\n') : revise ? revision : (create || step) && !postEdit ? crew : '';
+      const stepWork = step && `수업 ${step.number}단계 한 줄 명령입니다. 아래 전체 지시를 이 요청의 내용으로 따르세요.\n${step.detail}`;
+      return { hookSpecificOutput: { hookEventName: event, additionalContext: [instruction, stepWork, lesson && lessonWork, guidance].filter(Boolean).join('\n') } };
     }
     return;
   }
@@ -137,7 +146,7 @@ function run(input) {
     const command = tool?.command ?? tool?.cmd ?? '';
     if (/\bnode(?:\.exe)?["']?\s+[^\r\n]*\bscripts[\\/]+student-lesson\.mjs(?=["'\s]|$)/i.test(command)) {
       const response = input.tool_response?.output ?? input.tool_response?.stdout ?? input.tool_response;
-      const approvalCommand = typeof response === 'string' && response.replace(/\r\n/g, '\n').match(/^이어서 \d+화의 [^\n]+ 영상 생성 한도를 [^\n]+합본 전에 멈춰 줘\.$/m)?.[0];
+      const approvalCommand = typeof response === 'string' && response.replace(/\r\n/g, '\n').match(/^\d+화 [^\n]+ \d+(?:\.\d{1,3})?크레딧 승인, 영상 만들어 줘$/m)?.[0];
       if (approvalCommand) save({ ...state, turn, active: true, approvalCommand });
       return;
     }

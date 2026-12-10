@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { approvalCommand, lessonCommand } from './student-lesson.mjs';
+import { approvalCommand, lessonCommand, lessonDetail, lessonRequest } from './student-lesson.mjs';
 
 const nextAction = fileURLToPath(new URL('../hooks/next-action.mjs', import.meta.url));
 const sessionStart = fileURLToPath(new URL('../hooks/session-start.mjs', import.meta.url));
@@ -136,12 +136,58 @@ test('수업 훅은 요약, 정확한 다음 문장과 승인 문장을 검사�
   assert.equal(check(summary + '\n' + fence(command)), undefined);
   for (const [model, cost] of [['Seedance 2.5', '399'], ['Kling 4.0 Flash', '85.5']]) {
     const approval = approvalCommand(1, model, cost);
-    assert.match(approval, /감독이 앞 영상의 화면·화자·대사와 실제 사용할 연결 프레임을 확인/);
+    assert.equal(approval, `1화 ${model} ${cost}크레딧 승인, 영상 만들어 줘`);
+    assert.match(lessonDetail(4), /감독이 앞 영상의 화면·화자·대사와 실제 사용할 연결 프레임을 확인/);
     f.run({ ...post, tool_response: JSON.stringify({ project, stage: '회차 준비' }) });
     f.run({ ...post, tool_input: { cmd: 'node scripts/student-lesson.mjs' }, tool_response: approval });
-    assert.match(check(fence(approval.replace('화면·화자·대사와 ', ''))).reason, /출력 전문/);
+    assert.match(check(fence(approval.replace(' 승인', ''))).reason, /출력 전문/);
     assert.equal(check(fence(approval)), undefined);
   }
+});
+
+test('수업 단계는 한 줄 명령만으로 전체 지시를 적용한다', t => {
+  const f = fixture(t);
+  assert.equal(f.prompt('기준 사진 만들어 줘. 비용 견적 먼저 보여 줘', '작품 없음'), undefined);
+  const first = f.prompt('첨부한 대본으로 실사풍 숏드라마 만들어 줘. 장면 목록이랑 컷 수 먼저 보여 주고 사진 만들기 전에 멈춰 줘', '한 줄 수업');
+  assert.match(first, /수업 1단계 한 줄 명령/);
+  assert.ok(first.includes(lessonDetail(1)));
+  assert.match(first, /spawn_agent/);
+  assert.match(first, /다음 수업 단계: N/);
+  for (const text of ['첨부한 영상 참고해서 실사풍 숏드라마 만들어 줘. 장면 목록이랑 컷 수 먼저 보여 주고 사진 만들기 전에 멈춰 줘',
+    '이 링크 영상 참고해서 애니메이션풍 숏드라마 만들어 줘. 장면 목록이랑 컷 수 먼저 보여 주고 사진 만들기 전에 멈춰 줘: https://youtube.com/shorts/abc']) {
+    assert.equal(lessonRequest(text)?.number, 1, text);
+  }
+  f.project('수업 작품');
+  const steps = [
+    ['기준 사진 만들어 줘. 비용 견적 먼저 보여 줘', 2],
+    ['콘티 만들고 영상 견적 보여 줘', 3],
+    ['합본 만들어 줘', 5],
+    ['검수 결과: 3번 컷 0:12~0:18 발음 정상', 6],
+  ];
+  for (const [i, [text, number]] of steps.entries()) {
+    const context = f.prompt(text, '한 줄 수업', String(i + 2));
+    assert.match(context, new RegExp(`수업 ${number}단계 한 줄 명령`));
+    assert.ok(context.includes(number === 6 ? lessonDetail(6) + '\n수강생이 보낸 검수 내용: ' + text : lessonDetail(number)));
+    assert.match(context, /남은 작업을 이어가세요/);
+  }
+  const approval = f.prompt('100크레딧 승인, 영상 만들어 줘', '새 채팅 승인');
+  assert.match(approval, /현재 회차의 작품에 지정한 영상 모델 영상 생성 한도를 100크레딧으로 승인해/);
+  assert.match(approval, /수업 작품/);
+  const filled = f.prompt(approvalCommand(1, 'Kling 4.0 Flash(720p·9:16)', '85.5'), '복사한 승인');
+  assert.match(filled, /이어서 1화의 Kling 4\.0 Flash\(720p·9:16\) 영상 생성 한도를 85\.5크레딧으로 승인해/);
+  const single = f.prompt('1번 컷만 7.5크레딧 승인, 영상 만들어 줘', '첫 장면 시연');
+  assert.match(single, /한도를 7\.5크레딧으로 승인해/);
+  assert.match(single, /1번 컷만 제출해 줘/);
+  assert.match(f.prompt('사진 견적 승인', '사진 승인'), /남은 작업을 이어가세요/);
+  assert.match(f.prompt('숏드라마 키트랑 Higgsfield 연결됐는지 확인해 줘', '짧은 연결 확인'), /model_id "kling_4_0_flash"/);
+  assert.equal(f.prompt('오늘 점심 메뉴 추천해 줘', '일반 질문'), undefined);
+  const block = session_id => f.run({ hook_event_name: 'Stop', session_id, turn_id: '1', last_assistant_message: '정리했습니다.\n**다음에 할 일** · 확인해 주세요.' });
+  const changed = '첨부한 영상 참고해서 실사풍 숏드라마 만들어 줘. 장면 목록이랑 컷 수 먼저 보여 주고 사진 만들기 전에 멈춰 줘. 상황은 호텔 레스토랑 상견례로, 아들은 변호사로 바꿔 줘';
+  assert.match(f.prompt(changed, '상황 변경 신작'), /수업 1단계 한 줄 명령/);
+  assert.equal(block('상황 변경 신작'), undefined);
+  f.prompt('레퍼런스 영상이랑 링크 쓸때는 상황만 살짝 바꿔서. 어떻게 바꿀거야?', '변경 질문');
+  assert.equal(block('변경 질문'), undefined);
+  assert.match(f.prompt('이 영상 3번 컷 목소리 바꿔 줘', '실제 수정'), /담당 재검토/);
 });
 
 test('Claude Code 훅은 하위 에이전트와 이미지·로그인 안내를 Claude Code 방식으로 바꾼다', t => {

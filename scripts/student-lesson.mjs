@@ -10,9 +10,49 @@ function commandBlock(text) {
   return text.match(/^\x60{3}text[ \t]*\r?\n([\s\S]*?)\r?\n^\x60{3}[ \t]*$/m)?.[1].replace(/\r\n/g, '\n');
 }
 
+function lessonSection(number) {
+  return readText(guide).split(new RegExp(`^## ${number} ·[^\n]*\\n`, 'm'))[1]?.split(/^## /m)[0];
+}
+
+// 수강생이 보내는 한 줄 명령. 단계 제목 아래 첫 text 블록이다.
 export function lessonCommand(number) {
-  const section = readText(guide).split(new RegExp(`^## ${number} ·[^\n]*\\n`, 'm'))[1]?.split(/^## /m)[0];
-  return section && commandBlock(section);
+  const section = lessonSection(number);
+  return section && commandBlock(section.split(/^<details>/m)[0]);
+}
+
+// 한 줄 명령이 들어왔을 때 에이전트가 따를 전체 지시. 단계의 <details> 안 text 블록이다.
+export function lessonDetail(number) {
+  const details = lessonSection(number)?.split(/^<details>/m)[1];
+  return details && commandBlock(details);
+}
+
+const amountPattern = /(?:(\d+)\s*화\s+)?(?:([^\n,]*?)\s+)?(\d+(?:\.\d{1,3})?)\s*크레딧\s*(?:까지\s*|으로\s*|로\s*)?승인/;
+
+// 한 줄 수업 요청을 단계 번호로 바꾼다. 1단계는 새 작품, 나머지는 진행 중인 작품에만 쓴다.
+export function lessonRequest(prompt) {
+  const text = String(prompt ?? '').trim();
+  const numbered = text.match(/^([1-6])\s*단계(?:\s|[:：.,]|$)/)?.[1];
+  const number = Number(numbered) || (
+    /(?:대본|원고|영상|링크|참고).{0,200}(?:숏\s*드라마|영상).{0,20}(?:만들|제작).{0,60}사진.{0,15}전에\s*멈춰/s.test(text) ? 1
+    : /기준\s*사진.{0,20}(?:만들어|생성해)/.test(text) ? 2
+    : /콘티.{0,30}견적/.test(text) ? 3
+    : amountPattern.test(text) ? 4
+    : /^합본\s*(?:만들어|해|진행해)/.test(text) ? 5
+    : /^검수\s*결과\s*[:：]/.test(text) ? 6
+    : 0);
+  if (!number) return null;
+  let detail = lessonDetail(number);
+  if (number === 4 && detail) {
+    // 「1번 컷만 7.5크레딧 승인」처럼 시연용으로 한 컷만 맡기는 요청
+    const only = text.match(/(\d+)\s*번\s*컷만\s*/);
+    const [, episode, model, credits] = text.replace(only?.[0] ?? '', '').match(amountPattern) ?? [];
+    const values = { 회차: episode ? `${episode}화` : '현재 회차', 모델: model?.trim() || '작품에 지정한 영상 모델', 금액: credits };
+    detail = credits ? detail.replace(/\[(회차|모델|금액)\]/g, (_, key) => values[key])
+      : '승인 금액이 없습니다. 영상을 제출하지 말고 현재 견적 합계와 4단계 승인 문장을 보여 준 뒤 기다려 주세요.';
+    if (credits && only) detail += `\n이번 요청은 ${only[1]}번 컷만 제출해 줘. 이 컷을 받아 재생 검수한 뒤 다른 컷은 제출하지 말고 멈춰 줘.`;
+  }
+  if (number === 6 && detail) detail += '\n수강생이 보낸 검수 내용: ' + text + '\n적지 않은 칸은 미확인으로 기록해 줘.';
+  return detail ? { number, detail } : null;
 }
 
 export function nextLesson(project) {
@@ -39,7 +79,7 @@ export function lessonModel(project) {
 
 export function approvalCommand(episode, model, credits) {
   const template = lessonCommand(4);
-  if (!template || !approvalFields.every(field => template.split(field).length === 2)) {
+  if (!template || !approvalFields.every(field => template.split(field).length === 2 && lessonDetail(4)?.includes(field))) {
     throw new Error('수업 4단계 승인 문장 양식을 확인하세요.');
   }
   if (!Number.isSafeInteger(episode) || episode < 1 || !model?.trim() || /[\r\n]/.test(model) ||
