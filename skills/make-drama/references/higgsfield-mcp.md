@@ -34,9 +34,10 @@ Higgsfield Create Video 컷 생성의 기본 경로입니다. 제작 명령이 `
 
 중복 과금을 막는 단계입니다. 확인하지 못한 컷을 미접수로 적으면 같은 컷이 다시 제출됩니다.
 
-1. `show_generations`를 `type: "video"`, `only_completed: false`로 호출합니다. 기본값(`only_completed: true`)은 생성 중인 작업을 빼므로 쓰지 않습니다. `size`는 100까지 지정할 수 있습니다.
-2. 응답의 `next_cursor`가 `null`이 될 때까지 `cursor`에 넘겨 모든 페이지를 조회합니다.
-3. 각 생성의 `params.prompt`를 확인표의 컷 프롬프트와 **정확히** 비교합니다. 일부만 같거나 비슷한 생성은 같은 컷으로 보지 않습니다.
+1. 수업에서는 계정 전체 위젯 `show_generations`를 열지 않습니다. 확인한 Higgsfield 워크스페이스·작품·회차 폴더 ID를 `수업메모.md`에 남기고 `list_project_assets`에 `workspace_id`, `project_id`, `folder_id`, `output_kinds: ["video"]`, `source_types: ["job"]`를 전달합니다. 커서가 끝날 때까지 확인하고 `get_project_asset_prompt`로 배치 항목의 실제 프롬프트를 읽어 회차·컷·판본을 맞춥니다. 이미 기록한 작업 ID는 `jobs_wait`로 확인합니다. 새 수업 작품은 전용 프로젝트·회차 폴더를 연결하고 견적의 `params.folder_id`에 그 폴더를 넣어 같은 `quote_ref`로 제출합니다. 폴더 밖 과거 요청이나 아직 배치되지 않은 작업이 남았을 수 있으면 미접수로 기록하지 않고 해당 컷을 보류합니다.
+   수업 이외에 사용자가 계정 전체 기록을 요청했으면 `show_generations`를 `type: "video"`, `only_completed: false`로 호출할 수 있습니다. 기본값은 생성 중인 작업을 제외합니다.
+2. 작품 폴더 조회는 응답의 `has_more`가 끝날 때까지 반환된 `cursor`를 사용합니다. 계정 위젯은 `next_cursor`가 `null`이 될 때까지 사용합니다.
+3. 각 생성의 실제 프롬프트를 확인표의 컷 프롬프트와 **정확히** 비교합니다. 일부만 같거나 비슷한 생성은 같은 컷으로 보지 않습니다.
 4. `cuts`에 이렇게 적습니다.
    - 생성 중이거나 완료된 컷: `{ "cut": 1, "status": "submitted", "provider": "mcp", "requestId": "<id>" }`. 완료된 컷은 `"status": "ready"`로 적습니다.
    - `failed`·`nsfw`·`ip_detected`로 끝난 컷: `{ "cut": 2, "status": "failed", "provider": "mcp", "requestId": "<id>" }`처럼 그 상태를 그대로 적습니다. 이 행은 접수 증거가 아니며 같은 컷을 다시 선점할 수 있습니다.
@@ -50,8 +51,8 @@ Higgsfield Create Video 컷 생성의 기본 경로입니다. 제작 명령이 `
 제작 명령의 `next`가 이번 컷의 선점 명령을 알려 줍니다. 순서는 다음과 같습니다.
 
 1. **입력 확인** · `node "<플러그인 폴더>/scripts/higgsfield-cut-input.mjs" "<작품 폴더>" <회차> <컷번호>`로 프롬프트와 참조 사진 목록을 읽습니다. 앞 컷에 이어지는 컷(`previousCut`이 숫자)은 앞 컷 결과 MP4를 먼저 받아 `clips/higgsfield/<두 자리 번호>.mp4`로 저장하고, 같은 명령 끝에 그 MP4와 이어 쓸 마지막 프레임 시각(초)을 붙입니다. 저장 전에는 제작 명령이 앞 컷 수신을 먼저 안내합니다.
-2. **참조 업로드** · 참조 사진마다 `media_upload`(`filename` 또는 `files[]`)로 `upload_url`을 받고, 파일 바이트를 그 주소에 PUT합니다. 모든 PUT이 HTTP 200이면 `media_confirm`을 `type: "image"`와 `media_id` 또는 `media_ids`로 호출합니다. 앞 컷 연결 프레임(`input.previousFrame.path`)도 같은 방법으로 올립니다.
-3. **모델과 화질 확인** · `model`은 사용자가 지정하지 않으면 `"auto"`입니다. `medias[].role`과 화질 인자 이름은 모델마다 다르므로 `models_explore`(`action: "get"`, `model_id`)로 확인합니다. `models_explore`의 `action: "list"`, `type: "video"`는 기본 모델과 용도별 모델을 보여 줍니다. 화질은 제작 명령의 `generation.resolution`(기본 720p)을 씁니다.
+2. **참조 업로드** · 참조 사진마다 `media_upload`(`filename` 또는 `files[]`)로 `upload_url`을 받고, 파일 바이트를 그 주소에 PUT합니다. 모든 PUT이 HTTP 200이면 `media_confirm`을 `type: "image"`와 `media_id` 또는 `media_ids`로 호출합니다. 감독은 앞 영상의 화면·화자·대사를 재생으로 대조하고 실제 연결 프레임과 시각을 확인합니다. `input.previousFrame.use`가 `연결 대조 전용`이면 그 프레임은 올리지 않습니다. 시작 화면으로 채택했다면 모델의 해당 역할로 올립니다.
+3. **모델과 화질 확인** · 기본 모델은 **Kling 4.0 Flash**(`kling_4_0_flash`, 720p, 3~20초)이고 `mode: "reference-to-video"`로 참조 사진을 `image_references` 역할로 넣습니다. 사용자가 다른 모델을 지정하면 제작요청.md에 `영상 모델: <이름>(<모델 ID>)`로 기록하고 그 모델을 씁니다. Kling 4.0 Flash에는 별도 오디오 스위치가 없으므로 대사가 있는 컷은 결과를 받은 뒤 대사가 실제로 들리는지 확인합니다. `medias[].role`과 화질 인자 이름은 모델마다 다르므로 `models_explore`(`action: "get"`, `model_id`)로 확인합니다. `models_explore`의 `action: "list"`, `type: "video"`는 기본 모델과 용도별 모델을 보여 줍니다. 화질은 제작 명령의 `generation.resolution`(기본 720p)을 씁니다.
 4. **견적** · `estimate_video_cost`를 `params`로 호출합니다. `params`에는 `model`, `prompt`(1번의 프롬프트), `medias`(`[{ "value": "<media_id>", "role": "<모델의 역할>" }]`, 참조 순서 유지), `duration`(콘티 컷 길이를 올림한 정수, 제작 명령의 `duration` 값), `aspect_ratio: "9:16"`, 화질 인자를 넣습니다. 응답의 크레딧과 `quote_ref`를 보관합니다.
 5. **선점** · `next`의 선점 명령에서 `<견적 크레딧>`에 4번의 숫자를 넣어 실행합니다. 종속 컷은 `--previous "<앞 컷 MP4>" <앞 컷에서 이어 쓸 마지막 프레임 시각(초)>`가 붙어 있습니다.
    ```
@@ -73,6 +74,8 @@ Higgsfield Create Video 컷 생성의 기본 경로입니다. 제작 명령이 `
 2. 완료된 작업의 결과 URL에서 MP4를 내려받아 `clips/higgsfield/01.mp4`처럼 두 자리 컷 번호로 저장하고 해당 행의 `status`를 `ready`로 바꿉니다. 제작 명령이 `supplementDir`를 주면 그 폴더에 저장합니다.
 3. `failed`·`nsfw`·`ip_detected`로 끝난 작업은 그 상태와 `error` 문구를 행에 기록하고 사용자에게 알립니다.
 4. `show_generation_by_ids`는 완료된 결과를 사용자에게 보여 주는 화면용 도구입니다. 상태 확인에는 `jobs_wait`를 씁니다.
+
+수업 4단계에서 Kling 4.0 Flash 개별 MP4를 모두 받으면 합본 전에 대사 컷마다 실제 발화를 직접 듣거나 오디오를 자동 전사합니다. `speechAudit.id`로 현재 회차·판본·수신 파일에 묶어 `clips/higgsfield/발화확인.json`에 `{"id":"<speechAudit.id>","cuts":[...]}` 형식으로 기록합니다. 행에는 `cut`, `file`, `method`(직접 청취 또는 자동 전사), `status`(발화 확인, 발화 없음, 미확인 중 하나), 실제 들은 `text`를 적습니다. 오디오 스트림이 빠졌거나 전체가 무음인 파일은 도구가 발화 없음으로 표시합니다. 전사나 청취가 불가능하면 상태를 미확인으로 기록하고 실제 원인과 사용자가 들어 볼 컷을 알립니다. 발화가 빠지거나 다르면 원 대사로 후시녹음할지 묻습니다. 자동 전사 일치는 5단계의 직접 청취나 화면·화자·연속성 검수를 대신하지 않습니다.
 
 ## 기준 사진
 

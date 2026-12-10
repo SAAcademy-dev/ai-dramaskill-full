@@ -10,6 +10,8 @@ import { solidPng } from '../skills/character-refs/scripts/png.mjs';
 import { cutInput } from './higgsfield-cut-input.mjs';
 import { digest, fileHash, receiveHiggsfield } from './higgsfield-media.mjs';
 import { higgsfieldReviewFiles } from './higgsfield.mjs';
+import { lessonCommand } from './student-lesson.mjs';
+import { speechEvidenceFile, studentSpeech } from './student-speech.mjs';
 import { inspectFrameSheets, recordShotPlayback } from './test-support/inspect-frame-sheets.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -76,6 +78,43 @@ function project(t, { full = false, ref = false, bare = false } = {}) {
 function receipt(p, step, changes = {}) {
   p.json(job, { ...step.receiptExpected, projectUrl, requestId: 'local-episode-1', lastStage: 'ready', ...changes });
 }
+
+test('수업 1단계는 본문 요약과 2단계 원문을 반환하고 사진 전에 멈춘다', t => {
+  const p = project(t);
+  p.write('수업메모.md', '다음 수업 단계: 2');
+  const step = p.withoutBrowser(0, '--higgsfield-mcp', '--session-images');
+  assert.equal(step.stage, '자료 준비');
+  assert.equal(step.actor, 'user');
+  assert.equal(step.student.lessonCommand, lessonCommand(2));
+  assert.match(step.student.preparation, /### 개요[\s\S]+### 배역[\s\S]+### 장소[\s\S]+### 소품[\s\S]+### 기준 사진 프롬프트/);
+  assert.ok(!step.images && !existsSync(p.path('production')));
+});
+
+test('실제 MP4의 오디오 트랙과 현재 수신 ID의 발화 근거를 따로 확인한다', t => {
+  const p = project(t, { bare: true });
+  mkdirSync(p.path(inbox), { recursive: true });
+  const file = inbox + '01.mp4';
+  const silent = inbox + '02.mp4', noAudio = inbox + '03.mp4';
+  for (const [name, audio] of [[file, 'sine=d=1'], [silent, 'anullsrc=d=1'], [noAudio]]) {
+    execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=s=32x32:d=1',
+      ...(audio ? ['-f', 'lavfi', '-i', audio] : []), '-threads', '1', p.path(name)]);
+  }
+  const shot = { cut: 1, lines: [{ text: '안녕하세요.' }] };
+  const confirmation = { id: 'current', kind: 'clips', files: [file] };
+  const check = (state = confirmation) => studentSpeech(p.folder, { confirmation: state, shots: [shot] });
+  assert.equal(check().cuts[0].status, '확인 필요');
+  const row = { cut: 1, file, method: '자동 전사', status: '발화 확인', text: '안녕하세요' };
+  p.json(speechEvidenceFile, { id: 'old', cuts: [row] });
+  assert.equal(check().complete, false);
+  p.json(speechEvidenceFile, { id: 'current', cuts: [row] });
+  assert.equal(check().complete, true);
+  p.json(speechEvidenceFile, { id: 'current', cuts: [{ ...row, status: '미확인' }] });
+  assert.equal(check().actor, 'user');
+  p.json(speechEvidenceFile, { id: 'current', cuts: [{ ...row, text: '안녕' }] });
+  assert.equal(check().cuts[0].status, '대사 불일치');
+  assert.match(check({ ...confirmation, files: [silent] }).next, /1번 컷.*후시녹음/);
+  assert.match(check({ ...confirmation, files: [noAudio] }).next, /1번 컷.*후시녹음/);
+});
 
 test('같은 작품의 서비스 전용 자료와 수동 메모는 경로를 바꿔도 독립적으로 재개된다', t => {
   const p = project(t);
@@ -504,6 +543,39 @@ function mcpProject(t, { independent = true } = {}) {
   return { p, request, claim, record };
 }
 
+test('수업 재견적은 기존 한도를 잠그고 회차 폴더를 조회하며 수신 뒤 합본을 기다린다', async t => {
+  const { p, request, claim, record } = mcpProject(t);
+  request('영상 모델: Kling 4.0 Flash', '생성 한도: 85.5');
+  p.write('수업메모.md', '다음 수업 단계: 4');
+  const first = p.withoutBrowser(0, '--higgsfield-mcp');
+  assert.match(first.student.next, /list_project_assets.*get_project_asset_prompt/);
+  const rows = [1, 2, 3, 4].map(cut => ({ cut, status: 'unsubmitted', provider: 'mcp' }));
+  record(first, rows);
+  const quote = p.withoutBrowser();
+  assert.equal(quote.generation.mode, 'budget');
+  assert.match(quote.student.approvalTool, /student-lesson\.mjs$/);
+  assert.match(quote.generation.next, /params.folder_id.*kling_4_0_flash/);
+  await assert.rejects(claim(first, 1, '8', '--mcp'), /한도를 먼저/);
+  p.write('수업메모.md', '다음 수업 단계: 5');
+  for (const row of rows) {
+    row.status = 'ready';
+    row.requestId = 'higgsfield-job-' + row.cut;
+    execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=s=32x32:d=1',
+      '-f', 'lavfi', '-i', 'sine=d=1', '-threads', '1', p.path(inbox + String(row.cut).padStart(2, '0') + '.mp4')]);
+  }
+  record(first, rows);
+  const received = p.withoutBrowser();
+  assert.equal(received.stage, '클립 대조');
+  assert.equal(received.speechAudit.complete, false);
+  assert.equal(received.student.lessonCommand, undefined);
+  const cuts = received.speechAudit.cuts.map(({ cut, file, expected }) =>
+    ({ cut, file, method: '자동 전사', status: '발화 확인', text: expected }));
+  p.json(speechEvidenceFile, { id: received.speechAudit.id, cuts });
+  const stop = p.withoutBrowser();
+  assert.equal(stop.student.lessonCommand, lessonCommand(5));
+  assert.ok(!existsSync(p.path('final.mp4')));
+});
+
 test('H2 · 제작요청.md의 Higgsfield MCP 줄과 MCP 접수 기록이 플래그 없이도 MCP 경로와 한도를 유지한다', async t => {
   const { p, request, claim, record } = mcpProject(t);
   request('생성 한도: 20');
@@ -563,7 +635,7 @@ test('H1·M5·L6 · MCP 이력 조회와 로그인 안내는 전체 이력과 �
   assert.match(login.student.next, /“이어서 만들어줘”/);
   assert.equal(login.student.announcement, 'Higgsfield MCP 로그인이 필요합니다.');
   const doc = readFileSync(join(root, 'skills/make-drama/references/higgsfield-mcp.md'), 'utf8');
-  for (const word of ['only_completed', 'next_cursor', 'quote_ref', 'media_confirm', 'unlim_choice', '"auto"', 'timeout_seconds', 'previousCut', '이어서 만들어줘'])
+  for (const word of ['only_completed', 'next_cursor', 'quote_ref', 'media_confirm', 'unlim_choice', 'kling_4_0_flash', 'reference-to-video', 'timeout_seconds', 'previousCut', '이어서 만들어줘'])
     assert.ok(doc.includes(word), 'higgsfield-mcp.md · ' + word);
   assert.doesNotMatch(doc, /continuesFromPrevious|미접수로 기록할 수 있습니다|\.\.\/\.\.\/docs\//);
 });
@@ -1257,4 +1329,12 @@ test('감독의 연결 지시와 실제 앞 프레임이 맞아야 종속 컷을
   assert.ok(input.references.includes('images/선실에서-갑판쪽-sheet.png'));
   assert.ok(input.referenceRoles.includes('장소 선실에서-갑판쪽'));
   assert.ok(readFileSync(input.previousFrame.path).subarray(1, 4).equals(Buffer.from('PNG')));
+});
+
+test('기본 영상 모델은 Kling 4.0 Flash이고 제작요청.md의 영상 모델이 우선한다', async () => {
+  const { videoModel, DEFAULT_VIDEO_MODEL } = await import('./project-files.mjs');
+  assert.equal(DEFAULT_VIDEO_MODEL, 'kling_4_0_flash');
+  assert.equal(videoModel('경로: Higgsfield'), 'kling_4_0_flash');
+  assert.equal(videoModel('영상 모델: Kling 4.0 Flash(kling_4_0_flash)'), 'kling_4_0_flash');
+  assert.equal(videoModel('- 영상 모델: seedance_2_5'), 'seedance_2_5');
 });

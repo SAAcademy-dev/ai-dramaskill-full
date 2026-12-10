@@ -4,7 +4,7 @@ import { HIGGSFIELD_VIDEO, higgsfieldDestination, higgsfieldVideoDestination } f
 import { expandScript } from '../skills/novel-storyboard/scripts/novel-storyboard.mjs';
 import { uploadName } from '../skills/novel-storyboard/scripts/higgsfield-files.mjs';
 import { confirmationFile, digest, fileHash, hasReceivedMedia, higgsfieldRangeHash, inbox, projectFile, rangesFile, readRecord, receiveHiggsfield } from './higgsfield-media.mjs';
-import { readJson, readText, requestField, saveState, videoResolution } from './project-files.mjs';
+import { readJson, readText, requestField, saveState, videoModel, videoResolution } from './project-files.mjs';
 import { higgsfieldGeneration, higgsfieldProjectUrl as projectUrl } from './higgsfield-generation.mjs';
 import { cutPlan, episodeDocument, projectJson } from './review-inputs.mjs';
 import { readReceipt } from './service-receipt.mjs';
@@ -282,7 +282,7 @@ export function higgsfieldUsesMcp(project) {
   });
 }
 
-export function advanceHiggsfield(project, request, browser, plan, episode, inputOnly, studio, mcp = false) {
+export function advanceHiggsfield(project, request, browser, plan, episode, inputOnly, studio, mcp = false, nextLessonNumber) {
   const common = { ...browser, episode };
   const issue = sourceIssue(project, plan, episode, request);
   if (issue) return { ...common, ...issue };
@@ -302,7 +302,7 @@ export function advanceHiggsfield(project, request, browser, plan, episode, inpu
   const checklist = dir + plan.checklist.file;
   const historyCheck = { projectUrl: HIGGSFIELD_VIDEO, lastStage: 'planned', historyChecked: true };
   const state = { ...common, ...(direct ? { destination: higgsfieldVideoDestination } : { upload, destination: higgsfieldDestination(plan.upload) }),
-    job, file: 'final.mp4', resolution, receiptExpected: expected, serviceProject: expected.serviceProject };
+    job, file: 'final.mp4', resolution, videoModel: videoModel(request), receiptExpected: expected, serviceProject: expected.serviceProject };
   if (direct && receipt.status !== 'valid') return { ...state, stage: '영상 생성', receiptStatus: receipt.status,
     resultFile: checklist, historyCheck,
     next: '같은 계정의 Assets에서 이 회차의 기존 접수를 컷 번호별로 확인하세요.' };
@@ -327,13 +327,14 @@ export function advanceHiggsfield(project, request, browser, plan, episode, inpu
   const cuts = shots.map(shot => shot.cut);
   // MCP 경로는 제작 모드와 관계없이 사용자가 정한 회차 한도 안에서만 유료 컷을 제출한다.
   // 선점 명령도 이 계산 결과(generation.budget)만 쓰므로 두 경로의 한도가 항상 같다.
-  const creditLimit = mcp ? requestField(request, '생성 한도') ?? requestField(request, '자동 생성 한도') ?? null
+  const creditLimit = mcp ? nextLessonNumber === 4 ? null : requestField(request, '생성 한도') ?? requestField(request, '자동 생성 한도') ?? null
     : requestField(request, '제작 모드') === '자동' ? requestField(request, '자동 생성 한도') ?? null : undefined;
   const generationInput = { receipt: { ...receipt.data, projectUrl: receipt.projectUrl }, cuts, resolution, creditLimit };
   let generation = higgsfieldGeneration(project, generationInput);
   const intake = receiveHiggsfield(project, { source: requestField(request, '받은 영상')?.replaceAll('\\', '/'), episode, shots,
     version: expected.version, receipt: [receipt.projectUrl, receipt.data.requestId || receipt.data.resultUrl], destination,
-    ready: ['ready', 'exported'].includes(receipt.data.lastStage), readyJobs: generation.readyJobs, generationPending: receipt.data.lastStage === 'planned' });
+    ready: ['ready', 'exported'].includes(receipt.data.lastStage), readyJobs: generation.readyJobs, generationPending: receipt.data.lastStage === 'planned',
+    stopBeforeJoin: nextLessonNumber === 4 || nextLessonNumber === 5, requireReadyJobs: mcp && nextLessonNumber === 5 });
   const localCuts = [...new Set(intake?.media?.filter(file => file.kind === 'clip' && cuts.includes(file.cut)).map(file => file.cut))];
   if (localCuts.length || intake?.confirmedCuts?.length) generation = higgsfieldGeneration(project, { ...generationInput, localCuts, confirmedCuts: intake.confirmedCuts });
   if (intake?.received) {

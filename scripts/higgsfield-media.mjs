@@ -232,7 +232,8 @@ export function higgsfieldRangeHash(project, shots, selection = readRecord(proje
 }
 
 // 원본 영상·ZIP은 읽기만 한다. 실제 파일과 회차를 대조한 기록이 맞아야 합본으로 진행한다.
-export function receiveHiggsfield(project, { source, episode, shots, version, receipt, destination, ready, readyJobs, generationPending = false }) {
+export function receiveHiggsfield(project, { source, episode, shots, version, receipt, destination, ready, readyJobs,
+  generationPending = false, stopBeforeJoin = false, requireReadyJobs = false }) {
   const paths = source ? [source] : sources(project);
   if (paths.length > 1) return { stage: '수신 파일 선택', candidates: paths,
     next: '이번 회차에서 받은 ZIP이나 풀어 둔 폴더 하나를 확인하세요.' };
@@ -276,7 +277,7 @@ export function receiveHiggsfield(project, { source, episode, shots, version, re
   const known = checked?.id === id && Array.isArray(files) && new Set(files).size === files.length && files.every(f => media.some(m => m.file === f));
   const plans = known && checked.kind === 'clips' && clipPlans(files, checked.cutGroups, media, shots);
   const episodeChecked = known && checked.kind === 'episode' && files.length === 1 && !partial && media.some(m => m.file === files[0] && m.kind !== 'clip');
-  if (!episodeChecked && !plans) {
+  if (stopBeforeJoin || !episodeChecked && !plans) {
     const details = { media, shots, confirmation, file: confirmationFile };
     if (partial) {
       if (generationPending && unknown.length) return { ...details, stage: '클립 대조', file: unknown[0].file, destination,
@@ -289,6 +290,10 @@ export function receiveHiggsfield(project, { source, episode, shots, version, re
       mkdirSync(projectFile(project, supplementDir), { recursive: true });
       return { ...details, stage: '영상 수신', missingCuts: missing, supplementDir, destination,
         next: `받은 클립과 기존 프로젝트의 ${episode}화 ${missing[0]}번 컷을 대조해 빠진 컷만 받으세요.` };
+    }
+    if (requireReadyJobs && useClips && proposed.length && !allClipJobsReady(shots.map(shot => [shot]), readyJobs)) {
+      return { ...details, stage: '준비 상태 확인', destination,
+        next: `받은 ${episode}화 개별 MP4의 컷 번호를 현재 판본의 완료된 작업 ID와 대조하세요.` };
     }
     const preview = proposed.map(file => ({ file, sourceSeconds: mediaProbe(project, file).duration }));
     return { ...details, preview, stage: useClips ? '클립 대조' : '회차 대조',

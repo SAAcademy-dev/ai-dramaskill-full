@@ -210,9 +210,9 @@ function shotView({ cut }) {
   ].filter(Boolean);
 }
 
-function shotDirections(shot) {
+function shotDirections(shot, includeEdit = true) {
   const { sfx, editCue } = shot.cut;
-  return [clean(sfx) && `효과음: ${sentence(sfx)}`, clean(editCue) && `편집: ${sentence(editCue)}`].filter(Boolean);
+  return [clean(sfx) && `효과음: ${sentence(sfx)}`, includeEdit && clean(editCue) && `편집: ${sentence(editCue)}`].filter(Boolean);
 }
 
 export function cutActions(cut) {
@@ -448,7 +448,9 @@ export function higgsfieldHandoff(board, script, { names, ctx = {}, sheetExists 
   ck.push('아래 프롬프트·참조 이미지를 컷 번호에 맞춰 사용하세요.', '',
     higgsfieldGeneration(board?.aspectRatio || '16:9', resolution), '');
   const inputs = [];
-  const previousCut = (c, prev) => prev?.ep === c.ep && Number.isInteger(c.sceneIndex) && prev.sceneIndex === c.sceneIndex && c.cut.continuesFromPrevious !== false ? prev : null;
+  const promptV2 = board?.higgsfieldPromptVersion === 2;
+  const previousCut = (c, prev) => prev?.ep === c.ep && c.cut.continuesFromPrevious !== false
+    && ((promptV2 && c.cut.continuesFromPrevious === true) || Number.isInteger(c.sceneIndex) && prev.sceneIndex === c.sceneIndex) ? prev : null;
   for (const [i, c] of cuts.entries()) {
     const prev = previousCut(c, cuts[i - 1]);
     const cast = c.people.length ? ` · 등장 ${c.people.join(', ')}` : '';
@@ -469,12 +471,12 @@ export function higgsfieldHandoff(board, script, { names, ctx = {}, sheetExists 
       ...referenceRoles.map((role, i) => `참조 이미지 ${i + 1} = ${role}`),
       viewChanged && '카메라 시점이 바뀐다. 새 장소 사진을 이번 숏의 배경 기준으로 사용한다.',
       c.where, c.blocking && `동선: ${sentence(c.blocking)}`, c.people.length && `등장 배우: ${c.people.join(', ')}. 등록한 참조 이미지의 얼굴과 의상을 유지한다.`,
-      prev && clean(prev.cut.editCue) && `앞 컷에서 이어받을 상태 (편집 메모): ${sentence(prev.cut.editCue)}`,
+      !promptV2 && prev && clean(prev.cut.editCue) && `앞 컷에서 이어받을 상태 (편집 메모): ${sentence(prev.cut.editCue)}`,
       ...shotView(c),
       ...[c.cut.lens, c.cut.composition, c.cut.focus].map(clean).filter(Boolean),
       c.props.length && `소품: ${c.props.map(names.prop).join(', ')}.`, ...shotActions(c), framingOf(c.cut),
-      ...segmentAudio(c), ...shotDirections(c),
-      (clean(c.cut.editCue) || prev && clean(prev.cut.editCue)) && '편집 메모는 동작과 소리의 연결 기준이다. 다음 컷의 대사나 화면, 후반 전환 효과를 이 원본에 미리 생성하지 않는다.',
+      ...segmentAudio(c), ...shotDirections(c, !promptV2),
+      !promptV2 && (clean(c.cut.editCue) || prev && clean(prev.cut.editCue)) && '편집 메모는 동작과 소리의 연결 기준이다. 다음 컷의 대사나 화면, 후반 전환 효과를 이 원본에 미리 생성하지 않는다.',
       ...(lines.length ? ['대화 중에는 지정한 거리와 시선축을 유지한다. 앞에 어깨만 보이도록 지정한 인물의 얼굴은 화면 밖에 둔다.', dialogueDirection(script?.params?.charsPerSecond), ...lines] : ['대사 없음.'])]
       .filter(Boolean).join('\n').trim();
     inputs.push({ references, referenceRoles, ...(viewChanged && { previousFrameUse: '연결 대조 전용' }),
