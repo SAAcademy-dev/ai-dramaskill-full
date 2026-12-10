@@ -135,8 +135,9 @@ codex plugin add ai-drama-kit@ai-dramaskill
 
 ## 플러그인 버전별 업데이트 내역
 
-Codex용 제작 키트의 최신 버전은 **0.1.19**입니다.
+Codex용 제작 키트의 최신 버전은 **0.1.20**입니다.
 
+- **0.1.20 · 짧은 회차 장면 밀도 검사** · 1분 회차에 사건을 몰아넣으면 대본 검사에서 막고, 사건을 몇 개로 줄일지 안내합니다. 분할 화면 검수, 인물 디자인 기본 톤, 후시녹음 안내를 제작 기준에 추가했습니다.
 - **0.1.19 · Claude Code 지원** · 같은 플러그인을 Claude Code에서도 설치해 쓸 수 있습니다. 역할 분담은 Claude Code 하위 에이전트로, Higgsfield 연결은 `/mcp`로 진행합니다. [Claude Code에서 쓰기](docs/plugin-install.md#claude-code에서-쓰기)
 - **0.1.18 · 기본 영상 모델 Kling 4.0 Flash** · 컷별 영상의 기본 모델을 Kling 4.0 Flash로 바꿔 같은 회차의 생성 비용을 크게 줄였습니다. [단계별 명령어와 실제 화면](docs/student-commands.md)
 - **0.1.17 · Higgsfield MCP 기본 경로** · 컷별 영상 생성을 Higgsfield MCP 도구로 진행합니다. 접수 이력 조회·견적·제출·결과 수신을 MCP로 처리하고 브라우저나 computer use로 화면을 조작하지 않습니다. 유료 컷은 회차 생성 한도를 받은 뒤 한 컷씩 제출합니다. [MCP 컷 생성 절차](skills/make-drama/references/higgsfield-mcp.md) · [계정 연결](docs/plugin-install.md#higgsfield-계정-연결) · [단계별 명령어](docs/student-commands.md)

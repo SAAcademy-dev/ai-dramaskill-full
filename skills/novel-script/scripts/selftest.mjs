@@ -130,7 +130,17 @@ ok(voEntry.lines[0].sceneId === 'S01', "장면이 포함된 줄 항목");
 
 ok(gateReport(FIXTURE, CTX).every((g) => g.ok), "샘플 벨트는 모든 상류 부서에서 통과되었습니다.");
 ok(gateReport(FIXTURE).every((g) => g.ok), "업스트림을 가져오지 않아도 괜찮습니다. (화해의 문은 건너뛰세요)");
-eq(gateReport(FIXTURE).length, 10, "열 개의 문");
+eq(gateReport(FIXTURE).length, 11, "열한 개의 문");
+
+// 씬 밀도 — 1분 회차에 씬 아홉 개를 몰아넣으면 막는다
+{
+  const scene = (i) => ({ sceneId: `S${i}`, characters: ['C01'], flow: [{ action: '문을 연다.', seconds: 3 }, { speaker: 'C01', line: '왔어요.', delivery: '웃는다' }, { action: '돌아선다.', seconds: 3 }] });
+  const doc = { episodes: [{ ep: 1, scenes: Array.from({ length: 9 }, (_, i) => scene(i + 1)) }] };
+  const g = gateReport(doc).find((x) => x.id === 'scene-density');
+  ok(!g.ok && g.detail.includes('씬 9개'), "씬당 평균이 12초 미만이면 사건을 줄이라고 안내한다");
+  doc.params = { minSceneSeconds: 5 };
+  ok(gateReport(doc).find((x) => x.id === 'scene-density').ok, "작품에서 하한을 낮추면 그 값을 따른다");
+}
 
 
 
@@ -398,7 +408,7 @@ ok(html.includes('회차별 대본'), '02 회차별 대본');
 ok(html.includes('씬 총괄표'), '03 씬 총괄표');
 ok(html.includes('대사집'), '04 대사집');
 ok(html.includes('품질 게이트'), '05 품질 게이트');
-ok(html.includes('✓ 품질 게이트 10 / 10'), "헤더 배지는 모두 녹색입니다.");
+ok(html.includes('✓ 품질 게이트 11 / 11'), "헤더 배지는 모두 녹색입니다.");
 ok(html.includes('class="band"'), "기간 스트립 목표를 정한다");
 ok(html.includes('JSON 내보내기'), "내보내기 버튼은");
 ok(html.includes('id="script-data"'), "데이터 임베딩");
@@ -446,7 +456,7 @@ ok(html.includes('--serif:"AppleMyungjo"'), 'zh 화면은 중국어 명조가 �
   ok(ko.includes('회차별 대본'), 'ko 02 회차별 대본');
   ok(ko.includes('씬 총괄표'), 'ko 03 씬 총괄표');
   ok(ko.includes('대사집'), 'ko 04 대사집');
-  ok(ko.includes('✓ 품질 게이트 10 / 10'), 'ko 머리 배지 전부 통과');
+  ok(ko.includes('✓ 품질 게이트 11 / 11'), 'ko 머리 배지 전부 통과');
   ok(ko.includes('JSON 내보내기'), 'ko 내보내기 버튼');
   ok(ko.includes('대사 전체 복사'), 'ko 대사집 전체 복사');
   ok(ko.includes('씬 전체 펼치기'), 'ko 펼치기 버튼');
@@ -466,7 +476,7 @@ ok(html.includes('--serif:"AppleMyungjo"'), 'zh 화면은 중국어 명조가 �
   const en = renderHtml(FIXTURE, { ...CTX, lang: 'en' });
   ok(en.includes('lang="en"'), "en에서 보고한 html lang 속성이 정확합니다.");
   ok(en.includes('Export JSON'), "ko 내보내기 버튼 라벨");
-  ok(en.includes('Quality gates 10 / 10'), "en 헤더 배지는 모두 녹색입니다.");
+  ok(en.includes('Quality gates 11 / 11'), "en 헤더 배지는 모두 녹색입니다.");
   ok(en.includes('Line book'), "ko 번역집제목");
   ok(en.includes('Duration gauge'), "en 러닝타임 점수Title");
   ok(!en.includes('JSON 내보내기'), "en 보고서에 중국 수출 태그가 포함되어 있지 않습니다.");
