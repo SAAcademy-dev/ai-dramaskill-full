@@ -27,6 +27,7 @@ export const DEFAULT_PARAMS = {
   actionSeconds: 1,    // 길이를 적지 않은 독립 행동의 임시 추정값
   tolerance: 0.15,     // 러닝타임 허용 오차 ±15%
   hookWindow: 3,       // 도입을 확인할 비트 수
+  minSceneSeconds: 12, // 회차의 씬 평균 길이 하한(초). 짧은 회차에 사건을 몰아넣지 않는다.
 };
 
 
@@ -152,6 +153,8 @@ const DIAG = {
     skipArt: 'art.json 미제공 — 이 게이트는 건너뜀(통과로 간주)',
     sep: '; ',
     gDuration: (tol) => `회차별 러닝타임이 목표 ±${tol}% 이내`,
+    gDensity: (min) => `회차의 씬 평균 길이 ≥ ${min}초(사건을 줄여 장면마다 연기할 시간 확보)`,
+    dense: (l, n, est, avg, max) => `${l}: 씬 ${n}개 / 추정 ${est}s → 씬당 평균 ${avg}초. 사건을 ${max}개 이하로 줄이거나 목표 길이를 늘릴 것`,
     gLineLength: (max) => `대사 한 줄 ≤ ${max}자`,
     gSpeaker: '화자가 이 씬 인물에 있거나 보이스오버 VO로 명시됨',
     gHookCliff: '회차마다 도입과 결말에서 전달할 내용이 적혀 있음',
@@ -200,7 +203,7 @@ export function gateReport(doc, ctx = {}) {
   const eps = Array.isArray(doc?.episodes) ? doc.episodes : [];
   const params = paramsOf(doc);
   const stats = computeStats(doc);
-  const bad = { duration: [], lineLen: [], speaker: [], hook: [], hookOpen: [], noAction: [], prose: [], beats: [], chars: [], scenes: [] };
+  const bad = { density: [], duration: [], lineLen: [], speaker: [], hook: [], hookOpen: [], noAction: [], prose: [], beats: [], chars: [], scenes: [] };
 
   for (const [i, ep] of eps.entries()) {
     const st = stats.episodes[i];
@@ -212,6 +215,11 @@ export function gateReport(doc, ctx = {}) {
       const hi = ep.targetSeconds * (1 + params.tolerance);
       if (st.est < lo) bad.duration.push(D.under(label, r1(lo - st.est), st.est, ep.targetSeconds));
       if (st.est > hi) bad.duration.push(D.over(label, r1(st.est - hi), st.est, ep.targetSeconds));
+    }
+
+    // 씬 밀도: 1분 회차에 씬 10개처럼 사건을 몰아넣으면 컷마다 2~3초라 연기와 공간이 이어지지 않는다.
+    if (st.sceneCount > 1 && st.est / st.sceneCount < params.minSceneSeconds) {
+      bad.density.push(D.dense(label, st.sceneCount, st.est, r1(st.est / st.sceneCount), Math.max(1, Math.floor(st.est / params.minSceneSeconds))));
     }
 
     // 시작 훅 및 끝 서스펜스: 설명은 종이에 작성되어야 합니다.
@@ -294,6 +302,7 @@ export function gateReport(doc, ctx = {}) {
   }
 
   const j = (xs) => xs.join(D.sep);
+  add('scene-density', D.gDensity(params.minSceneSeconds), eps.length > 0 && bad.density.length === 0, j(bad.density));
   add('duration', D.gDuration(Math.round(params.tolerance * 100)), eps.length > 0 && bad.duration.length === 0, j(bad.duration));
   add('line-length', D.gLineLength(params.maxLineChars), bad.lineLen.length === 0, j(bad.lineLen));
   add('speaker', D.gSpeaker, bad.speaker.length === 0, j(bad.speaker));
