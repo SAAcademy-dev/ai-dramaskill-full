@@ -105,7 +105,9 @@ export function preparationSummary(project) {
     const prompt = line(item?.image?.[key] || item?.image?.prompt);
     return prompt ? [`- ${kind} · ${line(item.name)}\n\x60\x60\x60text\n${prompt}\n\x60\x60\x60`] : [];
   });
-  const source = existsSync(join(project, 'source.txt')) ? readText(join(project, 'source.txt')) : '';
+  // 작가가 형식을 정리한 확정 대본이 있으면 그 장면 구분을 쓴다.
+  const tidy = join(project, '작가실/확정대본/대본.md');
+  const source = existsSync(tidy) ? readText(tidy) : existsSync(join(project, 'source.txt')) ? readText(join(project, 'source.txt')) : '';
   const sceneItems = sceneList(source);
   const reference = existsSync(join(project, 'reference.json')) ? read('reference.json') : undefined;
   const sceneRows = sceneItems.length ? sceneItems.flatMap((scene, i) => [`${i + 1}. ${line(scene.title)}`,

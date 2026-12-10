@@ -26,26 +26,33 @@ export function dialogueLines(text) {
 }
 
 // 원문을 장면 제목으로 나누고 장면마다 대사를 모은다. 제목이 없으면 원문 전체를 한 장면으로 본다.
-const sceneHeading = /^\s*(?:#{1,6}\s*)?(?:S\s*#?\s*\d+\b|씬\s*\d+|장면\s*\d+|제?\s*\d+\s*(?:장|씬|장면)\b|\d{1,2}[.)]?\s+\S)/u;
+const sceneHeading = /^\s*(?:#{1,6}\s*)?(?:S\s*#?\s*\d+\b|씬\s*\d+|장면\s*\d+|상황\s*\.?\s*\d+|첫\s*장면\s*[:：.]|제?\s*\d+\s*(?:장|씬|장면)\b|\d{1,2}[.)]?\s+\S)/u;
 export function sceneList(text) {
   const scenes = [];
   let current;
+  let memo = false;
   for (const raw of normalizeText(text).split('\n')) {
     const line = raw.trim();
     if (!line) continue;
+    // 정리한 대본의 `## 메모` 아래(인물 설정 등)는 대사로 보지 않는다.
+    if (/^#{1,6}\s*(?:메모|설정|캐릭터|등장인물)\s*$/.test(line)) { memo = true; continue; }
     if (sceneHeading.test(line)) {
+      memo = false;
       current = { title: line.replace(/^#{1,6}\s*/, ''), lines: [] };
       scenes.push(current);
       continue;
     }
+    if (memo) continue;
     const spoken = line.match(speakerLine);
     const quoted = !spoken && line.match(quotedLine);
     if (spoken && memoLabel.test(spoken[1].trim())) continue;
     if (!spoken && !quoted) continue;
-    if (!current) scenes.push(current = { title: '장면 1', lines: [] });
+    if (!current) scenes.push(current = { title: '장면 1', lines: [], preamble: true });
     current.lines.push(spoken ? `${spoken[1].trim()}: ${spoken[2]}` : line);
   }
-  return scenes;
+  // 장면 제목이 따로 있으면 첫 제목 앞의 줄(인물 설정·전체 상황)은 장면으로 세지 않는다.
+  const titled = scenes.filter(scene => !scene.preamble);
+  return (titled.length ? titled : scenes).map(({ title, lines }) => ({ title, lines }));
 }
 
 // 내용과 무관한 줄바꿈·공백·화자 표기·메모 줄 차이는 같은 판본으로 본다.
