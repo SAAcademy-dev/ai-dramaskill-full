@@ -142,7 +142,7 @@ eq(stats.dialogue.length, 19, "1화의 19줄은 모두 맞습니다.");
 ok(stats.dialogue.every((d) => /^E01-\d{2}$/.test(d.segment) && d.cut >= 1), "단일 밴드 세그먼트 번호 및 절단 순서 정렬");
 eq(stats.episodes[0].withLines, 10, "세그먼트 분할 수 ——이 예는 각 단락에 줄이 있으며 순수한 그림은 스토리보드 수준에서 수집됩니다.");
 eq(paramsOf({}).maxSegmentSeconds, DEFAULT_PARAMS.maxSegmentSeconds, "기본 세그먼트 상한 15초");
-eq(paramsOf({}).maxCutSeconds, 4, '편집 컷의 기본 상한은 4초');
+eq(paramsOf({}).maxCutSeconds, null, '편집 컷에는 기본 상한이 없다');
 eq(paramsOf(FIXTURE).maxCutSeconds, 5, '기존 예제의 5초 설정을 존중한다');
 
 
@@ -213,9 +213,13 @@ eq(gateReport(FIXTURE, CTX).length, 18, "18개의 문");
   for (const cut of seg.cuts) cut.seconds = 4;
   ok(gate(doc, 'cut-length').ok, '4초 컷 두 개를 연속으로 쓸 수 있다');
   ok(gate(doc, 'segment-cap').ok, '두 컷을 묶은 8초 생성 세그먼트가 통과한다');
+  seg.cuts[0].seconds = 9;
+  ok(gate(doc, 'cut-length').ok, '기본 상한이 없어 장면에 맞춘 9초 컷도 통과한다');
+  doc.params = { maxCutSeconds: 4 };
   seg.cuts[0].seconds = 4.01;
   const g = gate(doc, 'cut-length');
-  ok(!g.ok && g.detail.includes('E01-01#1'), '4초를 조금이라도 넘으면 해당 컷을 표시한다');
+  ok(!g.ok && g.detail.includes('E01-01#1'), '작품에서 지정한 상한을 넘으면 해당 컷을 표시한다');
+  delete doc.params;
   seg.cuts[0].seconds = 1;
   seg.cuts[1].seconds = 0.75;
   ok(gate(doc, 'cut-length').ok, '별도 설정 없이 1초 도입과 0.75초 반응을 허용한다');
@@ -795,7 +799,7 @@ ok(validateStoryboard({ source: 'x', episodes: [] }).some((p) => p.includes('epi
 const seeded = seedFromScript(SCRIPT);
 eq(seeded.source, '나루터', "드라마 제목의 씨앗");
 eq(seeded.aspectRatio, '16:9', "시드는 기본적으로 공식 가로 화면 형식에 기록됩니다.");
-eq(seeded.params.maxCutSeconds, 4, '새 콘티 초안에 4초 상한이 보인다');
+eq(seeded.params.maxCutSeconds, undefined, '새 콘티 초안에는 컷 길이 상한을 넣지 않는다');
 eq(seedFromScript({ params: { maxCutSeconds: 6 } }).params.maxCutSeconds, 6, '작품에서 따로 정한 상한을 콘티 초안에 전달한다');
 eq(seeded.episodes.length, 6, "Seed의 전 6화");
 eq(seeded.episodes[0].segments.length, 0, "모델이 잘라낼 수 있도록 세그먼트가 비어 있습니다.");

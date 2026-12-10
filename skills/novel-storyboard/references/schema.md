@@ -3,7 +3,7 @@
 3단: **회차 → 세그먼트(segment) → 컷(cut)**.
 
 - **세그먼트** = 영상 생성 호출 한 번, 총 길이 ≤ `maxSegmentSeconds`(기본 15초), 씬을 넘지 않는다 — 장소가 바뀌면 반드시 새 세그먼트
-- **컷** = 다음 화면으로 전환할 때까지의 편집 구간. 대본 비트에 맞춰 0초보다 길고 기본 4초 이내로 정하고, 숏 사이즈·카메라 움직임·콘티 이미지 한 장을 지정한다.
+- **컷** = 다음 화면으로 전환할 때까지의 편집 구간. 대본 비트와 장면 내용에 맞춰 0초보다 길게 정하고, 숏 사이즈·카메라 움직임·콘티 이미지 한 장을 지정한다.
 - **콘티 이미지** = 컷마다 키프레임 한 장: 1번 컷의 것이 **메인 콘티 이미지**(0.00초에 고정), 나머지는 **서브 콘티 이미지**(각자의 컷 시점에 고정). **세그먼트마다 폴더 하나**: `<세그먼트 ID>/f<컷 순번>.png` + `prompt.md`(export 가 생성, 내용은 h3Prompt)
 
 ```json
@@ -12,7 +12,7 @@
   "lang": "ko",
   "aspectRatio": "16:9",
   "promptLang": "en",
-  "params": { "maxSegmentSeconds": 15, "maxCutSeconds": 4, "maxOnScreen": 3, "tolerance": 0.15 },
+  "params": { "maxSegmentSeconds": 15, "maxOnScreen": 3, "tolerance": 0.15 },
   "episodes": [{ "ep": 1, "segments": [] }]
 }
 ```
@@ -46,7 +46,7 @@ H3 프롬프트 언어는 `promptLang`으로 정합니다. 영어가 기본이�
 | 필드 | 타입 | 설명 |
 | --- | --- | --- |
 | `beats` | [int, int] | 그 씬의 몇 번째 비트부터 몇 번째 비트까지 맡는지(양 끝 포함). **모든 비트는 정확히 한 컷이 맡아야 하며**, 순서대로, 연속으로 |
-| `seconds` | number | 편집본에서 해당 비트가 보이는 시간. 0초보다 커야 하며 기본 상한은 4초입니다. 작품에서 최소 컷 길이나 더 긴 컷을 지정하면 `params.minCutSeconds`와 `params.maxCutSeconds`에 해당 값을 기록합니다. |
+| `seconds` | number | 편집본에서 해당 비트가 보이는 시간. 0초보다 커야 하며 길이는 장면 내용에 맞게 정합니다. 작품에서 최소·최대 컷 길이를 지정했을 때만 `params.minCutSeconds`와 `params.maxCutSeconds`에 기록합니다. |
 | `size` | 열거형 | 숏 사이즈: `extreme-wide` 익스트림 와이드샷(익스트림 와이드샷)/ `medium` 미디엄샷(미디엄샷) / `close`(클로즈업) / `extreme-close`Z(익스트림 클로즈업) |
 | `camera` | enum | 카메라 무빙, **H3 공식 어휘표를 그대로 쓴다**(문자열 그대로): `Static Shot` `Push In` `Pull Out` `Zoom In/Out` `Pan Left/Right` `Truck Left/Right` `Tilt Up/Down` `Pedestal Up/Down` `Arc Shot` `Tracking Shot` `Shake Slightly/Strongly` `POV` `Roll Clockwise/Counterclockwise` |
 | `characters` | string[] | 화면 안 인물(C 번호), 대본 해당 씬 인물의 부분집합이어야 함. 빈 화면이면 빈 배열. `maxOnScreen` 을 넘으면 `note` 필수 |

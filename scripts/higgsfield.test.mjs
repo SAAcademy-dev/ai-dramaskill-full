@@ -331,6 +331,7 @@ test('H10 · 처음 받은 원문과 지정 TXT를 첨부만 한다', t => {
 
 test('H03 · 빈/끊긴/구접수·등록한 프로젝트·유실 기록과 준비/접수 단계를 구분한다', t => {
   const p = project(t);
+  p.request('장면 목록 확인: 완료');
   rmSync(p.path('script.json'));
   rmSync(p.path('storyboard.json'));
   const registered = { route: 'higgsfield', project: projectUrl, sourceSha256: fileHash(p.path('source.txt')), images: [] };
@@ -441,7 +442,7 @@ test('자동 제작은 회차의 승인 한도 안에서 미접수 컷의 비용
   assert.equal(blocked.student.actor, 'user');
   assert.match(blocked.student.next, /한도를 채팅에/);
   await assert.rejects(claim(2, '8'), /크레딧 한도를 먼저/);
-  request('자동 생성 한도: 12.5');
+  request('생성 한도: 12.5');
   assert.equal(p.advance().receiptExpected.version, version);
   await assert.rejects(claim(1, '8'), /미접수로 확인된/);
   await assert.rejects(claim(2), /표시된 이 컷의 크레딧/);
@@ -458,7 +459,7 @@ test('자동 제작은 회차의 승인 한도 안에서 미접수 컷의 비용
   await assert.rejects(claim(pending, '4.501'), /남은 한도 4.5크레딧/);
   assert.equal(JSON.parse((await claim(pending, '4.5')).stdout).credits, 4.5);
   await assert.rejects(claim(4, '0.001'), /남은 한도 0크레딧/);
-  request('자동 생성 한도: 20');
+  request('자동 생성 한도: 20'); // 예전 키도 계속 읽는다.
   const resumed = p.advance();
   assert.equal(resumed.receiptExpected.version, version);
   assert.deepEqual(resumed.generation.budget, { limit: 20, reserved: 12.5, remaining: 7.5 });

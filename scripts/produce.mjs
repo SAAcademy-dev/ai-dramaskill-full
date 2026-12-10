@@ -477,6 +477,14 @@ async function advanceSteps(project, done, options) {
     if (file === 'art.json' && options.lesson?.number === 2) {
       return { stage: '자료 준비', actor: 'user', route, resultFile, announcement: '개요·배역·장소·소품과 기준 사진 프롬프트를 정리했습니다.' };
     }
+    // 일반 제작도 장면 목록과 컷 수를 보여 주고 사용자 확인을 받은 뒤 사진 준비로 넘어간다. 자동 제작 모드는 끝까지 이어간다.
+    if (file === 'art.json' && fullVideo && !options.lesson && !hasBoard && !hasFinal && !castInput
+      && field('장면 목록 확인') !== '완료' && field('제작 모드') !== '자동') {
+      return { stage: '장면 목록 확인', actor: 'user', route, resultFile,
+        announcement: '개요·배역·장소·소품과 장면 목록을 정리했습니다.',
+        confirm: '사용자가 확인하면 제작요청.md에 `장면 목록 확인: 완료`를 적고 같은 제작 명령을 다시 실행하세요. 바꿀 곳을 말하면 해당 파일을 고친 뒤 다시 보여 주세요.',
+        next: '장면 목록과 컷 수를 확인하고, 바꿀 곳이 없으면 “장면 목록 확인, 이어서 만들어줘”라고 보내 주세요.' };
+    }
     const earlyImages = higgsfield && ((!hasBoard && fullVideo) || castInput);
     if (file === 'art.json' && (earlyImages || scope === '참조 이미지까지')) {
       images = await getImages();
@@ -739,7 +747,7 @@ async function runProject(project, options) {
   }
   const preparation = lesson?.number === 2 && ['자료 준비', '참조 이미지', '넘김 자료'].includes(result.stage)
     && !result.crew?.task && ['outline.json', 'cast.json', 'art.json'].every(file => done.includes(file));
-  if (preparation) result.student.preparation = preparationSummary(project);
+  if (preparation || result.stage === '장면 목록 확인') result.student.preparation = preparationSummary(project);
   const stop = preparation || lesson?.number === 3 && result.stage === '넘김 자료' && result.images?.every(image => image.ready)
     || clips && (!result.speechAudit || result.speechAudit.complete)
     || lesson?.number === 6 && result.stage === '검수 대기';

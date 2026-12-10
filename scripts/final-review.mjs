@@ -176,7 +176,7 @@ export function reviewFinal(project, request, route, options = {}) {
     picture: '화면의 인물·장소·행동이 해당 컷의 콘티와 일치하는지, 기준 얼굴과 화자의 입 모양, 연속 대화의 경계 전후에 인물 간 거리·시선축이 이어지고 전경 인물이 의도 없이 화자의 눈이나 입을 가리지 않는지, 대본의 시간·장소·상황 변화마다 지정 효과와 다음 첫 화면으로 새 장면을 구별할 수 있는지',
     sound: '같은 배역의 앞 컷과 이어 들었을 때 목소리가 유지되는지, 대사 컷마다 실제 음성을 대본과 대조해 발음과 말끝을 확인했는지, 음악을 요청하지 않은 구간을 직접 들어 배경음악이 없는지 확인했는지, 효과음·배경음악·자막 타이밍이 작품 지시와 맞고 대사가 또렷한지, 첫 대사와 밝고 어두운 대사 컷에서 자막이 화면 중앙에 한두 줄로 읽히는지(지정 위치·서체·무자막 지시 우선)',
     pacing: '도입 행동에서 첫 갈등으로 넘어간 시각, 중복 표정이나 설명용 이동을 덜거나 남긴 구간, 결말의 말끝·행동과 반응이 끝난 시각을 가편집과 비교했는지'
-      + (cuts.length ? `. 실제 전환을 빠짐없이 기록하고 각 컷이 콘티 상한 ${paramsOf(board).maxCutSeconds}초 안에 드는지` : '')
+      + (cuts.length ? '. 실제 전환을 빠짐없이 기록했는지' + (paramsOf(board).maxCutSeconds == null ? '' : `, 각 컷이 작품에서 지정한 상한 ${paramsOf(board).maxCutSeconds}초 안에 드는지`) : '')
       + (pacingCues.length ? '. pacingCues의 콘티 지시와 같은 컷을 재생해 실제 시각과 편집 판단을 기록했는지' : ''),
     frames: '최종 출력의 전체 프레임을 빠짐없이 확인했는지 — 전체 프레임 수·확인 범위·방법·증거 경로, 짧은 이질 화면·검은 프레임·정지·보간 왜곡과 수정 후 전체 재검수 결과를 기록했는지(샘플링·전환 두 장·자동 검출만으로 대체하지 않음)',
   };
@@ -214,9 +214,9 @@ export function reviewFinal(project, request, route, options = {}) {
     for (const [i, group] of transitions.map.entries()) {
       const length = edges[i + 1] - edges[i];
       const cut = measured[group[0] - 1];
-      if (length > limit && !fitsFrames(length, limit, frame) && group.length === 1 &&
+      if (limit != null && length > limit && !fitsFrames(length, limit, frame) && group.length === 1 &&
           !(approved(rowOf(cut)) && sameRange(rowOf(cut), cut))) {
-        return fix(`${i + 1}번 컷(${secondsText(edges[i])}–${secondsText(edges[i + 1])}초)이 ${secondsText(length)}초로 콘티 상한 ${limit}초를 넘습니다. 이 구간의 실제 전환을 확인하세요.`);
+        return fix(`${i + 1}번 컷(${secondsText(edges[i])}–${secondsText(edges[i + 1])}초)이 ${secondsText(length)}초로 작품에서 지정한 상한 ${limit}초를 넘습니다. 이 구간의 실제 전환을 확인하세요.`);
       }
     }
   }

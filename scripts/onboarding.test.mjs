@@ -275,7 +275,7 @@ test('플러그인이 새 제작과 재개 응답에서 빠진 마지막 줄을 
 });
 
 test('대본만 재제작하면 원문만 보존하고 이전 이미지·대화 조건·예산을 가져오지 않는다', async t => {
-  const p = project(t, '자동 생성 한도: 120\n해상도: 480p', '손님: 안녕하세요.');
+  const p = project(t, '생성 한도: 120\n해상도: 480p', '손님: 안녕하세요.');
   writeFileSync(p.file('기존.png'), png);
   json(p.file('character-reuse.json'), { 손님: 'old' });
   const fresh = p.file('새 작품');
@@ -286,7 +286,7 @@ test('대본만 재제작하면 원문만 보존하고 이전 이미지·대화 
   assert.equal(state.fastPath, '확정 대본');
   assert.equal(state.file, 'outline.json');
   assert.equal(fileSha256(join(fresh, 'source.txt')), fileSha256(p.file('source.txt')));
-  assert.doesNotMatch(readText(join(fresh, '제작요청.md')), /자동 생성 한도|480p/);
+  assert.doesNotMatch(readText(join(fresh, '제작요청.md')), /생성 한도|480p/);
   assert.ok(!existsSync(join(fresh, 'character-reuse.json')));
   assert.match(spawnSync(process.execPath, args, { encoding: 'utf8' }).stderr, /새 작품 폴더/);
   const cast = { characters: [{ name: '손님', image: { file: p.file('기존.png') } }] };
@@ -319,6 +319,12 @@ test('확정 대본은 하위 세션 없이 개요·배역·미술을 한 번에
     assert.match(first.next, /outline\.json, cast\.json, art\.json을 모두 저장/);
     assert.ok(!existsSync(p.file('작가실')));
     p.copy('outline', 'cast', 'art');
+    const listed = p.run();
+    assert.equal(listed.stage, '장면 목록 확인', '일반 제작도 장면 목록에서 사용자 확인을 받는다.');
+    assert.equal(listed.actor, 'user');
+    assert.match(listed.student.preparation, /### 장소/);
+    assert.match(listed.confirm, /장면 목록 확인: 완료/);
+    writeFileSync(p.file('제작요청.md'), (request ? request + '\n' : '') + '장면 목록 확인: 완료');
     const next = p.run();
     assert.equal(next.crew, undefined);
     assert.equal(next.stage, '참조 이미지', '개요·배역·미술 다음 단계로 바로 넘어간다.');
@@ -486,7 +492,7 @@ test('O02 소재를 받은 새 작품은 대본 업로드를 거치지 않고 �
 for (const [label, initialRoute] of [['기본 경로', ''], ['Higgsfield 지정', '경로: Higgsfield\n']]) {
   test(`O02·O05·O08·O09·O13 ${label}에서 기존 사진과 도구로 콘티 전에 등록하고 같은 작품에서 재개한다`, t => {
     const route = 'higgsfield';
-    const p = project(t, initialRoute + '기준 이미지: 제공 배우.jpg, 제공 장소.png, 제공 소품.png\n계정: 원래 계정', '원문 두 자리');
+    const p = project(t, initialRoute + '장면 목록 확인: 완료\n기준 이미지: 제공 배우.jpg, 제공 장소.png, 제공 소품.png\n계정: 원래 계정', '원문 두 자리');
     p.copy('outline', 'cast', 'art');
     writeFileSync(p.file('제공 장소.png'), png);
     writeFileSync(p.file('제공 소품.png'), solidPng(16, 16, [20, 30, 40]));
@@ -568,7 +574,7 @@ for (const [label, initialRoute] of [['기본 경로', ''], ['Higgsfield 지정'
     assert.equal(p.run().stage, '화면 입력 완료');
     writeFileSync(p.file('제작요청.md'), '제작 범위: 참조 이미지까지');
     assert.ok(existsSync(p.run().file));
-    writeFileSync(p.file('제작요청.md'), '경로: Higgsfield');
+    writeFileSync(p.file('제작요청.md'), '경로: Higgsfield\n장면 목록 확인: 완료');
     writeFileSync(first, solidPng(12, 12, [55, 60, 20]));
     const changed = p.run();
     assert.equal(changed.stage, '기준 사진 등록');
@@ -825,7 +831,7 @@ test('O11 Windows의 UTF-16 JSON과 UTF-8 BOM 콘티가 검증·보고서·이�
 });
 
 test('O12 손상 PNG를 대상 하나로 지목하고 원본을 보존한 채 복구한다', t => {
-  const p = project(t, '경로: Higgsfield', '나루터');
+  const p = project(t, '경로: Higgsfield\n장면 목록 확인: 완료', '나루터');
   p.copy('outline', 'cast', 'art');
   const first = p.run().images[0].file;
   mkdirSync(p.file('images'));

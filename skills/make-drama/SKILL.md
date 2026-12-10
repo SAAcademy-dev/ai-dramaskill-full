@@ -11,7 +11,7 @@ description: 대본, 아이디어, 소설, 참고 영상으로 숏드라마를 �
 
 - 스킬 이름을 되묻지 않습니다. 콘티만 요청하면 콘티 스킬을, 기존 영상의 특정 컷 수정·검수는 그 구간만 진행합니다.
 - 원문을 `output/<작품명>/`에 보존하고(첨부는 원래 이름, 본문은 `source.txt`) `node "<플러그인 폴더>/scripts/produce.mjs" "<작품 폴더>"`(절대 경로) 제작 명령을 먼저 실행하세요. 재개는 `제작요청.md`부터 읽습니다.
-- 순서: 대본 분석·배역 설정·기준 이미지·콘티 준비 → Higgsfield Create Video에서 한 컷씩 생성 → 개별 MP4 검수 → 번호순 합본과 최종 검수. `actor: agent`이면 `next`를 수행하고 명령을 다시 실행해 요청 범위(기본 검수한 `final.mp4`, 줄이면 `제작 범위:`에 기록)까지 이어갑니다. [제작 진행 방법](../../WORKFLOW.md#제작-진행-방법)
+- 순서: 대본 분석·배역 설정·기준 이미지·콘티 준비 → Higgsfield Create Video에서 한 컷씩 생성 → 개별 MP4 검수 → 번호순 합본과 최종 검수. `actor: agent`이면 `next`를 수행하고 명령을 다시 실행해 요청 범위(기본 검수한 `final.mp4`, 줄이면 `제작 범위:`에 기록)까지 이어갑니다. 단, `장면 목록 확인` 단계에서는 장면 목록·컷 수(`student.preparation`)를 보여 주고 사용자 확인을 받을 때까지 멈춥니다. [제작 진행 방법](../../WORKFLOW.md#제작-진행-방법)
 - 이미지 생성 도구를 실제로 쓸 수 있으면 `--session-images`, Higgsfield MCP 도구가 인증돼 보이면 `--higgsfield-mcp`를 붙입니다.
 - 확정 대본의 화자·대사·순서·결말을 보존하고, 바꿔야 하면 먼저 확인받습니다.
 - 컷 생성은 Higgsfield MCP가 기본이고(`skill: higgsfield-mcp` → [MCP 컷 생성](references/higgsfield-mcp.md)), 모델은 미지정 시 `kling_4_0_flash`, 화질은 720p입니다. **MCP 경로에서는 브라우저·computer use로 Higgsfield 화면을 조작하지 않습니다**(브라우저 입력 작품과 기존 Studio 작품만 예외).
