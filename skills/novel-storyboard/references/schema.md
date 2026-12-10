@@ -28,7 +28,7 @@
 | `id` | string | `E01-01`: 회차 + 두 자리 연번. 파일 이름이 됩니다. |
 | `sceneIndex` | int | 대본 해당 회차의 몇 번째 씬인지(1부터). 세그먼트 안의 컷은 모두 같은 씬입니다. |
 | `cuts` | cut[] | 시간 순서의 컷. 세그먼트 길이는 컷 초의 합이며 따로 저장하지 않습니다. |
-| `h3Prompt` | string | H3 경로에서 세그먼트마다 영상 프롬프트 하나(Higgsfield 검증에서는 선택). [H3 작성법](h3-prompt.md) |
+| `h3Prompt` | string | H3 경로의 세그먼트 영상 프롬프트(Higgsfield에서는 선택). [H3 작성법](h3-prompt.md) |
 | `blocking` | string | **필수.** 시작하는 순간 누가 화면 어느 쪽에서 어디를 보는지, 얼마나 떨어져 있는지. 각 숏이 여기서 출발합니다. |
 | `soundscape` | string | 환경음·동작 소리·말 아닌 사람 소리. 대사는 되풀이하지 않습니다. |
 | `music` | string | 사용자가 요청한 구간의 음악. 요청이 없으면 생략합니다. |
@@ -40,7 +40,7 @@
 | --- | --- | --- |
 | `beats` | [int, int] | 그 씬의 몇 번째 비트부터 몇 번째까지 맡는지(양 끝 포함). 모든 비트는 순서대로 정확히 한 컷이 맡습니다. |
 | `seconds` | number | 편집본에서 보이는 시간. 0보다 크고 장면 내용에 맞게 정합니다. 작품이 지정했을 때만 `params.minCutSeconds`·`maxCutSeconds`를 씁니다. |
-| `title` | string | 짧은 컷 제목(「가방을 닦는 서진」). 확인표에 씁니다. |
+| `title` | string | 짧은 컷 제목(확인표용) |
 | `size` | enum | `extreme-wide` 익스트림 와이드샷 / `wide` 와이드샷 / `medium` 미디엄샷 / `close` 클로즈업 / `extreme-close` 익스트림 클로즈업 |
 | `camera` | enum | H3 공식 어휘 그대로: `Static Shot` `Push In` `Pull Out` `Zoom In/Out` `Pan Left/Right` `Truck Left/Right` `Tilt Up/Down` `Pedestal Up/Down` `Arc Shot` `Tracking Shot` `Shake Slightly/Strongly` `POV` `Roll Clockwise/Counterclockwise` |
 | `characters` | string[] | 화면 안 인물(C 번호), 씬 인물의 부분집합. `maxOnScreen`을 넘으면 `note` 필수 |
