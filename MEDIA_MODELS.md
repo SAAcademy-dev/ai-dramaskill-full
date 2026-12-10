@@ -1,6 +1,6 @@
 # 이미지·영상 모델 선택 안내
 
-필요한 기준 이미지는 기존 파일을 쓰거나 Codex에 연결한 이미지 도구로 만듭니다. 수업에서 컷별 영상은 Higgsfield Create Video에서 생성합니다. 사용하고 싶은 모델이 있으면 대본과 함께 알려 주세요. [공용 프롬프트](WORKFLOW.md#복사해서-쓰는-프롬프트)
+필요한 기준 이미지는 기존 파일을 쓰거나 연결한 이미지 도구로 만듭니다. 컷별 영상은 Higgsfield MCP로 생성하고, 기본 모델은 Seedance 2.5 Flash입니다. 사용하고 싶은 모델이 있으면 대본과 함께 알려 주세요. [공용 프롬프트](WORKFLOW.md#복사해서-쓰는-프롬프트)
 
 ## 이미지 만들기
 
@@ -30,23 +30,25 @@ node scripts/generate-images.mjs "output/my-drama" --model codex
 
 ## 장면 영상 만들기
 
-| 환경 | 선택할 모델 | 장면과 참조 이미지 |
+| 모델 | 모델 ID | 특징 |
 | --- | --- | --- |
-| Higgsfield의 개별 모델 화면 | Seedance 2.0 Mini, Seedance 2.5, Kling 3.0 Omni, Kling 4.0 Flash 등 | 인물과 장소를 여러 이미지로 참조할 수 있는 모드를 고릅니다. Kling 3.0 Omni는 3~15초, Kling 4.0 Flash는 720p에서 3~20초입니다. 대사가 있는 장면에는 오디오가 켜져 있는지 확인합니다. [Kling 3.0 Omni](https://open.higgsfield.ai/models/kling-video/o3/image-reference/api-reference) · [Kling 4.0 Flash](https://open.higgsfield.ai/models/kling-video/v4.0-flash/reference-to-video/playground) |
+| **Seedance 2.5 Flash**(기본) | `seedance_2_5_flash` | `omni_reference` 모드, 480p, 9:16, 4~30초 정수, `generate_audio: true`로 대사 음성까지 생성. 480p 5초 약 10크레딧. 참조 역할: `start_image`, `end_image`, `image_references`(최대 10), `video_references`(최대 5), `audio_references`(최대 5) |
+| Kling 4.0 Flash | `kling_4_0_flash` | `reference-to-video`, 720p, 3~20초. [모델 페이지](https://open.higgsfield.ai/models/kling-video/v4.0-flash/reference-to-video/playground) |
+| Seedance 2.5, Seedance 2.0 Mini, Kling 3.0 Omni 등 | 계정의 `models_explore`로 확인 | 모델마다 길이·화질·역할 이름이 다릅니다. |
 
-콘티에 필요한 생성 길이, 참조 사진 수, 오디오를 지원하는지 해당 계정 화면에서 확인하세요. 모델의 생성 길이가 콘티보다 길면 편집에 쓸 구간을 고릅니다. 원본의 동작·편집을 유지하면서 얼굴만 바꾸려면 영상 입력과 인물 변경을 함께 지원하는 모드를 확인하세요.
+다른 모델은 “영상 모델: Kling 4.0 Flash로 해 줘”처럼 요청하면 `제작요청.md`의 `영상 모델:`에 기록해 씁니다. 원본의 동작·편집을 유지하면서 얼굴만 바꾸려면 영상 입력과 인물 변경을 함께 지원하는 모드를 확인하세요.
 
 ## Codex에 연결하기
 
 - **Higgsfield** — 공식 안내에 따라 CLI를 설치하고 `higgsfield auth login`으로 로그인합니다. 웹과 동일 계정의 크레딧을 쓰며, 웹 전용 무료·무제한 혜택은 CLI에 적용되지 않습니다. `higgsfield generate cost`로 생성 전에 차감량을 확인할 수 있습니다. [설치 및 비용 조회](https://higgsfield.ai/blog/higgsfield-cli)
 
-영상 생성의 기본 해상도는 **720p**이고 사용자가 지정한 화질을 우선합니다. 모델별로 가능한 생성 해상도를 화면이나 모델 설정에서 확인하세요. 직접 선택할 때는 같은 해상도의 **생성당 크레딧이나 초당 단가**, **한 번에 만들 수 있는 길이**, **인물·장소 참조와 오디오 지원**을 확인하세요. 한국어 대사와 화자 구분은 실제로 생성한 클립에서 검토합니다.
+영상 생성의 기본 해상도는 **480p**이고 사용자가 지정한 화질(`해상도:`)을 우선합니다. 모델을 직접 고를 때는 같은 해상도의 단가, 한 번에 만들 수 있는 길이, 참조와 오디오 지원을 확인하세요.
 
 ### Higgsfield 생성 경로
 
-Higgsfield에서 콘티의 프롬프트와 배우 참조 이미지를 사용해 한 컷씩 생성합니다. Create Video의 Prompt에 해당 컷의 프롬프트를 넣고 준비한 참조 이미지를 첨부합니다. 공식 CLI를 선택하면 에이전트가 지원 모델·해상도와 `generate cost`의 비용을 확인하고 미접수 컷별로 제출해 각 요청 ID를 저장합니다. CLI는 컷마다 비용이 발생합니다. 응답이 끊기면 `higgsfield generate get <작업 ID>`로 조회합니다. Studio에서 이어갈 때는 개별 Kling·CLI 작업과 회차의 컷을 대조하세요. [Create Video 열기](https://higgsfield.ai/ai/video) · [CLI 사용법](https://higgsfield.ai/blog/higgsfield-cli)
+기본은 Higgsfield MCP입니다([MCP 컷 생성](skills/make-drama/references/higgsfield-mcp.md)). 공식 CLI를 선택하면 에이전트가 `generate cost`로 비용을 확인하고 승인한 생성 한도 안에서 미접수 컷을 제출해 요청 ID를 저장합니다. 응답이 끊기면 다시 제출하지 말고 `higgsfield generate get <작업 ID>`로 조회합니다. [Create Video 열기](https://higgsfield.ai/ai/video) · [CLI 사용법](https://higgsfield.ai/blog/higgsfield-cli)
 
-Enterprise Supercomputer 프로젝트를 사용하는 팀은 **Agent mode → Generate without asking**에서 해당 프로젝트의 생성 승인 방식을 정할 수 있습니다. 수강생의 개별 컷 제출과 재개는 위의 절차를 따릅니다. [Enterprise 프로젝트 설정](https://higgsfield.ai/enterprise-help-center/manage-account/projects)
+Enterprise Supercomputer 프로젝트를 쓰는 팀은 **Agent mode → Generate without asking**에서 생성 승인 방식을 정할 수 있습니다. [Enterprise 프로젝트 설정](https://higgsfield.ai/enterprise-help-center/manage-account/projects)
 
 <details>
 <summary>별도로 fal.ai 직접 생성을 요청한 경우</summary>

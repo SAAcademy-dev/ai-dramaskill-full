@@ -12,7 +12,7 @@ node scripts/novel-storyboard.mjs export storyboard.json --script script.json
 node scripts/novel-storyboard.mjs export storyboard.json --script script.json --protocol seedance
 ```
 
-[콘티 생성 프롬프트](references/generation-prompt.md)로 각 컷에서 보여 줄 행동과 전환점을 정한 뒤 생성 구간을 묶습니다. 대본 비트는 순서대로 한 번씩 맡기고, 씬 배치는 첫 세그먼트에 옮깁니다. 가로 화면은 `16:9`, 세로 화면은 `9:16`을 지정합니다.
+[콘티 생성 프롬프트](references/generation-prompt.md)로 각 컷에서 보여 줄 행동과 전환점을 정한 뒤 생성 구간을 묶습니다. 대본 비트는 순서대로 한 번씩 맡깁니다. 가로 화면은 `16:9`, 세로 화면은 `9:16`을 지정합니다.
 
 H3의 본문은 기본적으로 영어이며 `promptLang: 'ko'`로 바꿀 수 있습니다. 정렬 문장과 컷 시점은 컷 길이와 일치해야 합니다. 한국어 대사는 `<d>[Korean] …</d>`에 원문대로 넣습니다. Seedance는 컷별 `shot`과 구도 필드, 대사와 참조 이미지를 조합해 한국어 프롬프트를 만듭니다.
 
