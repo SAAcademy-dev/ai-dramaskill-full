@@ -133,8 +133,9 @@ codex plugin add ai-drama-kit@ai-dramaskill
 
 ## 플러그인 버전별 업데이트 내역
 
-Codex용 제작 키트의 최신 버전은 **0.1.16**입니다.
+Codex용 제작 키트의 최신 버전은 **0.1.17**입니다.
 
+- **0.1.17 · Higgsfield MCP 기본 경로** · 컷별 영상 생성을 Higgsfield MCP 도구로 진행합니다. 접수 이력 조회·견적·제출·결과 수신을 MCP로 처리하고 브라우저나 computer use로 화면을 조작하지 않습니다. 유료 컷은 회차 생성 한도를 받은 뒤 한 컷씩 제출합니다. [MCP 컷 생성 절차](skills/make-drama/references/higgsfield-mcp.md) · [계정 연결](docs/plugin-install.md#higgsfield-계정-연결) · [단계별 명령어](docs/student-commands.md)
 - **0.1.16 · 담당자별 검토사항 전달** · 새 작업과 재검토를 맡길 때 해당 담당자의 검토 목록이 작업 지시에 포함됩니다. [역할별 검토사항](docs/korean-writers-room.md#역할별-파일-인계)
 
 - **0.1.15 · 숏별 콘티와 화면 검수** · 감독과 구현 담당이 촬영 방향과 실제 참조 사진을 대조합니다. 최종본은 생성 클립 안의 화면 전환까지 실제 숏별로 재생해 인원, 배경, 소품을 확인합니다. [제작 절차](WORKFLOW.md#숏별-콘티와-공간-연속성)

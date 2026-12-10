@@ -1,0 +1,105 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+const nextAction = fileURLToPath(new URL('../hooks/next-action.mjs', import.meta.url));
+const sessionStart = fileURLToPath(new URL('../hooks/session-start.mjs', import.meta.url));
+const footer = /\*\*다음에 할 일\*\*/;
+const resumePrompts = [
+  '이어서 만들어줘',
+  '같은 작품 이어서 해',
+  '이 작품 이어서 만들어줘',
+  '계속해 줘',
+  'AI 숏드라마 제작 키트로 이 작품을 이어서 만들어줘.',
+  '이 작품 이어서 만들어줘. 이전 설정을 유지해 줘.',
+  '이어서 만들어줘\n은하수',
+  '이어서',
+];
+
+function fixture(t) {
+  const cwd = mkdtempSync(join(tmpdir(), '제작 훅 '));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const env = { ...process.env, TMPDIR: cwd, TMP: cwd, TEMP: cwd };
+  function run(input, hook = nextAction) {
+    const result = spawnSync(process.execPath, [hook], { input: JSON.stringify({ cwd, ...input }), encoding: 'utf8', env });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout ? JSON.parse(result.stdout) : undefined;
+  }
+  function prompt(text, session_id, turn_id = '1') {
+    return run({ hook_event_name: 'UserPromptSubmit', session_id, turn_id, prompt: text })?.hookSpecificOutput.additionalContext;
+  }
+  function project(name, stage = '영상 생성') {
+    const folder = join(cwd, 'output', name);
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, 'progress.json'), JSON.stringify({ stage }));
+    return folder;
+  }
+  return { run, prompt, project };
+}
+
+test('새 세션의 재개 요청은 진행 중인 작품의 기록을 안내한다', t => {
+  const f = fixture(t);
+  f.project('은하수');
+  f.project('이미 완성', '완성');
+  f.project('대본만 완료', '대본 완료');
+  for (const [i, text] of resumePrompts.entries()) {
+    const context = f.prompt(text, '새 세션 ' + i);
+    assert.match(context, /제작요청\.md, progress\.json과 접수 기록/);
+    assert.match(context, /은하수/);
+    assert.match(context, footer);
+    assert.doesNotMatch(context, /spawn_agent|이미 완성|대본만 완료/);
+  }
+});
+
+test('작품이 여러 개면 선택을 안내하고 작품 폴더를 직접 열면 그 기록을 사용한다', t => {
+  const f = fixture(t);
+  const project = f.project('아침', '자료 준비');
+  f.project('저녁', '검수 대기');
+  const context = f.prompt('이어서 만들어줘', '후보 선택');
+  assert.match(context, /후보:.*아침.*저녁/);
+  assert.match(context, /작품 하나를 선택/);
+  const direct = f.run({ cwd: project, session_id: '작품 폴더', turn_id: '1', hook_event_name: 'UserPromptSubmit', prompt: '이어서 만들어줘' });
+  assert.match(direct.hookSpecificOutput.additionalContext, /작업 폴더에서 찾은 이 작품/);
+  assert.doesNotMatch(direct.hookSpecificOutput.additionalContext, /저녁/);
+});
+
+test('같은 세션에서 일반 질문 뒤에도 재개하고 일반 답변에는 꼬리말을 강제하지 않는다', t => {
+  const f = fixture(t);
+  const session_id = '수업 채팅';
+  assert.match(f.prompt('이 대본으로 숏드라마 만들어줘', session_id), /spawn_agent/);
+  assert.equal(f.prompt('오늘 점심 메뉴 추천해 줘', session_id, '2'), undefined);
+  assert.equal(f.run({ hook_event_name: 'Stop', session_id, turn_id: '2', last_assistant_message: '비빔밥을 추천해요.' }), undefined);
+  for (const [i, text] of resumePrompts.entries()) {
+    if (i > 0) assert.equal(f.prompt('오늘 점심 메뉴 추천해 줘', session_id, String(i * 2 + 2)), undefined);
+    const context = f.prompt(text, session_id, String(i * 2 + 3));
+    assert.match(context, /남은 작업을 이어가세요/);
+    assert.match(context, footer);
+    assert.doesNotMatch(context, /spawn_agent/);
+  }
+});
+
+test('대본 본문과 일반 문장을 재개로 처리하지 않는다', t => {
+  const f = fixture(t);
+  assert.equal(f.prompt('이어서 만들어줘', '작품 없음'), undefined);
+  f.project('은하수');
+  assert.equal(f.prompt('이어서 점심 메뉴를 소개합니다.', '일반 문장'), undefined);
+  assert.equal(f.prompt('“이어서 만들어줘”라고 말하는 장면이야.', '인용'), undefined);
+  const script = '이어서\n장면 2: 부엌\n윤서: 계속해 줘.\n태우: 여기서 기다릴게.';
+  const session_id = '대본 채팅';
+  assert.match(f.prompt('이 대본으로 숏드라마 만들어줘', session_id), /spawn_agent/);
+  const context = f.prompt(script, session_id, '2');
+  assert.match(context, /spawn_agent/);
+  assert.doesNotMatch(context, /기존 작품의 제작요청/);
+});
+
+test('세션 시작 훅은 MCP 방식의 컷 생성에만 화면 조작 제한을 적용한다', t => {
+  const f = fixture(t);
+  const { additionalContext } = f.run({}, sessionStart).hookSpecificOutput;
+  assert.match(additionalContext, /이 MCP 경로의 컷 생성에는 브라우저나 computer use를 사용하지 마세요/);
+  assert.match(additionalContext, /기존 Studio\(short-drama\) 작품과 사용자가 브라우저 입력을 지정한 작품/);
+  assert.match(additionalContext, /Higgsfield MCP: 사용 안 함/);
+});
