@@ -11,6 +11,8 @@ import {
 
 // 테스트는 progress.json과 같은 전체 출력을 비교한다.
 process.env.AI_DRAMA_VERBOSE = '1';
+// 받아쓰기 도구 설치 여부와 관계없이 같은 결과가 나오게 한다.
+process.env.AI_DRAMA_TRANSCRIBE = 'off';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 
@@ -37,6 +39,17 @@ function fill(ref) {
     { title: '서진이 화면 밖 팀장을 바라본다', where: '낮의 사무실', action: '서진이 고개를 들어 화면 밖 팀장을 바라본다', camera: '클로즈업', people: ['R1'], lines: [{ role: 'R1', text: '이유가 어디 있어요? 연차는 제 권리인데요.' }], sound: '' },
   ];
   ref.cuts = ref.cuts.map((c, i) => ({ ...c, ...content[i], speechStatus: content[i].lines.length ? '발화 확인' : '무언 확인' }));
+  return ref;
+}
+
+/** 분석 뒤 사용자에게 보여 줄 원본 줄거리와 바꿀 상황 제안 3개. */
+function story(ref) {
+  ref.synopsis = '연휴마다 휴가를 붙이는 서진에게 팀장이 이유를 묻자, 서진이 연차는 자기 권리라고 맞선다.';
+  ref.variants = [
+    '호텔 레스토랑 상견례 · 예비 시어머니가 신부의 직업을 따지고 · 신부가 침착하게 맞서고 · 알고 보니 신부 아버지가 아들 로펌의 대표',
+    '대학병원 회진 · 교수가 레지던트의 휴가를 막고 · 레지던트가 규정으로 맞서고 · 교수의 휴가 기록이 드러난다',
+    '시골 마을회관 · 이장이 귀촌 청년의 외출을 캐묻고 · 청년이 웃으며 받아치고 · 청년이 새 군수로 밝혀진다',
+  ];
   return ref;
 }
 
@@ -168,11 +181,26 @@ test('작품 폴더에서 한 걸음씩: 받기 → 분석 → 채우기 → sou
   assert.ok(pending.problems.length > 0, '빈 칸이 남으면 다음으로 가지 않는다');
 
   writeFileSync(path('reference.json'), JSON.stringify(fill(ref), null, 2));
+  const needsStory = advanceReference(project);
+  assert.equal(needsStory.stage, '레퍼런스 분석', '원본 줄거리와 변경안이 없으면 분석을 이어 간다');
+  assert.equal(needsStory.actor, 'agent');
+  assert.match(needsStory.next, /variants/);
+
+  writeFileSync(path('reference.json'), JSON.stringify(story(fill(ref)), null, 2));
+  const choose = advanceReference(project);
+  assert.equal(choose.stage, '상황 변경');
+  assert.equal(choose.actor, 'user', '변경안을 보여 주고 사용자의 선택을 기다린다');
+  assert.ok(!existsSync(path('source.txt')), '고르기 전에는 대본을 만들지 않는다');
+  assert.match(choose.analysis, /길이 7\.\d+초 · 컷 3개/);
+  for (const part of ['컷 3개', 'contact.jpg', '또 연휴에 붙여서요?', '원본 줄거리', '1. 호텔 레스토랑', '3. 시골 마을회관']) assert.ok(choose.analysis.includes(part), part);
+  assert.match(choose.next, /그대로 다시 만들어/);
+
+  writeFileSync(path('제작요청.md'), '원본 이야기: 유지\n');
   const done = advanceReference(project);
-  assert.equal(done.stage, '레퍼런스 완료');
+  assert.equal(done.stage, '레퍼런스 완료', '그대로 다시 만들라고 하면 원본 이야기를 유지한다');
   assert.ok(readFileSync(path('source.txt'), 'utf8').includes('01 가방을 닦는 서진'));
 
-  const corrected = fill(structuredClone(ref));
+  const corrected = story(fill(structuredClone(ref)));
   corrected.cuts[0].action = '서류를 접는다';
   writeFileSync(path('reference.json'), JSON.stringify(corrected));
   assert.equal(advanceReference(project).stage, '레퍼런스 완료');
@@ -231,9 +259,67 @@ test('제작 명령은 설명 없이 받은 영상의 컷을 분석하고 Higgsf
   assert.match(resumed.student.destination, /higgsfield\.ai\/ai\/video.*Prompt/);
   assert.deepEqual(readFileSync(path(filename)), original);
   assert.equal(readFileSync(path('reference.json'), 'utf8'), annotated);
-  writeFileSync(path('reference.json'), JSON.stringify(fill(ref), null, 2));
+  writeFileSync(path('reference.json'), JSON.stringify(story(fill(ref)), null, 2));
+  const choose = produce();
+  assert.equal(choose.stage, '상황 변경');
+  assert.equal(choose.student.actor, 'user');
+  assert.ok(choose.student.analysis.includes('### 바꿀 상황 제안'));
+  assert.ok(!existsSync(path('source.txt')));
+
+  writeFileSync(path('제작요청.md'), '경로: Higgsfield\n원본 이야기: 유지\n');
   const next = produce();
   assert.equal(next.stage, '자료 준비');
   assert.equal(next.file, 'outline.json', 'source.txt는 레퍼런스에서 만들어졌다');
   assert.ok(next.done.includes('reference.json') && next.done.includes('source.txt'));
+});
+
+test('상황 변경을 적어 두면 원본 대본 대신 각색 단계로 가고, 새 대본을 쓰면 다음으로 넘어간다', (t) => {
+  const project = mkdtempSync(join(tmpdir(), 'drama-reference-adapt-'));
+  t.after(() => rmSync(project, { recursive: true, force: true }));
+  const path = (f) => join(project, f);
+  const produce = () => {
+    const run = spawnSync(process.execPath, [join(root, 'scripts/produce.mjs'), project], { encoding: 'utf8' });
+    assert.equal(run.status, 0, run.stderr || run.stdout);
+    return JSON.parse(run.stdout);
+  };
+  threeCutVideo(path('reference.mp4'));
+  // 영상과 함께 바꿀 점을 보냈으면 묻지 않고 바로 적용한다.
+  writeFileSync(path('제작요청.md'), '상황 변경: 호텔 레스토랑 상견례, 아들은 변호사, 반전은 신부 아버지가 그 로펌 대표, 애니메이션풍\n');
+  assert.equal(produce().stage, '레퍼런스 분석');
+  const ref = JSON.parse(readFileSync(path('reference.json'), 'utf8'));
+  writeFileSync(path('reference.json'), JSON.stringify(fill(ref), null, 2));
+  const adapt = produce();
+  assert.equal(adapt.stage, '각색', '변경안 고르기 없이 바로 각색한다');
+  assert.equal(adapt.student.actor, 'agent');
+  assert.equal(adapt.file, 'source.txt');
+  assert.match(adapt.student.next, /호텔 레스토랑 상견례/);
+  assert.ok(readFileSync(path('참고영상-원본.txt'), 'utf8').includes('01 가방을 닦는 서진'), '원본 흐름은 읽기 파일로 남긴다');
+  assert.ok(!existsSync(path('source.txt')) || !readFileSync(path('source.txt'), 'utf8').includes('서진'));
+
+  writeFileSync(path('source.txt'), [
+    '01 상견례 자리에 먼저 앉은 신부', '하린이 호텔 레스토랑 창가 자리에서 냅킨을 접는다.', '',
+    '02 예비 시어머니가 이력서를 내려놓는다', '정숙 “변호사 집안에 들어오려면 이 정도는 알아야죠.”', '',
+    '03 하린이 고개를 든다', '하린 “제 일은 제가 설명하겠습니다.”', '',
+  ].join('\n'));
+  const next = produce();
+  assert.ok(!['레퍼런스 분석', '상황 변경', '각색'].includes(next.stage), next.stage);
+  assert.ok(next.done.includes('reference.json'));
+  assert.ok(readFileSync(path('source.txt'), 'utf8').includes('하린'), '각색한 대본을 덮어쓰지 않는다');
+});
+
+test('받아쓰기 도구가 없으면 대사를 지어내지 않고 사용자에게 받는다', (t) => {
+  const project = mkdtempSync(join(tmpdir(), 'drama-reference-lines-'));
+  t.after(() => rmSync(project, { recursive: true, force: true }));
+  const path = (f) => join(project, f);
+  threeCutVideo(path('reference.mp4'));
+  const analysed = advanceReference(project);
+  assert.match(analysed.next, /faster_whisper/);
+  const ref = fill(JSON.parse(readFileSync(path('reference.json'), 'utf8')));
+  assert.equal(ref.transcription.tool, '없음');
+  ref.cuts[1].speechStatus = '미확인';
+  writeFileSync(path('reference.json'), JSON.stringify(ref, null, 2));
+  const ask = advanceReference(project);
+  assert.equal(ask.stage, '대사 받기');
+  assert.equal(ask.actor, 'user');
+  assert.match(ask.next, /02번 컷/);
 });

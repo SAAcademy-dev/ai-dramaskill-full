@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readJson, readText, requestField, DEFAULT_VIDEO_MODEL, videoModel, videoResolution } from './project-files.mjs';
+import { sceneList } from './writers-crew.mjs';
 
 const guide = fileURLToPath(new URL('../docs/student-commands.md', import.meta.url));
 const approvalFields = ['[회차]', '[모델]', '[금액]'];
@@ -104,7 +105,14 @@ export function preparationSummary(project) {
     const prompt = line(item?.image?.[key] || item?.image?.prompt);
     return prompt ? [`- ${kind} · ${line(item.name)}\n\x60\x60\x60text\n${prompt}\n\x60\x60\x60`] : [];
   });
+  const source = existsSync(join(project, 'source.txt')) ? readText(join(project, 'source.txt')) : '';
+  const sceneItems = sceneList(source);
+  const reference = existsSync(join(project, 'reference.json')) ? read('reference.json') : undefined;
+  const sceneRows = sceneItems.length ? sceneItems.flatMap((scene, i) => [`${i + 1}. ${line(scene.title)}`,
+    ...(scene.lines.length ? scene.lines.map(text => `   - ${line(text)}`) : ['   - 대사 없음'])]) : ['- 원문에서 장면 제목과 대사를 찾지 못했습니다. source.txt를 열어 장면을 확인하세요.'];
+  const cutCount = Array.isArray(reference?.cuts) ? `참고 영상 컷 수: ${reference.cuts.length}개. 콘티 컷 수는 이 흐름을 따라 정합니다.` : '컷 수는 장면 목록을 확인한 뒤 콘티에서 장면 내용에 맞게 정합니다.';
   return ['### 개요', line(outline.adaptation?.core || outline.summary || outline.episodes?.[0]?.synopsis),
+    '### 장면 목록과 대사', `장면 ${sceneItems.length}개. ${cutCount}`, sceneRows.join('\n'),
     '### 배역', ...entries(people, item => item.oneLiner || item.persona?.appearance),
     '### 장소', ...entries(scenes, item => item.summary),
     '### 소품', ...(props.length ? entries(props, item => item.summary) : ['- 별도 서사 소품 없음']),

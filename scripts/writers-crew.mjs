@@ -25,6 +25,29 @@ export function dialogueLines(text) {
   return { lines, memos };
 }
 
+// 원문을 장면 제목으로 나누고 장면마다 대사를 모은다. 제목이 없으면 원문 전체를 한 장면으로 본다.
+const sceneHeading = /^\s*(?:#{1,6}\s*)?(?:S\s*#?\s*\d+\b|씬\s*\d+|장면\s*\d+|제?\s*\d+\s*(?:장|씬|장면)\b|\d{1,2}[.)]?\s+\S)/u;
+export function sceneList(text) {
+  const scenes = [];
+  let current;
+  for (const raw of normalizeText(text).split('\n')) {
+    const line = raw.trim();
+    if (!line) continue;
+    if (sceneHeading.test(line)) {
+      current = { title: line.replace(/^#{1,6}\s*/, ''), lines: [] };
+      scenes.push(current);
+      continue;
+    }
+    const spoken = line.match(speakerLine);
+    const quoted = !spoken && line.match(quotedLine);
+    if (spoken && memoLabel.test(spoken[1].trim())) continue;
+    if (!spoken && !quoted) continue;
+    if (!current) scenes.push(current = { title: '장면 1', lines: [] });
+    current.lines.push(spoken ? `${spoken[1].trim()}: ${spoken[2]}` : line);
+  }
+  return scenes;
+}
+
 // 내용과 무관한 줄바꿈·공백·화자 표기·메모 줄 차이는 같은 판본으로 본다.
 export function normalizeStory(text) {
   return normalizeText(normalizeText(text).split('\n').flatMap(raw => {

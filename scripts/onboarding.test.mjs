@@ -323,6 +323,7 @@ test('확정 대본은 하위 세션 없이 개요·배역·미술을 한 번에
     assert.equal(listed.stage, '장면 목록 확인', '일반 제작도 장면 목록에서 사용자 확인을 받는다.');
     assert.equal(listed.actor, 'user');
     assert.match(listed.student.preparation, /### 장소/);
+    assert.match(listed.student.preparation, /### 장면 목록과 대사\n\n장면 1개[\s\S]+- 서영: 문을 잠가 주세요\.\n   - 민호: 벌써 잠갔어요\./, '장면 목록에 장면과 대사를 함께 보여 준다');
     assert.match(listed.confirm, /장면 목록 확인: 완료/);
     writeFileSync(p.file('제작요청.md'), (request ? request + '\n' : '') + '장면 목록 확인: 완료');
     const next = p.run();
@@ -718,7 +719,7 @@ test('O03 구작에서 촬영 대본만 고친 경우 이전 콘티와 합본을
 });
 
 test('O04·O07 일반 이름 영상에서 확인한 무언과 미확인을 구별한다', t => {
-  const p = project(t, '경로: Higgsfield');
+  const p = project(t, '경로: Higgsfield\n원본 이야기: 유지');
   ffmpeg(['-f', 'lavfi', '-i', 'color=white:s=32x32:d=1', '-f', 'lavfi', '-i', 'sine=d=1', '-shortest', p.file('보낸 영상.mp4')]);
   const first = p.run();
   assert.equal(first.stage, '레퍼런스 분석');

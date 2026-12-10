@@ -19,7 +19,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { fileSha256, readJson, readingFile, readText } from './project-files.mjs';
+import { fileSha256, readJson, readingFile, readText, requestField } from './project-files.mjs';
 
 export const VIDEO_EXT = /\.(mp4|mov|webm|m4v)$/i;
 // 명시적으로 지정한 파일은 이름에 관계없이 받는다. 자동 탐색에서는 회차 합본과 제작 카드를 제외한다.
@@ -108,6 +108,9 @@ export function template({ source = '', file = null, link = '', total = null, cu
     source,
     reference: { file, link, duration: total },
     mode: '참고해서 제작',
+    // 상황 변경 단계에서 사용자에게 보여 줄 원본 줄거리 한 단락과 변경안 3개(장소·관계·직업·반전을 바꾼 한 줄 기승전결).
+    synopsis: '',
+    variants: [],
     // 채널 규칙 01(docs/channel-rules/01-scope.md): 빌릴 기능 하나와 복사하지 않을 요소. 선택 항목.
     borrow: '',
     exclude: [],
@@ -229,6 +232,36 @@ export function compareToReference(board, ref) {
   return missing;
 }
 
+/** faster_whisper가 설치돼 있으면 받아쓰기 명령을, 없으면 null을 돌려준다. AI_DRAMA_TRANSCRIBE=off이면 확인하지 않는다. */
+export function transcriber() {
+  if (process.env.AI_DRAMA_TRANSCRIBE === 'off') return null;
+  for (const python of ['python', 'python3', 'py']) {
+    const probe = spawnSync(python, ['-c', 'import faster_whisper'], { encoding: 'utf8', timeout: 20000 });
+    if (!probe.error && probe.status === 0) return python;
+  }
+  return null;
+}
+
+const keepWords = /^(?:유지|그대로|원본 유지|원본 그대로|없음|바꾸지 않음)$/;
+/** 제작요청.md의 이야기 결정: 원본 유지(keep), 바꿀 점(change), 미정(undefined). */
+export function storyDecision(request) {
+  const keep = requestField(request, '원본 이야기');
+  const change = requestField(request, '상황 변경');
+  if (keep && keepWords.test(keep) || change && keepWords.test(change)) return { keep: true };
+  if (change) return { change };
+  return {};
+}
+
+function referenceAnalysis(ref) {
+  const role = new Map((ref.roles ?? []).map((r) => [r.id, r]));
+  const lines = (ref.cuts ?? []).flatMap((c) => (c.lines ?? []).map((l) => `- ${pad2(c.number)} (${c.start}–${c.end}초) ${clean(role.get(l.role)?.inReference) || l.role}: ${clean(l.text)}`));
+  const variants = (ref.variants ?? []).map((v, i) => `${i + 1}. ${clean(typeof v === 'string' ? v : v?.summary ?? JSON.stringify(v))}`);
+  return ['### 참고 영상 분석', `길이 ${ref.reference?.duration}초 · 컷 ${ref.cuts?.length ?? 0}개 · 대표 프레임 모음 ${ref.reference?.contact ?? 'reference/contact.jpg'}`,
+    '### 받아쓴 대사', lines.length ? lines.join('\n') : '- 들리는 대사 없음',
+    '### 원본 줄거리', clean(ref.synopsis),
+    '### 바꿀 상황 제안', variants.join('\n')].join('\n\n');
+}
+
 /** 작품 폴더에서 레퍼런스 단계를 한 걸음 진행한다. produce.mjs와 CLI가 함께 쓴다. */
 export function advanceReference(project, { threshold = 0.3, video = findReferenceVideo(project), link = '', prepareOnly = false } = {}) {
   const refPath = join(project, 'reference.json');
@@ -245,12 +278,18 @@ export function advanceReference(project, { threshold = 0.3, video = findReferen
     const blank = template({ file: rel(video), link, total: r2(total), cuts });
     blank.reference.sha256 = fileSha256(video);
     blank.reference.contact = `${relativeDir}/contact.jpg`;
+    const python = transcriber();
+    const transcript = `${relativeDir}/transcript.json`;
+    blank.transcription = python ? { tool: 'faster_whisper', file: transcript } : { tool: '없음' };
     writeFileSync(refPath, JSON.stringify(blank, null, 2) + '\n', { flag: 'wx' });
     return {
       stage: '레퍼런스 분석',
       announcement: `참고 영상 ${blank.reference.duration}초에서 ${cuts.length}개 컷의 시간과 대표 프레임을 저장했습니다.`,
       resultFile: blank.reference.contact,
-      next: '컷 프레임과 실제 영상의 소리를 확인해 reference.json을 채우세요. 각 컷의 speechStatus를 발화 확인(원문 대사와 화자 포함) 또는 무언 확인으로 기록합니다. 듣지 못한 컷은 미확인으로 두고 해당 구간 대사를 요청하세요.',
+      next: (python
+        ? `node "${join(import.meta.dirname, 'transcribe.mjs')}" "${video}" "${join(project, transcript)}"로 받아쓴 뒤 컷 시간에 맞춰 대사를 옮기세요. `
+        : '받아쓰기 도구(faster_whisper)가 없습니다. 대사를 지어내지 말고 대사가 들리는 컷은 speechStatus를 미확인으로 두세요. ')
+        + '컷 프레임 모음으로 reference.json의 장면·행동·배역을 채우고, 각 컷의 speechStatus를 발화 확인(원문 대사와 화자 포함) 또는 무언 확인으로 기록합니다. synopsis에 원본 줄거리 한 단락을, variants에 바꿀 상황 제안 3개를 적으세요.',
       file: 'reference.json', cuts: cuts.length, duration: blank.reference.duration,
     };
   }
@@ -271,6 +310,13 @@ export function advanceReference(project, { threshold = 0.3, video = findReferen
       resultFile: existsSync(join(project, contact)) ? contact : undefined };
   }
   const problems = checkReference(ref);
+  const speechOnly = problems.length && problems.every((p) => p.includes('들은 대사와 화자'));
+  if (speechOnly && ref.transcription?.tool === '없음') {
+    const missing = (ref.cuts ?? []).filter((c) => !speechConfirmed(c)).map((c) => `${pad2(c.number)}번 컷(${c.start}~${c.end}초)`);
+    return { stage: '대사 받기', actor: 'user', file: 'reference.json', problems,
+      announcement: '받아쓰기 도구가 없어 대사를 확인하지 못한 컷이 있습니다.',
+      next: `${missing.join(', ')}에서 들리는 대사와 말하는 사람을 이 채팅에 적어 보내 주세요. 대사가 없는 컷이면 “대사 없음”이라고 알려 주세요.` };
+  }
   if (problems.length) return { stage: '레퍼런스 분석', next: problems[0], file: 'reference.json', problems,
     resultFile: ref.reference?.contact || (existsSync(join(project, 'reference/contact.jpg')) ? 'reference/contact.jpg' : undefined),
     announcement: '분석할 참고 영상을 확인했습니다. 컷별로 행동과 실제 발화를 대조합니다.' };
@@ -284,6 +330,33 @@ export function advanceReference(project, { threshold = 0.3, video = findReferen
   const src = join(project, 'source.txt');
   const generated = sourceText(ref);
   const base = join(project, 'reference-source.base.txt');
+  // 참고 영상은 상황을 바꿔 새 작품으로 만드는 것이 기본이다. 사용자가 원본 재현을 명시한 경우에만 원본 이야기를 유지한다.
+  const requestPath = join(project, '제작요청.md');
+  const decision = storyDecision(existsSync(requestPath) ? readText(requestPath) : '');
+  // 이 단계가 생기기 전에 만든 작품(원본 기록이나 대본이 이미 있음)은 지금 대본으로 이어 간다.
+  const legacy = !decision.keep && !decision.change && ['reference-source.base.txt', 'source.txt', 'script.json', 'storyboard.json'].some((f) => existsSync(join(project, f)));
+  if (!decision.keep && !decision.change && !legacy) {
+    const variants = Array.isArray(ref.variants) ? ref.variants.filter((v) => clean(typeof v === 'string' ? v : v?.summary)) : [];
+    if (!clean(ref.synopsis) || variants.length < 3) return { stage: '레퍼런스 분석', actor: 'agent', file: 'reference.json',
+      announcement: '참고 영상의 컷과 대사를 정리했습니다. 바꿀 상황 제안을 준비합니다.',
+      next: 'reference.json의 synopsis에 원본 줄거리 한 단락을, variants에 바꿀 상황 제안 3개를 적으세요. 각 안은 장소·관계나 직업·반전을 바꾼 한 줄 기승전결입니다. 원본의 사건 구조·컷 흐름·감정선은 유지하고 원작의 고유 대사·이름·반전 조합은 그대로 옮기지 않습니다.' };
+    return { stage: '상황 변경', actor: 'user', file: 'reference.json', resultFile: ref.reference?.contact,
+      analysis: referenceAnalysis(ref),
+      announcement: `참고 영상 ${ref.reference?.duration}초, ${ref.cuts.length}개 컷을 분석했습니다. 이야기를 어떻게 바꿀지 정해 주세요.`,
+      confirm: '사용자가 제안 번호나 바꿀 점을 보내면 제작요청.md에 `상황 변경: <고른 안이나 바꿀 점 전체>`를 적고, 원본 그대로 만들라고 하면 `원본 이야기: 유지`를 적은 뒤 같은 제작 명령을 다시 실행하세요.',
+      next: '위 제안 중 번호 하나를 고르거나 바꿀 점(장소·관계·직업·반전·화풍)을 알려 주세요. 원본 이야기 그대로 만들려면 “그대로 다시 만들어”라고 보내 주세요.' };
+  }
+  if (decision.change) {
+    const original = join(project, '참고영상-원본.txt');
+    if (!existsSync(original) || readText(original) !== generated) writeFileSync(original, generated);
+    const current = existsSync(src) ? readText(src) : '';
+    if (!current.trim() || current === generated || current === (existsSync(base) ? readText(base) : null)) {
+      return { stage: '각색', actor: 'agent', file: 'source.txt', compare: '참고영상-원본.txt',
+        announcement: '바꿀 상황을 받았습니다. 참고 영상의 흐름으로 새 대본을 씁니다.',
+        next: `참고영상-원본.txt의 컷 흐름·사건 구조·감정선을 유지하고 “${decision.change}”대로 장소·관계·직업·반전·이름·대사를 바꾼 새 대본을 source.txt에 쓰세요. 컷 번호와 제목 줄(예: 01 …)을 원본 순서대로 두고 대사는 「이름 “대사”」 형식으로 적습니다. 원작의 고유 대사·이름·반전 조합은 그대로 옮기지 않습니다. 저장한 뒤 같은 제작 명령을 다시 실행하세요.` };
+    }
+    return { stage: '레퍼런스 완료', next: '상황을 바꾼 source.txt가 준비됐습니다. 대본으로 제작할 때와 같은 순서로 진행하세요. 콘티의 referenceCut에 원본 컷 번호를 적으세요.', file: 'source.txt', ref };
+  }
   const previous = existsSync(base) ? readText(base) : null;
   const current = existsSync(src) ? readText(src) : null;
   if (current === null || current === previous || current === generated) {

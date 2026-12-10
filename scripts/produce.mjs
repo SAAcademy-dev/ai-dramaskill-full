@@ -316,7 +316,7 @@ async function advanceSteps(project, done, options) {
     if (step.stage === '외부 편집') externalEdit = step;
     if (step.stage !== '레퍼런스 완료' && !(externalEdit && hasFinal)) {
       const { ref, ...rest } = step;
-      return { route, destination: destinationBeforeVideo, actor: step.stage === '레퍼런스 분석' ? 'agent' : 'user', ...rest };
+      return { route, destination: destinationBeforeVideo, actor: step.actor ?? (['레퍼런스 분석', '각색'].includes(step.stage) ? 'agent' : 'user'), ...rest };
     }
     done.push('reference.json');
   }
@@ -739,6 +739,7 @@ async function runProject(project, options) {
   result.student = { announcement: needsRepair ? '제작 자료에서 보완할 부분을 찾았습니다.' : parts[0].replace(/^완료한 작업 · /, ''), file, actor,
     next: result.crew?.task ? result.crew.next : next,
     ...(result.compare ? { compare: result.compare } : {}),
+    ...(result.analysis ? { analysis: result.analysis } : {}),
     ...(actor === 'user' && result.manual ? { promptFile: result.promptFile, ...result.manual } : {}),
     ...(result.destination ? { destination: result.destination } : {}) };
   if (lesson?.number === 4 && result.generation?.mode === 'budget') {

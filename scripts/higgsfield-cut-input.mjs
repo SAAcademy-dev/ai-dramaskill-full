@@ -6,6 +6,7 @@ import { fileHash, projectFile } from './higgsfield-media.mjs';
 import { readJson, sha256 } from './project-files.mjs';
 import { uploadPlan } from './higgsfield-mcp-cache.mjs';
 import { previewImage, videoReference } from './reference-image.mjs';
+import { emphasisWord, featureWord } from './prompt-rules.mjs';
 
 // 컷 프롬프트의 연출 본문 상한(한국어 약 400자, 영어는 비슷한 분량인 약 800자).
 // 머리줄, 참조 이미지 대응, 대사 줄, 모든 컷에 들어가는 고정 안내 문장은 세지 않는다.
@@ -13,8 +14,6 @@ export const PROMPT_LIMIT = 400;
 const fixedLines = [/^\d+화 \d+번 컷 · /, /^참조 이미지 \d+ = /, /^[^\n:：]{1,40}(?: \([^)]*\))?: “[\s\S]*”$/,
   /^카메라 시점이 바뀐다\./, /^등장 배우: /, /^편집 메모는 동작과 소리의/, /^대화 중에는 지정한 거리와/,
   /^속도가 따로 지정되지 않은 대사만/, /^배경음악 없이 생성한다\.$/, /^대사 없음\.$/];
-const feature = /흉터|주근깨|모반|반점|문신|(?:^|[\s(,])점(?=[이을은과도,.\s]|$)|\b(?:moles?|scars?|freckles?|birthmarks?|tattoos?)\b/i;
-const emphasis = /크게|큰|커다란|뚜렷|선명|강조|눈에 띄|도드라|두드러|진하게|짙게|확대|\b(?:large|big|prominent|visible|noticeable|clearly|emphasi[sz]ed?|bold)\b/i;
 
 export function promptBody(prompt) {
   return prompt.split('\n').map(line => line.trim()).filter(line => line && !fixedLines.some(re => re.test(line))).join('\n');
@@ -31,7 +30,7 @@ export function promptWarnings(prompt) {
 
 // 인물 외형 특징(점·흉터 등)은 기준 사진에 맡긴다. 글로 크기나 강조를 덧붙인 문장은 제출하지 않는다.
 export function promptIssues(prompt) {
-  const exaggerated = promptBody(prompt).split(/(?<=[.!?。])\s+|\n/).find(sentence => feature.test(sentence) && emphasis.test(sentence));
+  const exaggerated = promptBody(prompt).split(/(?<=[.!?。])\s+|\n/).find(sentence => featureWord.test(sentence) && emphasisWord.test(sentence));
   return exaggerated ? [`인물 외형 특징(점·흉터 등)은 기준 사진에 맡기고 글로 크기나 강조를 덧붙이지 마세요: “${exaggerated.trim()}” 문장을 콘티에서 빼고 다시 내보내세요.`] : [];
 }
 
