@@ -8,6 +8,8 @@ import { episodeDocument } from './review-inputs.mjs';
 const sourceToken = /“[^”]*”|「[^」]*」|"(?:\\.|[^"\\])*"|[:：](?!\/\/)/gu;
 const directionLabel = /^(?:콜드 오픈|레퍼런스|카메라|소리|빌릴 기능|복사하지 않을 것|제목|장소|시간|장면|행동|지문|등장인물|S#)/u;
 const situationLabel = /^(?:#{1,6}\s*)?(?:(?:전체\s*상황|첫\s*장면)(?=\s*[:：]|$)|상황\s*\.?\s*\d+(?=[\s:：.]|$))/u;
+// 각색 원문 첫머리의 ‘상황: …’, ‘메모: …’ 같은 설명 줄은 화자 대사가 아니다. 이름이 이 낱말로 시작하는 배역(예: 상황실장)은 그대로 둔다.
+const noteLabel = /^(?:상황|메모|배경|설정|줄거리|시놉시스|로그라인|요약|참고|노트)(?:\s*\d+)?$/u;
 
 function precedingRole(prefix, roles, allowUnknown) {
   const text = prefix.trimEnd().replace(/\s*[（(\[][^)）\]]*[)）\]]$/u, '').trimEnd().replace(/\*\*$/u, '');
@@ -17,7 +19,7 @@ function precedingRole(prefix, roles, allowUnknown) {
   });
   if (!known && !allowUnknown) return;
   const speaker = known ?? text.split(/[.!?。！？…”」"]/u).at(-1).trim().replace(/^\*\*/u, '');
-  if (!known && (!/^[\p{L}?][\p{L}\d_? -]{0,59}$/u.test(speaker) || directionLabel.test(speaker) || situationLabel.test(speaker))) return;
+  if (!known && (!/^[\p{L}?][\p{L}\d_? -]{0,59}$/u.test(speaker) || directionLabel.test(speaker) || situationLabel.test(speaker) || noteLabel.test(speaker))) return;
   let start = text.length - speaker.length;
   if (text.slice(0, start).endsWith('**')) start -= 2;
   return { speaker, start };

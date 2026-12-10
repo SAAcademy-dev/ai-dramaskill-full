@@ -112,7 +112,7 @@ function higgsfieldStep(step, browser, status) {
 // Create Video 경로의 접수 조회·컷 생성·수신을 Higgsfield MCP 도구 호출로 안내한다.
 // 판본 대조, 컷 선점(claim), 크레딧 한도와 접수 기록은 브라우저 경로와 같은 파일을 쓴다.
 const mcpSkill = 'higgsfield-mcp';
-const mcpDestination = 'Higgsfield MCP 도구 (show_generations · estimate_video_cost · generate_video · jobs_wait). 브라우저나 computer use로 입력하지 않습니다.';
+const mcpDestination = 'Higgsfield MCP 도구 (show_generations · estimate_video_cost · generate_video_batch · jobs_wait). 브라우저나 computer use로 입력하지 않습니다.';
 const mcpResume = '이어서 만들어줘';
 const mcpStatusOff = '사용 안 함';
 const mcpStatusWaiting = ['로그인 필요', '연결 안 됨'];
@@ -158,12 +158,14 @@ function mcpGeneration(step, project, lesson) {
   const { mode, eligibleCuts, unknownCuts, failedCuts, resolution, budget, projectUrl } = step.generation;
   const job = step.job;
   const download = `Higgsfield MCP의 jobs_wait(작업마다 index와 job_id, timeout_seconds 15 이하, 한 번에 12개까지)로 접수한 컷의 상태를 확인하고, 완료된 결과 MP4를 ${inbox}/<두 자리 컷 번호>.mp4로 내려받아 ${job}의 해당 행 status를 "ready"로 바꾼 뒤 같은 제작 명령을 다시 실행하세요. failed·nsfw·ip_detected로 끝난 컷은 그 행의 status를 그 값으로 바꿔 기록하세요.`;
-  const cut = eligibleCuts[0];
-  const shot = step.cutShots?.find(s => s.cut === cut);
-  const previous = shot?.previousCut;
-  const previousClip = previous && `${inbox}/${String(previous).padStart(2, '0')}.mp4`;
-  if (mode === 'remaining' && previous && !existsSync(join(project, previousClip))) {
-    const next = `${cut}번 컷은 ${previous}번 컷의 실제 마지막 화면에서 이어집니다. ${previous}번 컷 결과를 먼저 받아 ${previousClip}로 저장한 뒤 같은 명령을 다시 실행하세요. ${download}`;
+  // 앞 컷 결과가 필요한 컷만 기다린다. 나머지 미접수 컷은 한 번에 견적·선점·제출하고 작업을 함께 기다린다.
+  const previousOf = cut => step.cutShots?.find(s => s.cut === cut)?.previousCut;
+  const clipOf = cut => `${inbox}/${String(cut).padStart(2, '0')}.mp4`;
+  const submittable = eligibleCuts.filter(cut => !previousOf(cut) || existsSync(join(project, clipOf(previousOf(cut)))));
+  const blocked = eligibleCuts.filter(cut => !submittable.includes(cut));
+  if (mode === 'remaining' && !submittable.length) {
+    const cut = blocked[0], previous = previousOf(cut);
+    const next = `${cut}번 컷은 ${previous}번 컷의 실제 마지막 화면에서 이어집니다. ${previous}번 컷 결과를 먼저 받아 ${clipOf(previous)}로 저장한 뒤 같은 명령을 다시 실행하세요. ${download}`;
     return { next, generation: { ...step.generation, next } };
   }
   if (mode === 'remaining' && budget && !(budget.remaining > 0)) {
@@ -171,21 +173,34 @@ function mcpGeneration(step, project, lesson) {
     return { actor: 'user', next: `이번 회차의 생성 한도 ${budget.limit}크레딧을 모두 썼습니다. 남은 ${eligibleCuts.length}개 컷을 만들려면 늘릴 한도를 채팅에 알려 주세요.`,
       generation: { ...step.generation, next: agentNext } };
   }
-  const claim = `node "${join(root, 'scripts/higgsfield-generation.mjs')}" "${project}" claim ${cut} "${step.receiptExpected?.version}" "${projectUrl}" <견적 크레딧> --mcp`
-    + (previous ? ` --previous "${join(project, previousClip)}" <앞 컷에서 이어 쓸 마지막 프레임 시각(초)>` : '');
-  const seconds = shot?.seconds ? `, duration ${Math.ceil(shot.seconds)}` : '';
+  const claimOf = cut => `node "${join(root, 'scripts/higgsfield-generation.mjs')}" "${project}" claim ${cut} "${step.receiptExpected?.version}" "${projectUrl}" <견적 크레딧> --mcp`
+    + (previousOf(cut) ? ` --previous "${join(project, clipOf(previousOf(cut)))}" <앞 컷에서 이어 쓸 마지막 프레임 시각(초)>` : '');
+  const batch = mode === 'remaining' ? submittable.map(cut => {
+    const seconds = step.cutShots?.find(s => s.cut === cut)?.seconds;
+    return { cut, ...(seconds && { duration: Math.ceil(seconds) }), ...(previousOf(cut) && { previousCut: previousOf(cut) }),
+      ...(failedCuts?.includes(cut) && { retry: true }), claim: claimOf(cut) };
+  }) : [];
   const folder = lesson ? '견적은 회차 폴더를 params.folder_id로 지정하세요. ' : '';
-  const direction = lesson && previous ? '감독이 앞 영상의 화면·화자·대사와 실제 연결 프레임을 확인한 뒤 진행하세요. ' : '';
+  const direction = lesson && batch.some(item => item.previousCut) ? '이어지는 컷은 감독이 앞 영상의 화면·화자·대사와 실제 연결 프레임을 확인한 뒤 진행하세요. ' : '';
+  const retry = batch.some(item => item.retry) ? `${batch.filter(item => item.retry).map(item => item.cut).join(', ')}번 컷은 이전 작업이 실패해 새 견적으로 다시 제출합니다. ` : '';
+  const waiting = blocked.length ? `${blocked.join(', ')}번 컷은 앞 컷 결과 MP4를 받은 뒤 다음 실행에서 안내합니다. ` : '';
+  const one = batch.length === 1 ? batch[0] : null;
+  const model = step.videoModel ?? DEFAULT_VIDEO_MODEL;
   const agentNext = {
     budget: `${folder}Higgsfield MCP의 estimate_video_cost(model "${step.videoModel ?? DEFAULT_VIDEO_MODEL}")로 미접수 ${eligibleCuts.join(', ')}번 컷의 ${resolution} 예상 크레딧과 합계를 보여 주고, 사용자가 정한 한도를 제작요청.md의 "생성 한도:"에 기록하세요.`,
-    remaining: `${cut}번 컷 하나만 진행하세요. ${direction}${folder}${failedCuts?.includes(cut) ? '이전 작업이 실패해 새 견적으로 다시 제출합니다. ' : ''}컷 입력(scripts/higgsfield-cut-input.mjs)의 input.references만 참조로 씁니다(여러 칸 시트는 대표 칸으로 잘려 있음). input.uploads에 mediaId가 있으면 재사용하고, 없는 사진만 media_upload → PUT → media_confirm(type "image")으로 올린 뒤 higgsfield-mcp-cache.mjs media로 ID를 저장하고, estimate_video_cost(model "${step.videoModel ?? DEFAULT_VIDEO_MODEL}"${(step.videoModel ?? DEFAULT_VIDEO_MODEL) === DEFAULT_VIDEO_MODEL ? ', mode "reference-to-video", 참조 사진 role "image_references"' : ''}, 9:16${seconds}, ${resolution})로 견적과 quote_ref를 받은 뒤 ${claim}을 실행하세요. `
-      + `반환된 input.prompt가 견적의 params.prompt와 한 글자도 다르지 않을 때만 generate_video에 params {"ref": quote_ref}로 한 번만 제출하세요${budget ? `(남은 한도 ${budget.remaining}크레딧, 견적이 이보다 크면 제출하지 말고 사용자에게 한도를 물으세요)` : ''}. `
-      + `반환된 작업 ID를 ${job}의 cuts에 { "cut": ${cut}, "status": "submitted", "provider": "mcp", "requestId": "<작업 ID>" }로 바로 기록하고 같은 명령을 다시 실행하세요.`,
+    remaining: `${one ? `${one.cut}번 컷을` : `제출할 수 있는 ${batch.map(item => item.cut).join(', ')}번 컷을 한 번에`} 진행하세요. ${waiting}${direction}${folder}${retry}`
+      + `컷마다 컷 입력(scripts/higgsfield-cut-input.mjs)의 input.references만 참조로 씁니다(여러 칸 시트는 대표 칸으로 잘려 있음). input.uploads에 mediaId가 있으면 재사용하고, 없는 사진만 media_upload → PUT → media_confirm(type "image")으로 올린 뒤 higgsfield-mcp-cache.mjs media로 ID를 저장하고, `
+      + `estimate_video_cost(model "${model}"${model === DEFAULT_VIDEO_MODEL ? ', mode "reference-to-video", 참조 사진 role "image_references"' : ''}, 9:16${one?.duration ? `, duration ${one.duration}` : ', duration은 generation.batch의 값'}, ${resolution})로 견적과 quote_ref를 받은 뒤 `
+      + `${one ? one.claim : 'generation.batch의 선점 명령(claim)'}을 실행하세요${one ? '' : '. 선점 명령은 한 번에 하나씩 차례로 실행하고, 거부된 컷은 제출하지 마세요'}. `
+      + `반환된 input.prompt가 견적의 params.prompt와 한 글자도 다르지 않은 컷만 ${one ? 'generate_video에 params {"ref": quote_ref}로' : 'generate_video_batch의 requests에 { "index": <컷번호>, "params": {"ref": quote_ref} }로 모아(한 번에 12개까지)'} 한 번만 제출하세요${budget ? `(남은 한도 ${budget.remaining}크레딧, 선점한 견적의 합계가 이를 넘으면 선점이 거부되니 제출하지 말고 사용자에게 한도를 물으세요)` : ''}. `
+      + `반환된 작업 ID를 ${job}의 cuts에 { "cut": <컷번호>, "status": "submitted", "provider": "mcp", "requestId": "<작업 ID>" }로 바로 기록하세요. `
+      + (one ? '' : '응답이 끊기거나 일부만 접수되면 받은 작업 ID만 기록하고 나머지는 접수 이력부터 확인하세요. 렌더링 완료를 기다리며 컷을 하나씩 제출하지 마세요. ')
+      + `${one ? '' : '모든 컷을 제출한 뒤 '}jobs_wait에 기록한 작업을 함께 넘겨 기다리고, 끝난 컷부터 MP4를 ${inbox}/<두 자리 컷 번호>.mp4로 받아 status를 "ready"로 바꾼 뒤(failed·nsfw·ip_detected는 그 값으로) 같은 명령을 다시 실행하세요.`,
     verify: `${lesson ? lessonHistoryLookup : historyLookup}. ${unknownCuts.join(', ')}번 컷의 접수 여부를 실제 프롬프트가 확인표와 정확히 같은 생성으로 대조해 ${job}의 cuts에 기록하세요. 접수가 확인되지 않으면 다시 제출하지 말고 사용자에게 알리세요.`,
     wait: download,
   }[mode];
   return { next: mode === 'budget' ? `이번 회차 영상 생성에 쓸 Higgsfield 크레딧 한도를 채팅에 알려 주세요. 남은 ${eligibleCuts.length}개 컷의 예상 크레딧은 바로 위에 안내합니다.` : agentNext,
-    ...(mode === 'budget' && { actor: 'user' }), generation: { ...step.generation, next: agentNext } };
+    ...(mode === 'budget' && { actor: 'user' }), generation: { ...step.generation, ...(batch.length && { batch }), next: agentNext } };
 }
 
 // MCP 작품은 어떤 단계에서도 브라우저 입력 skill을 쓰거나 수강생에게 Higgsfield 화면을 요구하지 않는다.
@@ -196,7 +211,7 @@ function mcpStep(step, project, ready) {
   if (local) return { ...step, skill: 'make-drama' };
   const createVideo = isCreateVideo(step) || step.stage === '준비 상태 확인' || step.stage === '수신 파일 확인';
   const base = { ...step, skill: mcpSkill, destination: lesson
-    ? 'Higgsfield MCP 도구 (list_project_assets · estimate_video_cost · generate_video · jobs_wait)' : mcpDestination };
+    ? 'Higgsfield MCP 도구 (list_project_assets · estimate_video_cost · generate_video_batch · jobs_wait)' : mcpDestination };
   if (step.stage === '참조 이미지' && step.destination?.includes('higgsfield.ai/ai-image')) {
     if (!ready) return mcpLogin(step);
     return { ...base, actor: 'agent', next: 'Higgsfield MCP의 estimate_image_cost로 비용을 알린 뒤 generate_image로 빠진 PNG를 만들어 images에 표시된 file에 저장하고, --session-images를 붙여 같은 명령을 다시 실행하세요.' };
