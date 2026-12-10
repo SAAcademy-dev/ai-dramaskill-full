@@ -202,3 +202,82 @@ test('Claude Code 훅은 하위 에이전트와 이미지·로그인 안내를 C
   const codex = fixture(t, { PLUGIN_ROOT: 'codex' });
   assert.doesNotMatch(codex.run({ hook_event_name: 'SessionStart', session_id: 'codex-start' }, sessionStart).hookSpecificOutput.additionalContext, /이 세션은 Claude Code입니다/);
 });
+
+test('하위 담당자를 호출한 뒤에는 Stop 훅이 대기 응답을 반복해서 막지 않는다', t => {
+  const f = fixture(t, { CLAUDE_PLUGIN_ROOT: fileURLToPath(new URL('..', import.meta.url)) });
+  const project = f.project('대기');
+  const waiting = '작가 결과를 기다리고 있습니다.\n**다음에 할 일** · 작가 결과가 오면 제작 명령을 다시 실행하세요.';
+  const produce = session_id => f.run({ hook_event_name: 'PostToolUse', session_id, tool_name: 'Bash', tool_input: { command: 'node scripts/produce.mjs "output/대기"' },
+    tool_response: JSON.stringify({ project, stage: '대본 정리', crew: { task: { role: 'writer' } } }) });
+  const stop = (session_id, message = waiting) => f.run({ hook_event_name: 'Stop', session_id, last_assistant_message: message });
+
+  // 호출 전: 한 번 안내하고, 같은 사유로 다시 막지 않는다.
+  f.prompt('이 대본으로 숏드라마 만들어줘', '호출 전');
+  assert.match(produce('호출 전').hookSpecificOutput.additionalContext, /Agent 도구로 ai-drama-kit:drama-writer를 호출/);
+  assert.match(stop('호출 전').reason, /작가 작업이 남았습니다/);
+  assert.equal(stop('호출 전'), undefined);
+
+  // 호출 후: 대기 응답은 막지 않고, 마지막 줄 누락도 한 번만 안내한다.
+  f.prompt('이 대본으로 숏드라마 만들어줘', '호출 후');
+  produce('호출 후');
+  const call = { hook_event_name: 'PostToolUse', session_id: '호출 후', tool_name: 'Agent' };
+  f.run({ ...call, tool_input: { subagent_type: 'Explore' } });
+  f.run({ ...call, tool_input: { subagent_type: 'ai-drama-kit:drama-writer', run_in_background: true } });
+  for (let i = 0; i < 5; i++) assert.equal(stop('호출 후'), undefined);
+  assert.match(stop('호출 후', '아직 작업 중입니다.').reason, /마지막 줄만 보완/);
+  assert.equal(stop('호출 후', '아직 작업 중입니다.'), undefined);
+
+  // 같은 결과의 제작 명령은 안내를 다시 주입하지 않지만, 남은 역할은 다시 한 번 안내한다.
+  assert.equal(produce('호출 후'), undefined);
+  assert.match(stop('호출 후').reason, /작가 작업이 남았습니다/);
+});
+
+test('Codex처럼 호출 도구의 PostToolUse가 없어도 대화 기록의 spawn_agent 호출을 인정한다', t => {
+  const f = fixture(t);
+  const project = f.project('기록');
+  const transcript = join(project, 'rollout.jsonl');
+  const session = { session_id: 'codex 대기', turn_id: '1' };
+  f.prompt('이 대본으로 숏드라마 만들어줘', session.session_id);
+  f.run({ ...session, hook_event_name: 'PostToolUse', tool_input: { cmd: 'node scripts/produce.mjs "output/기록"' },
+    tool_response: JSON.stringify({ project, stage: '대본 정리', crew: { task: { role: 'director' } } }) });
+  const stop = () => f.run({ ...session, hook_event_name: 'Stop', transcript_path: transcript,
+    last_assistant_message: '감독 결과를 기다립니다.\n**다음에 할 일** · 감독 결과를 확인하세요.' });
+  writeFileSync(transcript, [
+    { type: 'function_call', name: 'spawn_agent', arguments: '{}' },
+    { type: 'function_call', name: 'exec_command', arguments: JSON.stringify({ cmd: 'node scripts/produce.mjs "output/기록"' }) },
+  ].map(line => JSON.stringify(line)).join('\n'));
+  // 제작 명령 앞의 호출은 이번 역할의 호출이 아니다.
+  assert.match(stop().reason, /감독 작업이 남았습니다/);
+  f.run({ ...session, hook_event_name: 'PostToolUse', tool_input: { cmd: 'node scripts/produce.mjs "output/기록"' },
+    tool_response: JSON.stringify({ project, stage: '대본 정리', crew: { task: { role: 'director' } } }) });
+  writeFileSync(transcript, [
+    { type: 'function_call', name: 'exec_command', arguments: JSON.stringify({ cmd: 'node scripts/produce.mjs "output/기록"' }) },
+    { type: 'function_call', name: 'spawn_agent', arguments: '{}' },
+  ].map(line => JSON.stringify(line)).join('\n'));
+  assert.equal(stop(), undefined);
+});
+
+test('훅 안내는 짧고 같은 내용을 반복해서 주입하지 않는다', t => {
+  const f = fixture(t, { CLAUDE_PLUGIN_ROOT: fileURLToPath(new URL('..', import.meta.url)) });
+  const project = f.project('짧게');
+  const start = f.run({ hook_event_name: 'SessionStart', session_id: '길이' }, sessionStart).hookSpecificOutput.additionalContext;
+  // 이전에는 make-drama SKILL.md 전문을 실어 9천 자가 넘었다.
+  assert.ok(start.length < 1500, String(start.length));
+  assert.match(start, /Skill 도구의 ai-drama-kit:make-drama/);
+  assert.ok(f.prompt('이 대본으로 숏드라마 만들어줘', '길이').length < 320);
+  const produce = role => f.run({ hook_event_name: 'PostToolUse', session_id: '길이', tool_name: 'Bash', tool_input: { command: 'node scripts/produce.mjs "output/짧게"' },
+    tool_response: JSON.stringify({ project, stage: '대본 정리', crew: role ? { task: { role } } : { files: {} } }) });
+  const first = produce('writer').hookSpecificOutput.additionalContext;
+  assert.ok(first.length < 80, first);
+  assert.equal(produce('writer'), undefined);
+  assert.equal(produce(), undefined);
+  assert.match(produce('director').hookSpecificOutput.additionalContext, /감독 crew.task/);
+  f.run({ hook_event_name: 'PostToolUse', session_id: '길이', tool_name: 'Agent', tool_input: { subagent_type: 'ai-drama-kit:drama-director' } });
+  produce();
+  const stop = message => f.run({ hook_event_name: 'Stop', session_id: '길이', last_assistant_message: message });
+  const reason = stop('정리했습니다.').reason;
+  assert.ok(reason.length < 120, reason);
+  assert.equal(stop('정리했습니다.'), undefined);
+  assert.equal(stop('정리했습니다.\n**다음에 할 일** · 사진을 첨부해 주세요.'), undefined);
+  assert.equal(stop('다시 정리했습니다.').reason, reason);
+});

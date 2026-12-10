@@ -190,10 +190,9 @@ test('Codex의 세션 시작에서 제작 지침을 불러온다', t => {
   assert.equal(hookSpecificOutput.hookEventName, 'SessionStart');
   assert.match(hookSpecificOutput.additionalContext, /첨부만.*자연어.*슬래시 명령.*같은 제작 순서/);
   assert.ok(hookSpecificOutput.additionalContext.includes(root));
-  assert.match(hookSpecificOutput.additionalContext, /플러그인 최우선 규칙.*spawn_agent.*fork_turns/);
-  assert.match(hookSpecificOutput.additionalContext, /대본 분석·배역 설정·기준 이미지·콘티 준비 → Higgsfield Create Video에서 한 컷씩 생성/);
-  assert.match(hookSpecificOutput.additionalContext, /--session-images/);
-  assert.match(hookSpecificOutput.additionalContext, /명령을 먼저 실행/);
+  // 제작 절차 전문 대신 make-drama 스킬 경로만 싣는다.
+  assert.ok(hookSpecificOutput.additionalContext.includes(join(root, 'skills', 'make-drama', 'SKILL.md')));
+  assert.match(hookSpecificOutput.additionalContext, /--higgsfield-mcp/);
   assert.match(hookSpecificOutput.additionalContext, /다음에 할 일.*student.next/);
 });
 
@@ -218,6 +217,9 @@ test('플러그인이 새 제작과 재개 응답에서 빠진 마지막 줄을 
   assert.equal(stop(missing, { stop_hook_active: true }), undefined);
   assert.equal(stop(missing + '\n\n' + next), undefined);
   assert.equal(stop(next + '\n' + missing).decision, 'block');
+  // 같은 사유로 연속해서 막지 않고, 통과한 응답 뒤에는 다시 안내한다.
+  assert.equal(stop(next + '\n' + next), undefined);
+  assert.equal(stop(missing + '\n\n' + next), undefined);
   assert.equal(stop(next + '\n' + next).decision, 'block');
   assert.ok(run('UserPromptSubmit', { prompt: '계속 진행해 줘' }));
   assert.equal(stop(missing).decision, 'block');
