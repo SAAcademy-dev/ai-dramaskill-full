@@ -8,8 +8,8 @@ const footer = '**다음에 할 일** ·';
 const label = /다음에\s*할\s*일/g;
 // Claude Code는 CLAUDE_PLUGIN_ROOT만, Codex는 PLUGIN_ROOT를 훅 환경에 넣는다.
 export const claudeCode = Boolean(process.env.CLAUDE_PLUGIN_ROOT) && !process.env.PLUGIN_ROOT;
-const claudeCrew = '새 제작: 원문을 작품 폴더에 보존하고 scripts/produce.mjs를 실행하세요. 작가 → 감독 → 구현 담당은 crew.task 순서대로 Agent 도구의 subagent_type ai-drama-kit:drama-writer·drama-director·drama-builder로 호출하고, 프롬프트에는 crew.task JSON과 플러그인 폴더만 넣으세요.';
-const codexCrew = '새 제작: 원문을 작품 폴더에 보존하고 scripts/produce.mjs를 실행하세요. 작가 → 감독 → 구현 담당은 crew.task 순서대로 spawn_agent(GPT-6.2 Sol, low, fork_turns="none")로 호출하세요.';
+const claudeCrew = '새 제작: 원문을 작품 폴더에 보존하고 scripts/produce.mjs를 실행하세요. 확정 대본은 fastPath대로 이 세션에서 진행하고, crew.task가 있을 때만 작가 → 감독 → 구현 담당을 차례로 Agent 도구의 subagent_type ai-drama-kit:drama-writer·drama-director·drama-builder로 호출하고, 프롬프트에는 crew.task JSON과 플러그인 폴더만 넣으세요.';
+const codexCrew = '새 제작: 원문을 작품 폴더에 보존하고 scripts/produce.mjs를 실행하세요. 확정 대본은 fastPath대로 이 세션에서 진행하고, crew.task가 있을 때만 작가 → 감독 → 구현 담당을 차례로 spawn_agent(GPT-6.2 Sol, low, fork_turns="none")로 호출하세요.';
 const crew = claudeCode ? claudeCrew : codexCrew;
 const guidance = '제작 답변의 마지막 줄은 ' + footer + ' 행동 하나로 끝내세요(수업 종료점이 없으면 student.next).';
 
