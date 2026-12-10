@@ -20,17 +20,6 @@
         ]
       }
     ],
-    "PreToolUse": [
-      {
-        "matcher": "mcp__.*[Hh]iggs[Ff]ield.*__show_generations",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node -e \"const root = process.env.PLUGIN_ROOT || process.env.CLAUDE_PLUGIN_ROOT; import(require('node:url').pathToFileURL(require('node:path').join(root, 'hooks', 'next-action.mjs')).href)\""
-          }
-        ]
-      }
-    ],
     "PostToolUse": [
       {
         "matcher": "Bash|exec_command|Agent|Task|SendMessage|spawn_agent|followup_task|send_input",

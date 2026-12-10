@@ -9,10 +9,7 @@ import test from 'node:test';
 import { solidPng } from '../skills/character-refs/scripts/png.mjs';
 import { cutInput } from './higgsfield-cut-input.mjs';
 import { digest, fileHash, receiveHiggsfield } from './higgsfield-media.mjs';
-import { higgsfieldReviewFiles } from './higgsfield.mjs';
-import { lessonCommand } from './student-lesson.mjs';
-import { speechEvidenceFile, studentSpeech } from './student-speech.mjs';
-import { inspectFrameSheets, recordShotPlayback } from './test-support/inspect-frame-sheets.mjs';
+import { probe } from './join-clips.mjs';
 
 // 테스트는 progress.json과 같은 전체 출력을 비교한다.
 process.env.AI_DRAMA_VERBOSE = '1';
@@ -82,41 +79,20 @@ function receipt(p, step, changes = {}) {
   p.json(job, { ...step.receiptExpected, projectUrl, requestId: 'local-episode-1', lastStage: 'ready', ...changes });
 }
 
-test('수업 1단계는 본문 요약과 2단계 원문을 반환하고 사진 전에 멈춘다', t => {
+test('수업 1단계는 장면 목록과 전체 견적 재료를 반환하고 사진 전에 멈춘다', t => {
   const p = project(t);
+  rmSync(p.path('storyboard.json'));
   p.write('수업메모.md', '다음 수업 단계: 2');
   const step = p.withoutBrowser(0, '--higgsfield-mcp', '--session-images');
-  assert.equal(step.stage, '자료 준비');
+  assert.equal(step.stage, '장면 목록 확인');
   assert.equal(step.actor, 'user');
-  assert.equal(step.student.lessonCommand, lessonCommand(2));
+  assert.equal(step.budget.images, 0, '세션 이미지 도구로 만드는 사진은 견적에 넣지 않는다');
+  assert.equal(step.budget.model, 'seedance_2_5_flash');
+  assert.equal(step.budget.resolution, '480p');
+  assert.match(step.budget.next, /balance[\s\S]*estimate_video_cost/);
+  assert.match(step.student.approvalTool, /student-lesson\.mjs$/);
   assert.match(step.student.preparation, /### 개요[\s\S]+### 배역[\s\S]+### 장소[\s\S]+### 소품[\s\S]+### 기준 사진 프롬프트/);
   assert.ok(!step.images && !existsSync(p.path('production')));
-});
-
-test('실제 MP4의 오디오 트랙과 현재 수신 ID의 발화 근거를 따로 확인한다', t => {
-  const p = project(t, { bare: true });
-  mkdirSync(p.path(inbox), { recursive: true });
-  const file = inbox + '01.mp4';
-  const silent = inbox + '02.mp4', noAudio = inbox + '03.mp4';
-  for (const [name, audio] of [[file, 'sine=d=1'], [silent, 'anullsrc=d=1'], [noAudio]]) {
-    execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=s=32x32:d=1',
-      ...(audio ? ['-f', 'lavfi', '-i', audio] : []), '-threads', '1', p.path(name)]);
-  }
-  const shot = { cut: 1, lines: [{ text: '안녕하세요.' }] };
-  const confirmation = { id: 'current', kind: 'clips', files: [file] };
-  const check = (state = confirmation) => studentSpeech(p.folder, { confirmation: state, shots: [shot] });
-  assert.equal(check().cuts[0].status, '확인 필요');
-  const row = { cut: 1, file, method: '자동 전사', status: '발화 확인', text: '안녕하세요' };
-  p.json(speechEvidenceFile, { id: 'old', cuts: [row] });
-  assert.equal(check().complete, false);
-  p.json(speechEvidenceFile, { id: 'current', cuts: [row] });
-  assert.equal(check().complete, true);
-  p.json(speechEvidenceFile, { id: 'current', cuts: [{ ...row, status: '미확인' }] });
-  assert.equal(check().actor, 'user');
-  p.json(speechEvidenceFile, { id: 'current', cuts: [{ ...row, text: '안녕' }] });
-  assert.equal(check().cuts[0].status, '대사 불일치');
-  assert.match(check({ ...confirmation, files: [silent] }).next, /1번 컷.*후시녹음/);
-  assert.match(check({ ...confirmation, files: [noAudio] }).next, /1번 컷.*후시녹음/);
 });
 
 test('같은 작품의 서비스 전용 자료와 수동 메모는 경로를 바꿔도 독립적으로 재개된다', t => {
@@ -385,7 +361,7 @@ test('새 회차는 Codex에서 준비하고 Higgsfield Create Video의 컷별 �
   assert.equal(first.stage, '영상 생성');
   assert.equal(first.upload, undefined);
   assert.equal(first.historyCheck.projectUrl, 'https://higgsfield.ai/ai/video');
-  assert.equal(first.resolution, '720p');
+  assert.equal(first.resolution, '480p');
   const list = p.text(first.student.file);
   assert.match(list, /참조 이미지 · .*images\//);
   assert.doesNotMatch(list + p.text(readme), /Upload your script|Analyze script|Plan episode|Continue to episodes/);
@@ -411,13 +387,10 @@ test('새 회차는 Codex에서 준비하고 Higgsfield Create Video의 컷별 �
     video(p.path(inbox + '0' + cut + '.mp4'), 'red', seconds);
   }
   p.json(first.job, { ...record, historyChecked });
-  const received = p.advance();
-  assert.equal(received.stage, '클립 대조');
-  p.json(received.file, received.confirmation);
   const joined = p.advance();
-  assert.equal(joined.stage, '검수 대기');
-  assert.ok(Math.abs(joined.duration - 15) < 0.05);
-  assert.equal(p.advance().id, joined.id);
+  assert.equal(joined.stage, '완성', '컷마다 번호가 붙은 클립은 재생 대조 없이 콘티 순서대로 합친다');
+  assert.ok(existsSync(p.path('final.mp4')));
+  assert.equal(p.advance().stage, '완성');
 });
 
 test('자동 제작은 회차의 승인 한도 안에서 미접수 컷의 비용을 선점한다', async t => {
@@ -441,12 +414,14 @@ test('자동 제작은 회차의 승인 한도 안에서 미접수 컷의 비용
   assert.equal(blocked.generation.mode, 'budget');
   assert.equal(blocked.student.actor, 'user');
   assert.match(blocked.student.next, /한도를 채팅에/);
-  await assert.rejects(claim(2, '8'), /크레딧 한도를 먼저/);
+  await assert.rejects(claim(2, '8'), /생성 한도를 먼저/);
   request('생성 한도: 12.5');
   assert.equal(p.advance().receiptExpected.version, version);
   await assert.rejects(claim(1, '8'), /미접수로 확인된/);
-  await assert.rejects(claim(2), /표시된 이 컷의 크레딧/);
-  await assert.rejects(claim(2, '-1'), /표시된 이 컷의 크레딧/);
+  await assert.rejects(claim(2), /견적 크레딧을 숫자로/);
+  await assert.rejects(claim(2, '-1'), /견적 크레딧을 숫자로/);
+  await assert.rejects(claim('2,3', '8,8'), /견적 합계 16크레딧이 남은 한도 12\.5크레딧/, '여러 컷은 합계가 한도를 넘으면 한 컷도 선점하지 않는다');
+  await assert.rejects(claim('2,3', '8'), /쉼표로 하나씩/);
 
   const parallel = await Promise.allSettled([claim(2, '8'), claim(3, '8')]);
   const successes = parallel.filter(result => result.status === 'fulfilled');
@@ -468,7 +443,7 @@ test('자동 제작은 회차의 승인 한도 안에서 미접수 컷의 비용
   await assert.rejects(claim(4, '7'), /제작 모드를 자동으로/);
 });
 
-test('Higgsfield MCP 경로는 이력 조회·한도·선점·수신을 MCP 도구로 안내하고 브라우저 입력을 쓰지 않는다', async t => {
+test('Higgsfield MCP 경로는 이력 조회 없이 전체 한도 안에서 컷을 한 번에 선점·제출하고 브라우저 입력을 쓰지 않는다', async t => {
   const p = project(t);
   for (const cut of p.board.episodes[0].segments[0].cuts) cut.continuesFromPrevious = false;
   p.json('storyboard.json', p.board);
@@ -476,60 +451,57 @@ test('Higgsfield MCP 경로는 이력 조회·한도·선점·수신을 MCP 도�
   const mcp = (code = 0) => p.withoutBrowser(code, '--higgsfield-mcp');
   request();
   const first = mcp();
-  assert.equal(first.stage, '영상 생성');
+  assert.equal(first.stage, '회차 준비', '처음 만드는 회차는 생성 이력을 훑지 않는다');
   assert.equal(first.skill, 'higgsfield-mcp');
-  assert.equal(first.student.actor, 'agent', 'MCP가 연결되면 이력 조회를 수강생에게 넘기지 않는다');
-  assert.match(first.next, /show_generations/);
-  assert.doesNotMatch(first.next + first.destination, /Assets|화면을 보내|https:\/\/higgsfield\.ai\/ai\/video/);
+  assert.doesNotMatch(first.next, /show_generations/);
   assert.match(first.destination, /computer use로 입력하지 않습니다/);
+  const saved = readJson(p.path(job));
+  assert.deepEqual(saved.cuts, [1, 2, 3, 4].map(cut => ({ cut, status: 'unsubmitted', provider: 'mcp' })));
+  assert.equal(first.generation.mode, 'budget', '승인한 전체 한도가 없으면 한도부터 받는다');
+  assert.equal(first.student.actor, 'user');
+  assert.match(first.student.next, /전체 생성 한도/);
 
   const version = first.receiptExpected.version;
-  const url = first.historyCheck.projectUrl;
-  const cuts = [1, 2, 3, 4].map(cut => ({ cut, status: 'unsubmitted', provider: 'mcp' }));
-  p.json(first.job, { ...first.receiptExpected, ...first.historyCheck, cuts });
-  const budget = mcp();
-  assert.equal(budget.generation.mode, 'budget', 'MCP는 자동 모드가 아니어도 회차 한도부터 받는다');
-  assert.equal(budget.student.actor, 'user');
-  assert.match(budget.student.next, /크레딧 한도를 채팅에/);
-  assert.match(budget.generation.next, /estimate_video_cost/);
-
+  const url = first.generation.projectUrl;
   const run = promisify(execFile);
   const claim = (cut, credits, ...flags) => run(process.execPath, [join(root, 'scripts/higgsfield-generation.mjs'), p.folder, 'claim',
     String(cut), version, url, ...(credits === undefined ? [] : [credits]), ...flags], { encoding: 'utf8' });
-  await assert.rejects(claim(1, '8', '--mcp'), /크레딧 한도를 먼저/);
+  const record = cuts => p.json(job, { ...saved, cuts });
+  await assert.rejects(claim(1, '8', '--mcp'), /생성 한도를 먼저/);
 
   request('생성 한도: 20', 'Higgsfield MCP: 연결됨');
   const ready = mcp();
   assert.equal(ready.receiptExpected.version, version, '한도와 MCP 상태 기록은 판본을 바꾸지 않는다');
   assert.equal(ready.generation.mode, 'remaining');
   assert.equal(ready.student.actor, 'agent');
-  for (const word of ['1, 2, 3, 4번 컷을 한 번에', 'generate_video', 'input.prompt', 'generation.batch', '"provider": "mcp"', '남은 한도 20크레딧', 'generate_video_batch', '"index": <컷번호>', '접수 이력부터 확인', 'jobs_wait'])
+  for (const word of ['1, 2, 3, 4번 컷을 한 번에', 'generate_video_batch', '"index": <컷번호>', '"provider": "mcp"', '남은 한도 20크레딧', 'omni_reference', 'generate_audio true', '480p', 'jobs_wait'])
     assert.ok(ready.student.next.includes(word), word + ' · ' + ready.student.next);
-  assert.deepEqual(ready.generation.batch.map(item => item.cut), [1, 2, 3, 4], '앞 컷에 이어지지 않는 미접수 컷은 모두 한 번에 안내한다');
-  assert.ok(ready.generation.batch.every(item => item.claim.includes(`claim ${item.cut} `) && item.claim.endsWith('--mcp') && item.duration > 0));
-  await assert.rejects(claim(1), /크레딧을 숫자로/, '--mcp를 빠뜨려도 MCP 작품의 한도 규칙을 적용한다');
-  const claimed = JSON.parse((await claim(1, '8', '--mcp')).stdout);
-  assert.deepEqual(claimed.cuts, [1]);
-  assert.equal(claimed.credits, 8);
-  assert.ok(claimed.input.prompt);
+  assert.doesNotMatch(ready.student.next, /한 글자/, '선점 뒤 프롬프트를 글자 단위로 다시 대조하지 않는다');
+  assert.deepEqual(ready.generation.batch.map(item => item.cut), [1, 2, 3, 4]);
+  assert.ok(ready.generation.batch.every(item => item.prompt && item.references.length && item.duration >= 4 && item.duration <= 30 && !item.claim));
+  assert.match(ready.generation.claim, / claim 1,2,3,4 .*--mcp$/);
+  await assert.rejects(claim(1), /견적 크레딧을 숫자로/, '--mcp를 빠뜨려도 MCP 작품의 한도 규칙을 적용한다');
+  const claimed = JSON.parse((await claim('1,2', '8,4', '--mcp')).stdout);
+  assert.deepEqual(claimed.cuts, [1, 2]);
+  assert.deepEqual(claimed.claims.map(item => item.credits), [8, 4]);
+  assert.ok(claimed.claims.every(item => item.input.prompt));
 
+  const cuts = saved.cuts.map(row => ({ ...row }));
   cuts[0] = { cut: 1, status: 'submitted', provider: 'mcp', requestId: 'mcp-job-01' };
-  p.json(first.job, { ...first.receiptExpected, ...first.historyCheck, cuts });
+  cuts[1] = { cut: 2, status: 'submitted', provider: 'mcp', requestId: 'mcp-job-02' };
+  record(cuts);
   const second = mcp();
-  assert.deepEqual(second.generation.eligibleCuts, [2, 3, 4]);
-  assert.deepEqual(second.generation.budget, { limit: 20, reserved: 8, remaining: 12 });
-  assert.match(second.student.next, /2, 3, 4번 컷을 한 번에/);
-  // 한 번에 여러 컷을 선점해도 예약 합계가 한도를 넘지 않는다.
-  assert.equal(JSON.parse((await claim(2, '8', '--mcp')).stdout).credits, 8);
-  const batching = mcp();
-  assert.deepEqual(batching.generation.budget, { limit: 20, reserved: 16, remaining: 4 });
-  assert.deepEqual(batching.generation.eligibleCuts, [3, 4], '선점만 하고 아직 기록하지 않은 컷은 다시 안내하지 않는다');
-  await assert.rejects(claim(3, '8', '--mcp'), /남은 한도 4크레딧/);
-  assert.equal(JSON.parse((await claim(3, '4', '--mcp')).stdout).credits, 4);
-  await assert.rejects(claim(4, '1', '--mcp'), /남은 한도 0크레딧/);
+  assert.deepEqual(second.generation.eligibleCuts, [3, 4]);
+  assert.deepEqual(second.generation.budget, { limit: 20, reserved: 12, remaining: 8 });
+  await assert.rejects(claim('3,4', '4,4.5', '--mcp'), /남은 한도 8크레딧/);
+  JSON.parse((await claim('3,4', '4,4', '--mcp')).stdout);
+  const dropped = mcp();
+  assert.equal(dropped.generation.mode, 'verify', '선점만 남고 작업 ID가 없는 컷만 이력을 확인한다');
+  assert.deepEqual(dropped.generation.unknownCuts, [3, 4]);
+  assert.match(dropped.student.next, /show_generations[\s\S]*3, 4번 컷/);
 
-  for (const cut of [2, 3, 4]) cuts[cut - 1] = { cut, status: 'submitted', provider: 'mcp', requestId: 'mcp-job-0' + cut };
-  p.json(first.job, { ...first.receiptExpected, ...first.historyCheck, cuts });
+  for (const cut of [3, 4]) cuts[cut - 1] = { cut, status: 'submitted', provider: 'mcp', requestId: 'mcp-job-0' + cut };
+  record(cuts);
   const waiting = mcp();
   assert.equal(waiting.generation.mode, 'wait');
   assert.match(waiting.student.next, /jobs_wait/);
@@ -557,39 +529,6 @@ function mcpProject(t, { independent = true } = {}) {
   return { p, request, claim, record };
 }
 
-test('수업 재견적은 기존 한도를 잠그고 회차 폴더를 조회하며 수신 뒤 합본을 기다린다', async t => {
-  const { p, request, claim, record } = mcpProject(t);
-  request('영상 모델: Kling 4.0 Flash', '생성 한도: 85.5');
-  p.write('수업메모.md', '다음 수업 단계: 4');
-  const first = p.withoutBrowser(0, '--higgsfield-mcp');
-  assert.match(first.student.next, /list_project_assets.*get_project_asset_prompt/);
-  const rows = [1, 2, 3, 4].map(cut => ({ cut, status: 'unsubmitted', provider: 'mcp' }));
-  record(first, rows);
-  const quote = p.withoutBrowser();
-  assert.equal(quote.generation.mode, 'budget');
-  assert.match(quote.student.approvalTool, /student-lesson\.mjs$/);
-  assert.match(quote.generation.next, /params.folder_id.*kling_4_0_flash/);
-  await assert.rejects(claim(first, 1, '8', '--mcp'), /한도를 먼저/);
-  p.write('수업메모.md', '다음 수업 단계: 5');
-  for (const row of rows) {
-    row.status = 'ready';
-    row.requestId = 'higgsfield-job-' + row.cut;
-    execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=s=32x32:d=1',
-      '-f', 'lavfi', '-i', 'sine=d=1', '-threads', '1', p.path(inbox + String(row.cut).padStart(2, '0') + '.mp4')]);
-  }
-  record(first, rows);
-  const received = p.withoutBrowser();
-  assert.equal(received.stage, '클립 대조');
-  assert.equal(received.speechAudit.complete, false);
-  assert.equal(received.student.lessonCommand, undefined);
-  const cuts = received.speechAudit.cuts.map(({ cut, file, expected }) =>
-    ({ cut, file, method: '자동 전사', status: '발화 확인', text: expected }));
-  p.json(speechEvidenceFile, { id: received.speechAudit.id, cuts });
-  const stop = p.withoutBrowser();
-  assert.equal(stop.student.lessonCommand, lessonCommand(5));
-  assert.ok(!existsSync(p.path('final.mp4')));
-});
-
 test('H2 · 제작요청.md의 Higgsfield MCP 줄과 MCP 접수 기록이 플래그 없이도 MCP 경로와 한도를 유지한다', async t => {
   const { p, request, claim, record } = mcpProject(t);
   request('생성 한도: 20');
@@ -603,7 +542,7 @@ test('H2 · 제작요청.md의 Higgsfield MCP 줄과 MCP 접수 기록이 플래
     assert.deepEqual(resumed.generation.budget, { limit: 20, reserved: 0, remaining: 20 });
   }
   await assert.rejects(claim(first, 1), /크레딧을 숫자로/);
-  await assert.rejects(claim(first, 1, '30'), /남은 한도 20크레딧을 넘습니다.*한도를 늘릴지/);
+  await assert.rejects(claim(first, 1, '30'), /남은 한도 20크레딧/);
   // 줄을 지워도 MCP 접수 기록이 있으면 MCP 작품이다.
   request('생성 한도: 20');
   assert.equal(p.withoutBrowser().skill, 'higgsfield-mcp');
@@ -636,22 +575,22 @@ test('H2 · MCP 줄이 없는 브라우저 작품은 기존 경로와 한도 규
   await assert.rejects(claim(first, 1, '8'), /제작 모드를 자동으로/);
 });
 
-test('H1·M5·L6 · MCP 이력 조회와 로그인 안내는 전체 이력과 재개 문장을 쓰고 안내를 한 번만 만든다', t => {
-  const { p, request } = mcpProject(t);
-  request();
+test('H1·M5·L6 · 응답이 끊긴 컷만 전체 이력에서 찾고 로그인 안내는 재개 문장을 쓴다', async t => {
+  const { p, request, claim } = mcpProject(t);
+  request('생성 한도: 20');
   const first = p.withoutBrowser(0, '--higgsfield-mcp');
-  for (const word of ['only_completed false', 'next_cursor', 'type "video"', 'params.prompt', 'failed·nsfw·ip_detected', '미접수로 적지 마세요'])
-    assert.ok(first.student.next.includes(word), word);
+  assert.doesNotMatch(first.student.next, /show_generations/, '작업 ID가 없는 선점이 없으면 이력을 훑지 않는다');
   assert.equal(first.announcement.split(' / 다음 작업 · ')[1], first.next, '안내 문구는 최종 next로 한 번만 만든다');
+  JSON.parse((await claim(first, '1,2,3,4', '5,5,5,5', '--mcp')).stdout);
+  const dropped = p.withoutBrowser(0, '--higgsfield-mcp');
+  assert.equal(dropped.generation.mode, 'verify');
+  for (const word of ['show_generations', 'only_completed false', 'next_cursor', 'type "video"', '1, 2, 3, 4번 컷만', '다시 제출하지 말고'])
+    assert.ok(dropped.student.next.includes(word), word + ' · ' + dropped.student.next);
   request('Higgsfield MCP: 로그인 필요');
   const login = p.withoutBrowser();
   assert.equal(login.stage, 'MCP 로그인');
   assert.match(login.student.next, /“이어서 만들어줘”/);
   assert.equal(login.student.announcement, 'Higgsfield MCP 로그인이 필요합니다.');
-  const doc = readFileSync(join(root, 'skills/make-drama/references/higgsfield-mcp.md'), 'utf8');
-  for (const word of ['only_completed', 'next_cursor', 'quote_ref', 'media_confirm', 'unlim_choice', 'kling_4_0_flash', 'reference-to-video', 'timeout_seconds', 'previousCut', '이어서 만들어줘'])
-    assert.ok(doc.includes(word), 'higgsfield-mcp.md · ' + word);
-  assert.doesNotMatch(doc, /continuesFromPrevious|미접수로 기록할 수 있습니다|\.\.\/\.\.\/docs\//);
 });
 
 test('H3 · 실패한 MCP 작업은 접수 증거가 아니고 같은 컷을 새 견적과 한도 안에서 다시 선점한다', async t => {
@@ -686,6 +625,9 @@ test('H3 · 실패한 MCP 작업은 접수 증거가 아니고 같은 컷을 새
 
 test('M1 · 종속 컷의 MCP 안내는 앞 컷 결과를 먼저 받고 --previous와 컷 길이를 붙여 선점한다', async t => {
   const { p, request, claim, record } = mcpProject(t, { independent: false });
+  // 앞 컷 연결은 콘티가 명시한 컷에만 적용한다.
+  for (const cut of p.board.episodes[0].segments[0].cuts.slice(1)) cut.continuesFromPrevious = true;
+  p.json('storyboard.json', p.board);
   request('생성 한도: 40', 'Higgsfield MCP: 연결됨');
   const first = p.withoutBrowser(0, '--higgsfield-mcp');
   const cuts = [1, 2, 3, 4].map(cut => ({ cut, status: 'unsubmitted', provider: 'mcp' }));
@@ -693,14 +635,15 @@ test('M1 · 종속 컷의 MCP 안내는 앞 컷 결과를 먼저 받고 --previo
   record(first, cuts);
   const waiting = p.withoutBrowser(0, '--higgsfield-mcp');
   assert.equal(waiting.generation.eligibleCuts[0], 2);
-  assert.match(waiting.student.next, /2번 컷은 1번 컷의 실제 마지막 화면에서 이어집니다.*clips\/higgsfield\/01\.mp4/);
+  assert.match(waiting.student.next, /2번 컷은 콘티에서 1번 컷의 마지막 화면에 잇도록.*clips\/higgsfield\/01\.mp4/);
   assert.doesNotMatch(waiting.student.next, /claim 2/);
   video(p.path(inbox + '01.mp4'), 'blue', 1);
   const ready = p.withoutBrowser(0, '--higgsfield-mcp');
   assert.equal(ready.stage, '회차 준비');
   const seconds = p.board.episodes[0].segments[0].cuts[1].seconds;
-  assert.ok(ready.student.next.includes(`claim 2 `) && ready.student.next.includes(`--previous "${join(p.folder, inbox + '01.mp4')}"`), ready.student.next);
-  assert.ok(ready.student.next.includes(`duration ${Math.ceil(seconds)}`));
+  const item = ready.generation.batch[0];
+  assert.ok(item.claim.includes(`claim 2 `) && item.claim.includes(`--previous "${join(p.folder, inbox + '01.mp4')}"`), item.claim);
+  assert.equal(item.duration, Math.min(30, Math.max(4, Math.ceil(seconds))));
   const claimed = JSON.parse((await claim(first, 2, '8', '--mcp', '--previous', p.path(inbox + '01.mp4'), '0.5')).stdout);
   assert.equal(claimed.input.previousCut, 1);
 });
@@ -721,12 +664,12 @@ test('M1b · 앞 컷에 이어지는 컷만 기다리고 나머지 미접수 컷
   record(first, cuts);
   const waiting = p.withoutBrowser(0, '--higgsfield-mcp');
   assert.equal(waiting.generation.batch, undefined);
-  assert.match(waiting.student.next, /2번 컷은 1번 컷의 실제 마지막 화면에서 이어집니다.*jobs_wait/);
+  assert.match(waiting.student.next, /2번 컷은 콘티에서 1번 컷의 마지막 화면에 잇도록.*jobs_wait/);
   video(p.path(inbox + '01.mp4'), 'blue', 1);
   const released = p.withoutBrowser(0, '--higgsfield-mcp');
   assert.deepEqual(released.generation.batch.map(item => item.cut), [2]);
   assert.equal(released.generation.batch[0].previousCut, 1);
-  assert.ok(released.student.next.includes(`claim 2 `) && released.student.next.includes('--previous'), released.student.next);
+  assert.ok(released.generation.batch[0].claim.includes(`claim 2 `) && released.generation.batch[0].claim.includes('--previous'));
   assert.deepEqual(released.generation.budget, { limit: 40, reserved: 24, remaining: 16 });
 });
 
@@ -738,26 +681,18 @@ test('M2 · MCP 작품은 클립 대조·편집·준비 확인에서 브라우�
   record(first, cuts);
   for (const [i, seconds] of [5, 3, 4, 5].entries()) video(p.path(inbox + '0' + (i + 1) + '.mp4'), 'red', seconds);
   const screen = /화면을 보내|화면을 채팅|스크린샷|My projects|Assets/;
-  const compare = p.withoutBrowser(0, '--higgsfield-mcp');
-  assert.equal(compare.stage, '클립 대조');
-  assert.equal(compare.skill, 'make-drama');
-  assert.doesNotMatch(compare.student.next, screen);
-  p.json(compare.file, compare.confirmation);
-  const check = p.withoutBrowser();
+  // 컷 번호가 붙은 클립은 재생 대조 없이 콘티 순서로 받는다.
+  const check = p.withoutBrowser(0, '--higgsfield-mcp');
   assert.equal(check.stage, '준비 상태 확인');
   assert.equal(check.skill, 'higgsfield-mcp');
   assert.equal(check.student.actor, 'agent');
   assert.match(check.student.next, /jobs_wait/);
   assert.doesNotMatch(check.student.next + check.destination, screen);
   record(first, cuts.map(row => ({ ...row, status: 'ready' })));
-  const edit = p.withoutBrowser();
-  assert.equal(edit.stage, '클립 편집');
-  assert.equal(edit.skill, 'make-drama', '클립 편집은 작품 폴더에서 처리한다');
-  assert.doesNotMatch(edit.student.next, screen);
-  p.json(inbox + '편집구간.json', { '01': { sourceIn: 0, sourceOut: 3 } });
   const after = p.withoutBrowser();
   assert.notEqual(after.skill, 'drama-browser-input');
-  assert.equal(after.stage, '검수 대기', after.stage + ' ' + after.next);
+  assert.equal(after.stage, '완성', '편집 구간을 적지 않은 클립은 받은 그대로 합친다');
+  assert.ok(existsSync(p.path('final.mp4')));
   // 합본 뒤 접수 기록을 잃으면 화면 대신 MCP 이력 조회로 접수를 복구한다.
   rmSync(p.path(job));
   const lost = p.withoutBrowser();
@@ -828,10 +763,10 @@ test('Higgsfield는 지정한 화질로 이력을 대조하고 미접수 컷만 
     assert.doesNotMatch(next, /누르|클릭|실행하세요/i);
   };
 
-  for (const quality of ['720p', '1080p', '480p']) {
+  for (const quality of ['480p', '1080p', '720p']) {
     const p = project(t);
     const qualityField = quality === '1080p' ? '1080p (미접수인 남은 컷에만 적용)' : quality;
-    p.request(...(quality === '720p' ? [] : ['해상도: ' + qualityField]));
+    p.request(...(quality === '480p' ? [] : ['해상도: ' + qualityField]));
     const step = p.advance();
     receipt(p, step, { lastStage: 'planned' });
     const unverified = p.advance().generation;
@@ -847,7 +782,7 @@ test('Higgsfield는 지정한 화질로 이력을 대조하고 미접수 컷만 
     assert.ok(fresh.next.includes(quality));
     checkManualHandoff(p.withoutBrowser(), [1, 2, 3, 4], quality);
 
-    if (quality !== '720p') continue;
+    if (quality !== '480p') continue;
     receipt(p, step, { lastStage: 'planned', cuts: [accepted[0], pending[2]] });
     const incomplete = p.advance().generation;
     assert.equal(incomplete.mode, 'remaining');
@@ -905,7 +840,7 @@ test('Higgsfield는 한 컷만 선점하고 중단 후 미접수를 확인해 �
   const claim = (target, version = step.receiptExpected.version, url = projectUrl) => run(process.execPath,
     [join(root, 'scripts/higgsfield-generation.mjs'), p.folder, 'claim', target, version, url], { encoding: 'utf8' });
 
-  await assert.rejects(claim('all'), /컷 번호 하나/);
+  await assert.rejects(claim('all'), /1,2,3처럼/);
   await assert.rejects(claim('3', 'old-version'));
   await assert.rejects(claim('3', step.receiptExpected.version, projectUrl + '-other'));
   const simultaneous = await Promise.allSettled([claim('3'), claim('3')]);
@@ -972,11 +907,7 @@ test('Kling과 Studio에서 받은 네 컷을 개별 Ready와 대조해 같은 �
   assert.deepEqual(partial.generation.localCuts, [1]);
   assert.deepEqual(partial.generation.submittedCuts, []);
   for (let i = 1; i < files.length; i++) video(p.path(files[i]), colors[i], seconds[i]);
-  const confirm = p.advance();
-  assert.equal(confirm.stage, '클립 대조');
-  assert.deepEqual(confirm.confirmation.files, files);
-  p.json(confirm.file, confirm.confirmation);
-  assert.equal(p.advance().stage, '준비 상태 확인');
+  assert.equal(p.advance().stage, '준비 상태 확인', '컷 번호가 붙은 네 클립은 재생 대조 없이 받는다');
   const moved = p.path('옮긴 4번.mp4');
   renameSync(p.path(files[3]), moved);
   assert.deepEqual(p.advance().generation.eligibleCuts, [], '수신을 확인한 네 컷 가운데 한 파일을 옮겨도 다시 생성하지 않는다');
@@ -988,10 +919,9 @@ test('Kling과 Studio에서 받은 네 컷을 개별 Ready와 대조해 같은 �
   assert.equal(p.advance().stage, '준비 상태 확인');
 
   receipt(p, initial, { lastStage: 'planned', cuts: jobs });
-  const review = p.advance();
-  assert.equal(review.stage, '검수 대기');
-  assert.ok(Math.abs(review.duration - 15) < 0.05, review.duration);
-  assert.ok(existsSync(p.path('final.mp4')));
+  const done = p.advance();
+  assert.equal(done.stage, '완성');
+  assert.ok(Math.abs(probe(p.path('final.mp4')).duration - 15) < 0.05);
   assert.equal(JSON.parse(p.text(job)).lastStage, 'planned');
 });
 
@@ -1032,12 +962,11 @@ test('합치기 전에 빈 파일과 손상 파일을 보류하고 정상 수신
   assert.equal(p.advance().stage, '준비 상태 확인', '서로 다른 클립 파일에 동일한 작업 ID가 걸쳐 있으면 다시 대조한다');
   assert.equal(existsSync(p.path('final.mp4')), false);
   receipt(p, initial, { lastStage: 'planned', cuts: jobs });
-  const review = p.advance();
-  assert.equal(review.stage, '검수 대기');
-  assert.ok(Math.abs(review.duration - 15) < 0.05, review.duration);
+  assert.equal(p.advance().stage, '완성');
+  assert.ok(Math.abs(probe(p.path('final.mp4')).duration - 15) < 0.05);
 });
 
-test('H06·E08 · ZIP·폴더·개별 클립에서 회차와 컷을 식별하고 순서 확인·편집 후 실제 합본 검수에 들어간다', t => {
+test('H06·E08 · ZIP·폴더·개별 클립에서 회차와 컷을 식별하고 콘티 순서대로 합친다', t => {
   const p = project(t);
   const initial = p.advance();
   receipt(p, initial);
@@ -1057,72 +986,46 @@ test('H06·E08 · ZIP·폴더·개별 클립에서 회차와 컷을 식별하고
   const original = fileHash(archive);
   receipt(p, initial, { lastStage: 'submitted' });
   const mixed = p.advance();
-  assert.equal(mixed.stage, '클립 대조');
-  assert.equal(mixed.media.length, 5);
-  assert.equal(mixed.confirmation.kind, 'clips');
-  assert.deepEqual(mixed.confirmation.files.map(f => fileHash(p.path(f))), clips.map(fileHash));
-  p.json(mixed.file, mixed.confirmation);
-  assert.equal(p.advance().stage, '준비 상태 확인');
+  assert.equal(mixed.stage, '준비 상태 확인', '컷 번호가 붙은 클립은 재생 대조 없이 콘티 순서로 받는다');
+  assert.deepEqual(readJson(p.path(inbox + '수신확인.json')).files.map(f => fileHash(p.path(f))), clips.map(fileHash));
   receipt(p, initial);
-  const review = p.advance();
-  assert.equal(review.stage, '검수 대기');
+  const done = p.advance();
+  assert.equal(done.stage, '완성');
+  assert.equal(done.announcement, '받은 컷을 콘티 순서대로 합쳐 final.mp4를 만들었습니다.');
   assert.notEqual(fileHash(p.path('final.mp4')), fileHash(join(src, 'Episodes/01.mp4')));
-  assert.ok(Math.abs(review.duration - 15) < 0.05);
+  assert.ok(Math.abs(probe(p.path('final.mp4')).duration - 15) < 0.05);
   assert.equal(fileHash(archive), original);
-  assert.equal(p.advance().id, review.id);
-  assert.ok(higgsfieldReviewFiles(p.folder, p.text('제작요청.md')).includes('download.zip'));
-  p.json(inbox + '편집구간.json', { '99': { sourceIn: 2, sourceOut: 3 } });
-  assert.equal(p.advance().id, review.id, '미사용 컷의 편집 구간은 검수 대상을 바꾸지 않는다');
+  assert.equal(p.advance().stage, '완성');
   rmSync(p.path('final.mp4'));
   p.request('받은 영상: 서비스 자료/Episodes/01.mp4');
   const legacy = p.advance();
   assert.equal(legacy.stage, '회차 대조');
   p.json(legacy.file, legacy.confirmation);
-  const legacyReview = p.advance();
-  assert.equal(legacyReview.stage, '검수 대기');
+  assert.equal(p.advance().stage, '완성');
   assert.equal(fileHash(p.path('final.mp4')), fileHash(join(src, 'Episodes/01.mp4')));
-  copyFileSync(p.path('final.mp4'), p.path('final (1).mp4'));
   rmSync(p.path('final.mp4'));
-  const duplicate = p.advance();
-  assert.equal(duplicate.stage, '검수 대상 확인', '같은 회차 MP4를 다시 복사하면 새 합본으로 승인하지 않는다');
-  assert.deepEqual(duplicate.candidates, ['final.mp4', 'final (1).mp4']);
-  rmSync(p.path('final (1).mp4'));
-  assert.equal(p.advance().id, legacyReview.id);
-  rmSync(p.path('final.mp4'));
-  p.request('받은 영상: 서비스 자료');
-  const expanded = p.advance();
-  assert.equal(expanded.stage, '클립 대조');
-  assert.deepEqual(expanded.confirmation.files.map(f => fileHash(p.path(f))), clips.map(fileHash));
   p.request('받은 영상: 클립.zip');
   zip(src, p.path('클립.zip'), ['Episodes/01.mp4', 'Episode clips/컷 04.mp4', 'Episode clips/컷 01.mp4', 'Episode clips/컷 03.mp4']);
   const incomplete = p.advance();
   assert.deepEqual(incomplete.missingCuts, [2]);
   assert.deepEqual(incomplete.generation?.eligibleCuts ?? [], [], '다운로드하지 않은 2번을 새 유료 생성 대상으로 잡지 않는다');
   copyFileSync(clips[1], p.path(incomplete.supplementDir + '/02.mp4'));
-  const ordered = p.advance();
-  assert.equal(ordered.stage, '클립 대조');
-  const expected = ordered.confirmation.files;
-  assert.deepEqual(expected.map(f => fileHash(p.path(f))), clips.map(fileHash));
-  p.json(ordered.file, { ...ordered.confirmation, files: [...expected].reverse() });
-  assert.equal(p.advance().stage, '클립 대조');
-  p.json(ordered.file, ordered.confirmation);
-  assert.equal(p.advance().stage, '검수 대기');
-  assert.ok(Math.abs(p.advance().duration - 15) < 0.05);
+  const supplemented = p.advance();
+  if (supplemented.stage === '클립 대조') {
+    assert.deepEqual(supplemented.confirmation.files.map(f => fileHash(p.path(f))), clips.map(fileHash));
+    p.json(supplemented.file, supplemented.confirmation);
+  }
+  assert.equal(p.advance().stage, '완성');
   rmSync(p.path('final.mp4'));
+  // 편집 구간을 적은 클립만 그 구간을 쓰고, 나머지는 받은 그대로 합친다.
   p.request('받은 영상: clips/higgsfield');
   for (const [i, file] of clips.entries()) copyFileSync(file, p.path(inbox + '0' + (i + 1) + '.mp4'));
   rmSync(p.path(inbox + '01.mp4'));
   video(p.path(inbox + '01.mp4'), 'black', 4);
-  const edit = p.advance();
-  p.json(edit.file, edit.confirmation);
-  const range = p.advance();
-  assert.equal(range.stage, '클립 편집');
-  assert.equal(range.edits[0].card, '01');
-  p.json(range.file, { '01': { sourceIn: 1, sourceOut: 4 } });
-  const done = p.advance();
-  assert.equal(done.stage, '검수 대기');
-  assert.ok(Math.abs(done.duration - 15) < 0.05);
-  // 같은 콘티를 서비스가 두 클립으로 돌려준 경우도 순서와 구간을 실제 재생해 대응시킬 수 있다.
+  p.json(inbox + '편집구간.json', { '01': { sourceIn: 1, sourceOut: 4 } });
+  assert.equal(p.advance().stage, '완성');
+  assert.ok(Math.abs(probe(p.path('final.mp4')).duration - 15) < 0.05);
+  // 같은 콘티를 서비스가 두 클립으로 돌려준 경우는 묶음과 순서를 대조한다.
   const grouped = '두 클립';
   mkdirSync(p.path(grouped));
   for (const [i, pair] of [clips.slice(0, 2), clips.slice(2)].entries()) {
@@ -1130,102 +1033,19 @@ test('H06·E08 · ZIP·폴더·개별 클립에서 회차와 컷을 식별하고
   }
   p.request('받은 영상: ' + grouped);
   const nextSource = p.advance();
-  assert.ok(nextSource.stage !== '검수 대기', '새로 지정한 수신 폴더를 이전 합본보다 먼저 대조한다');
+  assert.notEqual(nextSource.stage, '완성', '새로 지정한 수신 폴더를 이전 합본보다 먼저 대조한다');
   const sourceFiles = [grouped + '/01.mp4', grouped + '/02.mp4'];
   p.json(nextSource.file, { ...nextSource.confirmation, kind: 'clips', files: sourceFiles, cutGroups: [[1, 2], [3, 4]] });
   assert.equal(p.advance().stage, '기존 합본 보관');
   rmSync(p.path('final.mp4'));
-  rmSync(p.path(range.file));
-  const regrouped = p.advance();
-  assert.equal(regrouped.stage, '검수 대기');
-  assert.ok(Math.abs(regrouped.duration - 15) < 0.05);
+  rmSync(p.path(inbox + '편집구간.json'));
+  assert.equal(p.advance().stage, '완성');
+  assert.ok(Math.abs(probe(p.path('final.mp4')).duration - 15) < 0.05);
   const finalHash = fileHash(p.path('final.mp4'));
   p.request('받은 영상: ' + grouped, '업로드 대본: script.txt');
   p.write(initial.upload, p.text(initial.upload) + '\n푸른 배경으로 변경');
   assert.equal(p.advance().stage, '제출 판본 대조');
   assert.equal(fileHash(p.path('final.mp4')), finalHash);
-});
-
-test('E02·E08 · 묶인 클립에서 대사 컷만 무음이면 합본 전 해당 컷을 지목한다', t => {
-  const p = project(t);
-  receipt(p, p.advance());
-  const folder = '받은 클립';
-  mkdirSync(p.path(folder));
-  const files = ['01.mp4', '02.mp4'].map(name => folder + '/' + name);
-  video(p.path(files[0]), 'blue', 6);
-  video(p.path(files[1]), 'red', 9, 'sine', '-af', "volume=0:enable='lt(t,4.1)'");
-  p.request('받은 영상: ' + folder);
-  const confirm = step => p.json(step.file, { ...step.confirmation, kind: 'clips', files, cutGroups: [[1, 2], [3, 4]] });
-  const original = fileHash(p.path(files[1]));
-  confirm(p.advance());
-  const silent = p.advance();
-  assert.equal(silent.stage, '수정 필요');
-  assert.equal(silent.file, files[1]);
-  assert.match(silent.next, /1화 3번 대사 컷\(0–4초\).*무음.*다시 받/);
-  assert.equal(fileHash(p.path(files[1])), original);
-  assert.ok(!existsSync(p.path('final.mp4')));
-  video(p.path('다시 받은.mp4'), 'red', 9);
-  copyFileSync(p.path('다시 받은.mp4'), p.path(files[1]));
-  confirm(p.advance());
-  const fixed = p.advance();
-  assert.equal(fixed.stage, '검수 대기');
-  assert.equal(fixed.duration, 15);
-});
-
-test('F08·E08 · Higgsfield 선택 회차에서 짧은 클립과 무음 대사를 합본 전에 발견하고 교체본을 검수한다', t => {
-  const p = project(t);
-  const ep = structuredClone(p.board.episodes[0]);
-  ep.ep = 2;
-  ep.segments[0].id = 'E02-01';
-  ep.segments[0].cuts[2].action = '표를 건넨다.';
-  ep.segments[0].cuts[2].shot = '말하면서 손가락으로 출항 시간을 가리킨다.';
-  p.board.episodes.push(ep);
-  p.board.episodes[0].segments[0].cuts[0].beats = [900, 901];
-  p.script.episodes.push({ ...structuredClone(p.script.episodes[0]), ep: 2 });
-  p.json('storyboard.json', p.board);
-  p.json('script.json', p.script);
-  p.write('source.txt', '안개 낀 나루터에서 사람들이 배를 기다린다.');
-  p.request('제작 회차: 2화', '원문 유형: 소재');
-  const generation = p.advance();
-  receipt(p, generation);
-  const clips = ep.segments[0].cuts.map((cut, i) => ({ file: inbox + String(i + 1).padStart(2, '0') + '.mp4', seconds: cut.seconds }));
-  const confirm = () => {
-    const step = p.advance();
-    assert.equal(step.stage, '클립 대조');
-    assert.deepEqual(step.shots.map(s => [s.episode, s.cut]), [[2, 1], [2, 2], [2, 3], [2, 4]]);
-    p.json(step.file, step.confirmation);
-    return p.advance();
-  };
-  for (const clip of clips) video(p.path(clip.file), 'blue', 0.25);
-  const short = confirm();
-  assert.equal(short.stage, '클립 편집');
-  assert.equal(short.edits.reduce((n, e) => n + e.plannedSeconds, 0), 15);
-  assert.equal(short.edits.reduce((n, e) => n + e.sourceSeconds, 0), 1);
-  assert.ok(!existsSync(p.path('final.mp4')));
-  for (const [i, clip] of clips.entries()) video(p.path(clip.file), 'blue', clip.seconds + (i === 2 ? 1 : 0), i === 2 ? 'sine=duration=0.5,apad' : 'sine');
-  const ranges = { '03': { sourceIn: 1, sourceOut: 5 } };
-  p.json(inbox + '편집구간.json', ranges);
-  const silent = confirm();
-  assert.deepEqual([silent.stage, silent.file], ['수정 필요', clips[2].file]);
-  assert.match(silent.next, /2화 3번 대사 컷\(1–5초\).*무음/);
-  assert.ok(!existsSync(p.path('final.mp4')));
-  video(p.path(clips[2].file), 'blue', clips[2].seconds + 1);
-  const review = confirm();
-  assert.deepEqual([review.stage, review.episode, review.plannedDuration, review.duration], ['검수 대기', 2, 15, 15]);
-  assert.equal(review.cutPlan[2].action, '표를 건넨다. 말하면서 손가락으로 출항 시간을 가리킨다.');
-  const resumed = p.advance();
-  assert.equal(resumed.id, review.id, resumed.stage + ' · ' + resumed.next);
-  const { inputs } = readJson(p.path('합본기록.json'));
-  assert.ok([generation.upload, job, ...clips.map(c => c.file), inbox + '편집구간.json'].every(file => Object.hasOwn(inputs, file)));
-  p.board.episodes[0].segments[0].cuts[0].title = '다른 회차 장면';
-  p.script.episodes[0].scenes[0].flow[2].line = '다른 회차 대사';
-  p.json('storyboard.json', p.board);
-  p.json('script.json', p.script);
-  p.json(inbox + '편집구간.json', { ...ranges, '99': { sourceIn: 1, sourceOut: 2 } });
-  const otherEpisode = p.advance();
-  assert.equal(otherEpisode.id, review.id, '1화와 쓰지 않은 편집 구간이 바뀐 뒤 · ' + otherEpisode.stage + ' · ' + otherEpisode.next);
-  p.json(inbox + '편집구간.json', { '03': { sourceIn: 0.2, sourceOut: 3.8 } });
-  assert.equal(p.advance().stage, '합본 판본 대조');
 });
 
 test('H04 · 외부 합본과 실제 선택 대본을 함께 식별하고 다른 제작 경로의 합본을 보존한다', t => {
@@ -1241,29 +1061,7 @@ test('H04 · 외부 합본과 실제 선택 대본을 함께 식별하고 다른
   const old = p.advance();
   assert.equal(old.stage, '합본 판본 대조');
   p.request('업로드 대본: script.generated.txt', '합본 출처 확인: ' + old.comparisonId);
-  const review = p.advance();
-  assert.equal(review.stage, '검수 대기');
-  assert.equal(p.advance().id, review.id);
-  assert.ok(higgsfieldReviewFiles(p.folder, p.text('제작요청.md')).includes(selected));
-  const note = '0~1초의 흰 화면과 시험음을 확인했다.';
-  const notes = { id: review.id, transitions: [], noTransitionReason: '1초간 같은 흰 화면이 이어진다.',
-    cutReviews: [{ cut: 1, start: 0, end: 1, reviewer: '합성 영상 대조', status: '확인', note, heard: [] }],
-    ...Object.fromEntries(Object.keys(review.checks).filter(key => key !== 'frames').map(key => [key, { status: '확인', note }])) };
-  p.json('최종검수.json', notes);
-  const frames = p.advance();
-  assert.equal(frames.stage, '검수 대기');
-  assert.equal(frames.frameEvidence.count, 24);
-  notes.frames = inspectFrameSheets(p.folder, frames.frameEvidence, (n, pixels) => assert.ok(pixels.every(v => v > 245), `${n}번 흰 화면`));
-  notes.shotReviews = recordShotPlayback(frames);
-  p.json('최종검수.json', notes);
   assert.equal(p.advance().stage, '완성');
-  const approved = readFileSync(p.path('final.mp4'));
-  video(p.path('교체.mp4'), 'blue', 1);
-  copyFileSync(p.path('교체.mp4'), p.path('final.mp4'));
-  const replaced = p.advance();
-  assert.equal(replaced.stage, '검수 대기');
-  assert.notEqual(replaced.id, review.id);
-  p.write('final.mp4', approved);
   assert.equal(p.advance().stage, '완성');
   const original = fileHash(p.path('final.mp4'));
   p.write(selected, '파랑 화면');
@@ -1298,36 +1096,7 @@ test('H06 · 손상 ZIP과 잘못된 ZIP 경로를 작품 밖에 풀지 않는�
   assert.ok(!existsSync(p.path('final.mp4')));
   rmSync(p.path(source));
   video(p.path(source), 'blue', 1);
-  const ordered = receiveHiggsfield(p.folder, loose);
-  p.json(ordered.file, ordered.confirmation);
-  assert.ok(receiveHiggsfield(p.folder, loose).received);
-});
-
-test('같은 화자의 다음 컷을 제출하기 전에 공통 음원 또는 후시녹음 인계를 확인한다', t => {
-  const p = project(t);
-  const beats = p.script.episodes[0].scenes[0].flow;
-  beats[4].speaker = beats[2].speaker;
-  p.json('script.json', p.script);
-  const step = p.advance();
-  const plan = readJson(p.path(dir + 'handoff.json'));
-  const speaker = plan.shots.find(row => row.cut === 3).lines[0].speaker;
-  const prior = p.path('앞장면.mp4');
-  video(prior, 'blue', 1);
-  const previousArgs = cut => plan.shots.find(row => row.cut === cut).previousCut === null ? [] : [prior, '0.2'];
-  receipt(p, step, { lastStage: 'planned', cuts: plan.shots.map(({ cut }) => ({ cut, status: 'unsubmitted' })) });
-  const claim = () => JSON.parse(execFileSync(process.execPath, [join(root, 'scripts/higgsfield-generation.mjs'), p.folder,
-    'claim', '3', step.receiptExpected.version, projectUrl, '--previous', ...previousArgs(3)], { encoding: 'utf8', stdio: 'pipe' }));
-  assert.equal(cutInput(p.folder, 1, 1).voices, undefined);
-  assert.throws(claim, /배역음성\.json/);
-  const setVoice = (method, source) => p.json('배역음성.json', { [speaker]: { method, source } });
-  setVoice('참조 음원', '배역.m4a');
-  assert.throws(claim, /참조 음원을 준비/);
-  execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'sine=d=0.1', p.path('배역.m4a')]);
-  assert.equal(cutInput(p.folder, 1, 3, ...previousArgs(3)).voices[0].sha256, fileHash(p.path('배역.m4a')));
-  setVoice('고정 보이스', 'test-model/voice-1');
-  assert.deepEqual(cutInput(p.folder, 1, 3, ...previousArgs(3)).voices, cutInput(p.folder, 1, 4, ...previousArgs(4)).voices);
-  setVoice('후시녹음', '배역 A 녹음 테이크');
-  assert.deepEqual(claim().input.voices, [{ speaker, method: '후시녹음', source: '배역 A 녹음 테이크' }]);
+  assert.ok(receiveHiggsfield(p.folder, loose).received, '컷 번호가 붙은 클립은 바로 받는다');
 });
 
 test('감독의 연결 지시와 실제 앞 프레임이 맞아야 종속 컷을 선점한다', t => {
@@ -1340,6 +1109,7 @@ test('감독의 연결 지시와 실제 앞 프레임이 맞아야 종속 컷을
   second.locationView = view.name;
   p.write('images/선실에서-갑판쪽-sheet.png', solidPng(12, 16));
   first.editCue = '창구 오른쪽으로 향한 시선을 잇는다.';
+  second.continuesFromPrevious = true;
   p.json('storyboard.json', p.board);
   const step = p.advance();
   receipt(p, step, { lastStage: 'planned', cuts: [1, 2, 3, 4].map(cut => ({ cut, status: 'unsubmitted' })) });
@@ -1395,10 +1165,13 @@ test('컷 입력은 여러 칸 시트의 대표 칸을 참조로 고르고 긴 �
   assert.throws(() => cutInput(p.folder, 1, 1), /기준 사진에 맡기고/);
 });
 
-test('기본 영상 모델은 Kling 4.0 Flash이고 제작요청.md의 영상 모델이 우선한다', async () => {
-  const { videoModel, DEFAULT_VIDEO_MODEL } = await import('./project-files.mjs');
-  assert.equal(DEFAULT_VIDEO_MODEL, 'kling_4_0_flash');
-  assert.equal(videoModel('경로: Higgsfield'), 'kling_4_0_flash');
+test('기본 영상 모델은 Seedance 2.5 Flash 480p이고 제작요청.md의 영상 모델이 우선한다', async () => {
+  const { videoModel, videoResolution, clipDuration, DEFAULT_VIDEO_MODEL } = await import('./project-files.mjs');
+  assert.equal(DEFAULT_VIDEO_MODEL, 'seedance_2_5_flash');
+  assert.equal(videoModel('경로: Higgsfield'), 'seedance_2_5_flash');
+  assert.equal(videoModel('영상 모델: Seedance 2.5 Flash'), 'seedance_2_5_flash');
   assert.equal(videoModel('영상 모델: Kling 4.0 Flash(kling_4_0_flash)'), 'kling_4_0_flash');
+  assert.equal(videoResolution('경로: Higgsfield'), '480p');
+  assert.deepEqual([1, 3.2, 4, 12.5, 45].map(clipDuration), [4, 4, 4, 13, 30], '컷 길이는 4~30초의 정수로 맞춘다');
   assert.equal(videoModel('- 영상 모델: seedance_2_5'), 'seedance_2_5');
 });

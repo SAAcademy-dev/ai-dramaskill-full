@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { flowCardId, flowHandoff, flowLength } from '../skills/novel-storyboard/scripts/handoff.mjs';
 import { inspectFlowCards } from './flow-production.mjs';
+import { probe } from './join-clips.mjs';
 import { readReceipt } from './service-receipt.mjs';
 
 // 테스트는 progress.json과 같은 전체 출력을 비교한다.
@@ -174,29 +175,22 @@ test('경로가 빠진 구작은 접수와 받은 클립을 원래 폴더에 보
   }
 });
 
-test('구작의 모든 카드를 받으면 15초 콘티의 부족한 길이와 대사 무음을 검출한 뒤 로컬 합본을 재개한다', t => {
+test('구작의 모든 카드를 받으면 편집 구간을 적은 카드만 잘라 콘티 순서대로 합본한다', t => {
   const w = fixture(t);
   const { path, advance } = w;
   const cards = archivedCards(w);
   assert.deepEqual(cards.map(c => c.seconds), [3, 3, 4, 5]);
-  const clip = (card, seconds, audio) => ff('-f', 'lavfi', '-i', 'color=blue:s=32x32:r=24',
-    '-f', 'lavfi', '-i', audio, '-t', String(seconds), path(card.clip));
-  for (const card of cards) clip(card, 0.25, 'sine');
-  const short = advance();
-  assert.equal(short.stage, '클립 편집');
-  assert.equal(short.edits.reduce((n, e) => n + e.sourceSeconds, 0), 1);
-  assert.equal(short.edits.reduce((n, e) => n + e.plannedSeconds, 0), 15);
+  const clip = (card, seconds) => ff('-f', 'lavfi', '-i', 'color=blue:s=32x32:r=24',
+    '-f', 'lavfi', '-i', 'sine', '-t', String(seconds), path(card.clip));
+  const trimmed = cards.find(c => c.sourceCuts.includes(3));
+  for (const card of cards) clip(card, card.seconds + (card === trimmed ? 1 : 0));
+  put(path('clips/flow/편집구간.json'), { [trimmed.unit]: { sourceIn: 0.5 } });
+  const wrong = advance();
+  assert.equal(wrong.stage, '클립 편집', '적은 편집 구간이 잘못되면 합치기 전에 멈춘다');
   assert.ok(!existsSync(path('final.mp4')));
-  const dialogue = cards.find(c => c.sourceCuts.includes(3));
-  for (const card of cards) clip(card, card.seconds + (card === dialogue ? 1 : 0), card === dialogue ? 'sine=duration=0.5,apad' : 'sine');
-  put(path('clips/flow/편집구간.json'), { [dialogue.unit]: { sourceIn: 1, sourceOut: dialogue.seconds + 1 } });
-  const silent = advance();
-  assert.equal(silent.stage, '클립 편집');
-  assert.deepEqual(silent.edits.map(e => e.clip), [dialogue.clip]);
-  assert.match(silent.edits[0].audioIssue, /3번 대사 컷\(1–5초\).*무음/);
-  assert.ok(!existsSync(path('final.mp4')));
-  clip(dialogue, dialogue.seconds + 1, 'sine');
-  const review = advance();
-  assert.deepEqual([review.stage, review.episode, review.plannedDuration, review.duration], ['검수 대기', 1, 15, 15]);
-  assert.equal(advance().id, review.id);
+  put(path('clips/flow/편집구간.json'), { [trimmed.unit]: { sourceIn: 1, sourceOut: trimmed.seconds + 1 } });
+  const done = advance();
+  assert.equal(done.stage, '완성');
+  assert.ok(Math.abs(probe(path('final.mp4')).duration - 15) < 0.05);
+  assert.equal(advance().stage, '완성');
 });

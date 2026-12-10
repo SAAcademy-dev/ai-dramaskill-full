@@ -196,7 +196,7 @@ test('Codex의 세션 시작에서 제작 지침을 불러온다', t => {
   assert.match(hookSpecificOutput.additionalContext, /다음에 할 일.*student.next/);
 });
 
-test('플러그인이 새 제작과 재개 응답에서 빠진 마지막 줄을 한 번 보완한다', t => {
+test('플러그인은 새 제작과 재개 요청에 역할 분담을 안내하고 마지막 줄 때문에 답변을 막지 않는다', t => {
   const { hooks } = readJson(join(root, 'hooks/hooks.json'));
   const p = project(t, '');
   const env = { ...process.env, PLUGIN_ROOT: root, TEMP: p.dir, TMP: p.dir };
@@ -213,16 +213,15 @@ test('플러그인이 새 제작과 재개 응답에서 빠진 마지막 줄을 
   for (const prompt of ['이 대본으로 영상 만들어줘', '영상 만들어줘', '2화 제작해줘']) {
     assert.match(run('UserPromptSubmit', { prompt }).hookSpecificOutput.additionalContext, /작가 → 감독 → 구현 담당.*spawn_agent/);
   }
-  assert.match(stop(missing).reason, /student.next/);
+  assert.equal(stop(missing), undefined, '마지막 줄이 빠져도 답변을 막지 않는다');
   assert.equal(stop(missing, { stop_hook_active: true }), undefined);
   assert.equal(stop(missing + '\n\n' + next), undefined);
-  assert.equal(stop(next + '\n' + missing).decision, 'block');
-  // 같은 사유로 연속해서 막지 않고, 통과한 응답 뒤에는 다시 안내한다.
+  assert.equal(stop(next + '\n' + missing), undefined);
   assert.equal(stop(next + '\n' + next), undefined);
   assert.equal(stop(missing + '\n\n' + next), undefined);
-  assert.equal(stop(next + '\n' + next).decision, 'block');
+  assert.equal(stop(next + '\n' + next), undefined);
   assert.ok(run('UserPromptSubmit', { prompt: '계속 진행해 줘' }));
-  assert.equal(stop(missing).decision, 'block');
+  assert.equal(stop(missing), undefined);
 
   assert.equal(run('UserPromptSubmit', { prompt: '대본 본문만 출력해 줘.' }), undefined);
   const tool_input = { command: 'node "' + join(root, 'scripts/produce.mjs') + '" "output/작품"' };
@@ -230,11 +229,11 @@ test('플러그인이 새 제작과 재개 응답에서 빠진 마지막 줄을 
   assert.equal(stop(missing), undefined);
   run('UserPromptSubmit', { prompt: '첨부 파일로 시작해 줘.' });
   assert.ok(run('PostToolUse', { tool_input }));
-  assert.equal(stop(missing).decision, 'block');
+  assert.equal(stop(missing), undefined);
   run('UserPromptSubmit', { prompt: '내일 일정 알려 줘.' });
   assert.equal(stop('내일 오후 두 시입니다.'), undefined);
   assert.ok(run('UserPromptSubmit', { prompt: '캐릭터\n소은: 회사원\n첫장면: 소은이 결재서류를 건넨다.' }));
-  assert.equal(stop(missing).decision, 'block');
+  assert.equal(stop(missing), undefined);
   assert.equal(run('UserPromptSubmit', { prompt: '회의: 오후 두 시\n장소: 3층' }), undefined);
   for (const fields of [
     { prompt: '[#1 회사 복도]\n팀장이 서류를 뒤집는다.\n서진: 제가 가져갈게요.' },
@@ -244,7 +243,7 @@ test('플러그인이 새 제작과 재개 응답에서 빠진 마지막 줄을 
     { prompt: '', attachments: [{ path: '촬영 대본.txt' }] },
   ]) {
     assert.match(run('UserPromptSubmit', fields).hookSpecificOutput.additionalContext, /spawn_agent/);
-    assert.equal(stop(missing).decision, 'block');
+    assert.equal(stop(missing), undefined);
   }
   const state = { project: p.dir, stage: '자료 준비', crew: { task: { role: 'director' } } };
   assert.match(run('PostToolUse', { tool_input, tool_response: 'Output:\n' + JSON.stringify(state) })
@@ -268,10 +267,10 @@ test('플러그인이 새 제작과 재개 응답에서 빠진 마지막 줄을 
   run('PostToolUse', { tool_input, tool_response: { ...state, crew: { followup: { roles: ['director'], files: ['감독.md'] } } } });
   assert.equal(stop(next), undefined);
   assert.doesNotMatch(run('UserPromptSubmit', { prompt: '이 영상에 중앙 자막을 넣어 줘.' }).hookSpecificOutput.additionalContext, /spawn_agent/);
-  assert.equal(stop(missing).decision, 'block');
+  assert.equal(stop(missing), undefined);
   run('UserPromptSubmit', { prompt: '첨부한 자료로 작업해 줘.' });
   assert.ok(run('PostToolUse', { tool_input: { command: 'node scripts/edit-final.mjs 원본.mp4 편집본.mp4 --music 배경.mp3 -24' } }));
-  assert.equal(stop(missing).decision, 'block');
+  assert.equal(stop(missing), undefined);
 });
 
 test('대본만 재제작하면 원문만 보존하고 이전 이미지·대화 조건·예산을 가져오지 않는다', async t => {

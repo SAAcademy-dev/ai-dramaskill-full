@@ -9,7 +9,7 @@ import test from 'node:test';
 // 테스트는 progress.json과 같은 전체 출력을 비교한다.
 process.env.AI_DRAMA_VERBOSE = '1';
 
-test('Higgsfield 합본은 컷과 원문을 대조하고 H3 대사 태그는 요구하지 않는다', t => {
+test('Higgsfield 합본은 콘티와 대본이 원문과 어긋나면 해당 파일을 지목한다', t => {
   const project = mkdtempSync(join(tmpdir(), 'drama-higgsfield-review-'));
   t.after(() => rmSync(project, { recursive: true, force: true }));
   const write = (file, value) => writeFileSync(join(project, file), value);
@@ -28,9 +28,7 @@ test('Higgsfield 합본은 컷과 원문을 대조하고 H3 대사 태그는 요
   execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=white:s=64x64:r=24:d=3',
     '-f', 'lavfi', '-i', 'sine=duration=3', '-c:v', 'libx264', '-c:a', 'aac', join(project, 'final.mp4')]);
 
-  assert.equal(advance().stage, '검수 대기');
-  write('제작요청.md', '경로: 직접 생성(H3)\n원문 유형: 확정 대본\n제작 범위: 영상까지');
-  assert.match(advance().next, /<d>/);
+  assert.equal(advance().stage, '완성', '이미 있는 합본은 검수 없이 전달한다');
 
   write('제작요청.md', '경로: Higgsfield\n원문 유형: 확정 대본\n제작 범위: 영상까지');
   cut.beats = [1, 1];

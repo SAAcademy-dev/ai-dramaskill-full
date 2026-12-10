@@ -102,7 +102,7 @@ function identity(project, request, plan, episode) {
     registration, ...new Set(plan?.images ?? [])];
   const inputs = Object.fromEntries(files.map(file => [file, hash(project, file)]));
   const uploadSha256 = hash(project, upload);
-  const settings = request.split(/\r?\n/).filter(line => !/^\s*[-*> ]*(?:업로드 대본(?: 확인)?|받은 영상|합본 출처 확인|원문 대조|제작 범위|제작 모드|자동 생성 한도|생성 한도|Higgsfield MCP|프로젝트 주소)\**\s*[:：]/u.test(line)).join('\n').trim();
+  const settings = request.split(/\r?\n/).filter(line => !/^\s*[-*> ]*(?:업로드 대본(?: 확인)?|받은 영상|합본 출처 확인|원문 대조|제작 범위|제작 모드|자동 생성 한도|생성 한도|사진 사용 크레딧|장면 목록 확인|Higgsfield MCP|프로젝트 주소)\**\s*[:：]/u.test(line)).join('\n').trim();
   const fingerprint = materials => digest(JSON.stringify([route, unit, materials, upload, uploadSha256, settings]));
   let version = fingerprint(inputs);
   const board = readRecord(project, 'storyboard.json');
@@ -152,7 +152,7 @@ function sourceIssue(project, plan, episode, request) {
   const commonCheck = readRecord(project, 'source-lineage.json')?.sourceSha256 === hash(project, 'source.txt');
   const revise = (message, cut) => ({ stage: '대본 대조', file: 'script.json', cut,
     next: `${message} 승인한 원문을 해당 대사와 콘티에 반영하세요.` });
-  if (ref) {
+  if (ref && !ref.adapted) {
     for (const c of ref.cuts ?? []) {
       const lines = (c.lines ?? []).map(l => l.text.trim());
       const actual = shots.filter(s => (s.referenceCut ?? ref.cuts.find(r => r.title === s.title)?.number) === c.number).flatMap(s => s.lines.map(l => l.text));
@@ -215,19 +215,6 @@ function previousReceipt(project) {
   return previous?.job === job && ['영상 수신', '접수 확인'].includes(previous.stage) ? {} : null;
 }
 
-export function higgsfieldReviewFiles(project, request) {
-  const plan = readPlan(project);
-  const prior = readRecord(project, delivery);
-  const selected = requestField(request, '업로드 대본') || plan?.upload;
-  const upload = selected ? dir + uploadName(selected) : prior?.upload;
-  const files = prior?.files ?? [];
-  if (!Array.isArray(files)) throw new Error(`${delivery}의 수신 파일 목록을 확인하세요.`);
-  const ranges = readRecord(project, confirmationFile)?.kind === 'clips' ? [rangesFile] : [];
-  const all = [...new Set([...(upload ? [upload] : []), registration, job, delivery, confirmationFile, ...ranges, ...files, ...(plan?.images ?? [])])];
-  for (const name of all) projectFile(project, name);
-  return all;
-}
-
 function provenance(project, expected, files, source) {
   const selection = readRecord(project, confirmationFile);
   const inputs = Object.fromEntries(files.map(f => [f, hash(project, f)]));
@@ -248,14 +235,13 @@ export function higgsfieldFinalStep(project, request, episode) {
   const previous = previousReceipt(project);
   const submitted = readHiggsfieldReceipt(project, expected, requestField(request, '프로젝트 주소') || previous?.projectUrl);
   if (submitted.status !== 'valid' && (submitted.status !== 'new' || previous)) return { route, skill, job, ...recoverReceipt(expected, submitted, previous) };
-  if (!prior && submitted.status === 'new' && !requestField(request, '업로드 대본')
-      && (!projectJson(project, '최종검수.json') || existsSync(projectFile(project, '합본기록.json')))) return null;
+  if (!prior && submitted.status === 'new' && !requestField(request, '업로드 대본')) return null;
   const current = provenance(project, expected, prior?.files ?? [], prior?.source);
   const priorInputs = { ...prior?.inputs };
   if (!Object.hasOwn(current.inputs, rangesFile)) delete priorInputs[rangesFile];
   else if (Object.hasOwn(priorInputs, rangesFile) && priorInputs[rangesFile] === hash(project, rangesFile)) priorInputs[rangesFile] = current.inputs[rangesFile];
   const changed = prior && JSON.stringify(current) !== JSON.stringify({ ...prior, inputs: priorInputs });
-  if (changed || !prior && (submitted.status === 'valid' || requestField(request, '업로드 대본') || existsSync(projectFile(project, '최종검수.json')))) {
+  if (changed || !prior && (submitted.status === 'valid' || requestField(request, '업로드 대본'))) {
     const comparisonId = digest(JSON.stringify([current, hash(project, 'final.mp4')]));
     if (requestField(request, '합본 출처 확인') !== comparisonId) return { stage: '합본 판본 대조', route, file: 'final.mp4',
       upload: expected.upload, comparisonId, next: '이전 합본을 보존했습니다. 바뀐 자료로 만든 회차인지 원래 프로젝트의 내보내기 기록과 대조하세요.' };
@@ -282,7 +268,7 @@ export function higgsfieldUsesMcp(project) {
   });
 }
 
-export function advanceHiggsfield(project, request, browser, plan, episode, inputOnly, studio, mcp = false, nextLessonNumber) {
+export function advanceHiggsfield(project, request, browser, plan, episode, inputOnly, studio, mcp = false) {
   const common = { ...browser, episode };
   const issue = sourceIssue(project, plan, episode, request);
   if (issue) return { ...common, ...issue };
@@ -294,13 +280,28 @@ export function advanceHiggsfield(project, request, browser, plan, episode, inpu
   if (inputOnly) return { ...common, stage: '화면 입력', upload, destination: higgsfieldDestination(plan.upload), next: '선택한 대본을 첨부하고 화면에서 파일명을 확인하면 마칩니다.' };
   const expected = identity(project, request, plan, episode);
   const previous = previousReceipt(project);
-  const receipt = readHiggsfieldReceipt(project, expected, requestField(request, '프로젝트 주소') || previous?.projectUrl);
+  const expectedProject = requestField(request, '프로젝트 주소') || previous?.projectUrl;
+  let receipt = readHiggsfieldReceipt(project, expected, expectedProject);
   mkdirSync(projectFile(project, inbox), { recursive: true });
   const resolution = videoResolution(request);
   const direct = receipt.projectUrl ? receipt.projectUrl === HIGGSFIELD_VIDEO
     : !studio && (!previous || previous.projectUrl === HIGGSFIELD_VIDEO);
   const checklist = dir + plan.checklist.file;
   const historyCheck = { projectUrl: HIGGSFIELD_VIDEO, lastStage: 'planned', historyChecked: true };
+  // MCP 회차는 생성 이력을 전부 훑지 않는다. 처음 만드는 회차는 모든 컷을 미접수로, 콘티 판본이 바뀐 회차는
+  // 작업 ID가 있는 행만 이어받아 시작한다. 작업 ID 없이 선점만 남은 컷(응답이 끊긴 컷)만 higgsfieldGeneration이 이력 확인으로 돌린다.
+  const old = receipt.status === 'stale' && readRecord(project, job);
+  const restart = old && old.projectUrl === HIGGSFIELD_VIDEO && Array.isArray(old.cuts) && old.cuts.every(row => row?.provider === 'mcp');
+  const fresh = receipt.status === 'new' && !previous && !requestField(request, '받은 영상') && !hasReceivedMedia(project, episode);
+  if (mcp && !studio && (fresh || restart)) {
+    const planned = cutPlan(project, projectJson(project, 'storyboard.json'), projectJson(project, 'script.json'), episode);
+    const kept = new Map((restart ? old.cuts : []).filter(row => typeof row.requestId === 'string' && row.requestId.trim()).map(row => [row.cut, row]));
+    if (planned.length) {
+      save(project, job, { ...expected, ...historyCheck,
+        cuts: planned.map(shot => kept.get(shot.cut) ?? { cut: shot.cut, status: 'unsubmitted', provider: 'mcp' }) });
+      receipt = readHiggsfieldReceipt(project, expected, expectedProject);
+    }
+  }
   const state = { ...common, ...(direct ? { destination: higgsfieldVideoDestination } : { upload, destination: higgsfieldDestination(plan.upload) }),
     job, file: 'final.mp4', resolution, videoModel: videoModel(request), receiptExpected: expected, serviceProject: expected.serviceProject };
   if (direct && receipt.status !== 'valid') return { ...state, stage: '영상 생성', receiptStatus: receipt.status,
@@ -325,16 +326,16 @@ export function advanceHiggsfield(project, request, browser, plan, episode, inpu
   const shots = cutPlan(project, projectJson(project, 'storyboard.json'), projectJson(project, 'script.json'), episode);
   if (!shots.length) return { ...resume, stage: '콘티 대조 준비', file: 'storyboard.json', next: '이번 회차에서 쓸 콘티 컷과 길이를 확인하세요.' };
   const cuts = shots.map(shot => shot.cut);
-  // MCP 경로는 제작 모드와 관계없이 사용자가 정한 회차 한도 안에서만 유료 컷을 제출한다.
+  // MCP 경로는 처음에 한 번 승인받은 작품 전체 생성 한도(사진과 영상 합계) 안에서만 유료 컷을 제출한다.
   // 선점 명령도 이 계산 결과(generation.budget)만 쓰므로 두 경로의 한도가 항상 같다.
-  const creditLimit = mcp ? nextLessonNumber === 4 ? null : requestField(request, '생성 한도') ?? requestField(request, '자동 생성 한도') ?? null
+  const creditLimit = mcp ? requestField(request, '생성 한도') ?? requestField(request, '자동 생성 한도') ?? null
     : requestField(request, '제작 모드') === '자동' ? requestField(request, '생성 한도') ?? requestField(request, '자동 생성 한도') ?? null : undefined;
-  const generationInput = { receipt: { ...receipt.data, projectUrl: receipt.projectUrl }, cuts, resolution, creditLimit };
+  const generationInput = { receipt: { ...receipt.data, projectUrl: receipt.projectUrl }, cuts, resolution, creditLimit,
+    spentCredits: requestField(request, '사진 사용 크레딧') };
   let generation = higgsfieldGeneration(project, generationInput);
   const intake = receiveHiggsfield(project, { source: requestField(request, '받은 영상')?.replaceAll('\\', '/'), episode, shots,
     version: expected.version, receipt: [receipt.projectUrl, receipt.data.requestId || receipt.data.resultUrl], destination,
-    ready: ['ready', 'exported'].includes(receipt.data.lastStage), readyJobs: generation.readyJobs, generationPending: receipt.data.lastStage === 'planned',
-    stopBeforeJoin: nextLessonNumber === 4 || nextLessonNumber === 5, requireReadyJobs: mcp && nextLessonNumber === 5 });
+    ready: ['ready', 'exported'].includes(receipt.data.lastStage), readyJobs: generation.readyJobs, generationPending: receipt.data.lastStage === 'planned' });
   const localCuts = [...new Set(intake?.media?.filter(file => file.kind === 'clip' && cuts.includes(file.cut)).map(file => file.cut))];
   if (localCuts.length || intake?.confirmedCuts?.length) generation = higgsfieldGeneration(project, { ...generationInput, localCuts, confirmedCuts: intake.confirmedCuts });
   if (intake?.received) {

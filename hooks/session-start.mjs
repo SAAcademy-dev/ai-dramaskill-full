@@ -17,7 +17,7 @@ console.log(JSON.stringify({
         '이 세션은 Claude Code입니다. Codex 전용 표현은 이렇게 바꿔 적용하세요.',
         '- spawn_agent → Agent 도구의 subagent_type ai-drama-kit:drama-writer, ai-drama-kit:drama-director, ai-drama-kit:drama-builder(프롬프트에 crew.task JSON과 플러그인 폴더, GPT 모델·fork_turns 무시). 백그라운드로 호출했으면 완료 알림을 기다리세요.',
         '- followup_task → 기존 담당 에이전트에 SendMessage(없으면 같은 역할을 새로 호출).',
-        '- 기준 사진 → Higgsfield MCP generate_image. estimate_image_cost 견적을 보여 주고 승인을 받으세요.',
+        '- 기준 사진 → Higgsfield MCP generate_image. 사진 비용은 장면 목록 확인 때 승인한 생성 한도에 포함합니다.',
         '- Higgsfield MCP는 mcp__plugin_ai-drama-kit_higgsfield__* 또는 mcp__claude_ai_HiggsField__* 중 보이는 쪽을 쓰고, 둘 다 없으면 /mcp에서 plugin:ai-drama-kit:higgsfield 인증을 안내하세요.',
       ].join('\n')] : []),
     ].join('\n\n'),

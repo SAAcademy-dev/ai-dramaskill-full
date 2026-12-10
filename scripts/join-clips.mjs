@@ -57,8 +57,10 @@ export function approved(entry) {
   return confirmed(entry?.approvedBy) && confirmed(entry?.reason);
 }
 
+// 편집 구간을 따로 적지 않은 클립은 받은 그대로 전부 쓴다. 적은 구간만 원본 범위와 콘티 길이를 확인한다.
 export function editRangeIssue(info, range, plannedSeconds) {
-  const { sourceIn, sourceOut } = range === undefined ? { sourceIn: 0, sourceOut: info.duration } : range ?? {};
+  if (range === undefined) return null;
+  const { sourceIn, sourceOut } = range ?? {};
   if (!Number.isFinite(sourceIn) || !Number.isFinite(sourceOut)
       || sourceIn < 0 || sourceOut <= sourceIn || sourceIn >= info.duration || sourceOut > info.duration + 0.001) {
     return 'sourceIn과 sourceOut에 원본 안의 시작 초와 끝 초를 순서대로 적으세요.';
@@ -67,44 +69,6 @@ export function editRangeIssue(info, range, plannedSeconds) {
   if (Number.isFinite(plannedSeconds) && !fitsFrames(used, plannedSeconds, frameSeconds(info.video)) && !approved(range)) {
     return `콘티 ${plannedSeconds}초, 사용 구간 ${sourceIn}–${sourceOut}초(${+used.toFixed(3)}초)입니다. `
       + (used < plannedSeconds ? '원본에서 빠진 대사나 행동을 확인하세요.' : '원본에서 사용할 구간을 확인하세요.');
-  }
-  return null;
-}
-
-// 시작·끝은 영상 첫 프레임 기준이다. 0이 아닌 신호의 존재만 검사한다.
-export function speechIssue(info, start, end) {
-  if (!info.audio) return '오디오 트랙이 없습니다';
-  const offset = Number(info.video.start_time ?? 0) - Number(info.audio.start_time ?? 0);
-  if (end + offset <= 0) return '사용 구간에 소리가 없습니다';
-  const trim = `asetpts=PTS-STARTPTS,atrim=start=${Math.max(0, start + offset)}:end=${end + offset}`;
-  const run = spawnSync('ffmpeg', ['-hide_banner', '-nostats', '-nostdin', '-xerror', '-i', info.path,
-    '-map', `0:${info.audio.index}`, '-af', trim + ',astats=measure_perchannel=none:measure_overall=Peak_level', '-f', 'null', '-'],
-  { encoding: 'utf8', windowsHide: true });
-  if (run.error) throw run.error;
-  if (run.status !== 0) throw new Error(`${basename(info.path)}의 오디오를 읽을 수 없습니다. 이 파일만 다시 받으세요.`);
-  return Number.isFinite(parseFloat(run.stderr.match(/Peak level dB:\s*(\S+)/)?.[1])) ? null : '사용 구간 전체가 무음입니다';
-}
-
-export function clipDialogueIssue(info, range, cuts) {
-  if (!cuts?.some(cut => cut.lines.length)) return null;
-  if (!info.audio) return `${cuts.find(c => c.lines.length).cut}번 대사 컷에 오디오 트랙이 없습니다. 대사가 든 원본을 다시 받으세요.`;
-  const start = range?.sourceIn ?? 0;
-  const end = range?.sourceOut ?? info.duration;
-  const planned = cuts.reduce((total, cut) => total + cut.seconds, 0);
-  let at = 0;
-  let offsets = cuts.slice(0, -1).map(cut => (at += cut.seconds));
-  if (offsets.length && !fitsFrames(end - start, planned, frameSeconds(info.video))) {
-    offsets = range?.cutEnds;
-    if (!Array.isArray(offsets) || offsets.length !== cuts.length - 1 || offsets.some((at, i) =>
-      !Number.isFinite(at) || at <= (offsets[i - 1] ?? 0) || at >= end - start)) {
-      return '길이를 바꾼 카드입니다. 선택한 구간에서 실제로 화면이 바뀌는 시각을 확인하세요.';
-    }
-  }
-  const times = [start, ...offsets.map(at => start + at), end];
-  for (const [i, cut] of cuts.entries()) {
-    if (!cut.lines.length) continue;
-    const issue = speechIssue(info, times[i], times[i + 1]);
-    if (issue) return `${cut.cut}번 대사 컷(${+times[i].toFixed(3)}–${+times[i + 1].toFixed(3)}초)에 ${issue}. 대사가 든 원본을 다시 받으세요.`;
   }
   return null;
 }
@@ -127,7 +91,7 @@ export function joinClips(output, inputs, ranges = [], cutPlans = []) {
     const range = ranges[index];
     const plan = cutPlans[index];
     const planned = plan?.reduce((sum, cut) => sum + cut.seconds, 0);
-    const issue = editRangeIssue(clips[index], range, planned) || clipDialogueIssue(clips[index], range, plan);
+    const issue = editRangeIssue(clips[index], range, planned);
     if (issue) throw new Error(`${inputs[index]} · ${issue}`);
     const start = range?.sourceIn ?? 0;
     const end = Math.min(range?.sourceOut ?? duration, duration);

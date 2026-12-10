@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { parse, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { fileHash, projectFile } from './higgsfield-media.mjs';
+import { projectFile } from './higgsfield-media.mjs';
 import { readJson, sha256 } from './project-files.mjs';
 import { uploadPlan } from './higgsfield-mcp-cache.mjs';
 import { previewImage, videoReference } from './reference-image.mjs';
@@ -46,32 +46,6 @@ function panelSettings(project, roles = []) {
   });
 }
 
-function recurringVoices(project, shots, shot) {
-  const speakers = new Set(shot.lines.map(line => line.speaker));
-  const repeated = [...speakers].filter(name => shots.some(other => other.episode === shot.episode && other.cut !== shot.cut
-    && other.lines.some(line => line.speaker === name)));
-  if (!repeated.length) return [];
-  const file = projectFile(project, '배역음성.json');
-  const cast = existsSync(file) ? readJson(file) : null;
-  return repeated.map(speaker => {
-    const voice = cast && Object.hasOwn(cast, speaker) ? cast[speaker] : null;
-    const source = typeof voice?.source === 'string' && voice.source.trim();
-    if (!source || !['참조 음원', '고정 보이스', '후시녹음'].includes(voice.method)) {
-      throw new Error(`구현 담당이 감독과 ${speaker}의 목소리를 정한 뒤 배역음성.json에 method와 source를 기록하세요. docs/production-feedback.md의 배역별 음성을 참고하세요.`);
-    }
-    const entry = { speaker, method: voice.method, source };
-    if (voice.method === '참조 음원') {
-      const audio = projectFile(project, source);
-      if (!statSync(audio, { throwIfNoEntry: false })?.isFile()) throw new Error('참조 음원을 준비하세요: ' + source);
-      const stream = execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=codec_type',
-        '-of', 'csv=p=0', audio], { encoding: 'utf8', windowsHide: true });
-      if (stream.trim() !== 'audio') throw new Error('참조 음원에 오디오 트랙이 없습니다: ' + source);
-      entry.sha256 = fileHash(audio);
-    }
-    return entry;
-  });
-}
-
 export function cutInput(project, episode, cut, video, seconds) {
   if (![episode, cut].every(n => Number.isSafeInteger(n) && n > 0)) throw new Error('회차와 컷 번호를 확인하세요.');
   const folder = projectFile(project, 'production/higgsfield');
@@ -111,8 +85,6 @@ export function cutInput(project, episode, cut, video, seconds) {
     result.uploads = uploadPlan(project, uploads);
     result.preview = previewImage(project, uploads).file;
   }
-  const voices = recurringVoices(project, plan.shots, shot);
-  if (voices.length) result.voices = voices;
   if (shot.previousCut === null) {
     if (video !== undefined || seconds !== undefined) throw new Error('독립 컷에는 이전 프레임을 연결하지 않습니다.');
     return result;

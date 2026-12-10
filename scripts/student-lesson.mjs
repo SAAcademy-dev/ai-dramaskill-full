@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readJson, readText, requestField, DEFAULT_VIDEO_MODEL, videoModel, videoResolution } from './project-files.mjs';
+import { clipDuration, readJson, readText, requestField, DEFAULT_VIDEO_MODEL, DEFAULT_VIDEO_MODEL_NAME, videoModel, videoResolution } from './project-files.mjs';
 import { sceneList } from './writers-crew.mjs';
 
 const guide = fileURLToPath(new URL('../docs/student-commands.md', import.meta.url));
@@ -29,30 +29,25 @@ export function lessonDetail(number) {
 
 const amountPattern = /(?:(\d+)\s*화\s+)?(?:([^\n,]*?)\s+)?(\d+(?:\.\d{1,3})?)\s*크레딧\s*(?:까지\s*|으로\s*|로\s*)?승인/;
 
-// 한 줄 수업 요청을 단계 번호로 바꾼다. 1단계는 새 작품, 나머지는 진행 중인 작품에만 쓴다.
+// 한 줄 수업 요청을 단계 번호로 바꾼다. 1단계는 새 작품, 2단계(전체 한도 승인)는 진행 중인 작품에만 쓴다.
 export function lessonRequest(prompt) {
   const text = String(prompt ?? '').trim();
-  const numbered = text.match(/^([1-6])\s*단계(?:\s|[:：.,]|$)/)?.[1];
+  const numbered = text.match(/^([12])\s*단계(?:\s|[:：.,]|$)/)?.[1];
   const number = Number(numbered) || (
-    /(?:대본|원고|영상|링크|참고).{0,200}(?:숏\s*드라마|영상).{0,20}(?:만들|제작).{0,60}사진.{0,15}전에\s*멈춰/s.test(text) ? 1
-    : /기준\s*사진.{0,20}(?:만들어|생성해)/.test(text) ? 2
-    : /콘티.{0,30}견적/.test(text) ? 3
-    : amountPattern.test(text) ? 4
-    : /^합본\s*(?:만들어|해|진행해)/.test(text) ? 5
-    : /^검수\s*결과\s*[:：]/.test(text) ? 6
+    /(?:대본|원고|영상|링크|참고).{0,200}(?:숏\s*드라마|영상).{0,20}(?:만들|제작).{0,60}(?:사진|견적).{0,15}전에\s*멈춰/s.test(text) ? 1
+    : amountPattern.test(text) ? 2
     : 0);
   if (!number) return null;
   let detail = lessonDetail(number);
-  if (number === 4 && detail) {
+  if (number === 2 && detail) {
     // 「1번 컷만 7.5크레딧 승인」처럼 시연용으로 한 컷만 맡기는 요청
     const only = text.match(/(\d+)\s*번\s*컷만\s*/);
     const [, episode, model, credits] = text.replace(only?.[0] ?? '', '').match(amountPattern) ?? [];
     const values = { 회차: episode ? `${episode}화` : '현재 회차', 모델: model?.trim() || '작품에 지정한 영상 모델', 금액: credits };
     detail = credits ? detail.replace(/\[(회차|모델|금액)\]/g, (_, key) => values[key])
-      : '승인 금액이 없습니다. 영상을 제출하지 말고 현재 견적 합계와 4단계 승인 문장을 보여 준 뒤 기다려 주세요.';
-    if (credits && only) detail += `\n이번 요청은 ${only[1]}번 컷만 제출해 줘. 이 컷을 받아 재생 검수한 뒤 다른 컷은 제출하지 말고 멈춰 줘.`;
+      : '승인 금액이 없습니다. 사진이나 영상을 만들지 말고 전체 견적과 2단계 승인 문장을 보여 준 뒤 기다려 주세요.';
+    if (credits && only) detail += `\n이번 요청은 ${only[1]}번 컷만 제출해 줘. 이 컷을 받은 뒤 다른 컷은 제출하지 말고 멈춰 줘.`;
   }
-  if (number === 6 && detail) detail += '\n수강생이 보낸 검수 내용: ' + text + '\n적지 않은 칸은 미확인으로 기록해 줘.';
   return detail ? { number, detail } : null;
 }
 
@@ -61,12 +56,9 @@ export function nextLesson(project) {
   if (!existsSync(path)) return null;
   const memo = readText(path);
   const marked = requestField(memo, '다음 수업 단계');
-  // 예전 수업 메모에 번호가 든 제목만 있는 경우 그 번호를 이어서 쓴다.
-  const legacy = memo.match(/^#{2,6}[ \t]+[^\n]*?\b([2-6])\s*단계\s*문장/m);
-  const number = Number(marked || legacy?.[1]);
-  if (!Number.isInteger(number) || number < 2 || number > 6) return null;
-  const command = number === 4 ? undefined : lessonCommand(number);
-  return { number, command };
+  // 수업은 두 단계다. 1단계를 마치면 다음 단계 2(전체 한도 승인)를 기다리고, 2단계를 받으면 끝까지 만든다.
+  if (Number(marked) !== 2) return null;
+  return { number: 2 };
 }
 
 export function lessonModel(project) {
@@ -75,18 +67,36 @@ export function lessonModel(project) {
   const id = videoModel(request);
   const label = requestField(request, '영상\\s*모델');
   const readable = label?.replace(/\s*\([a-z0-9_.-]+\)\s*$/i, '');
-  return { id, name: readable && readable !== id ? readable : id === DEFAULT_VIDEO_MODEL ? 'Kling 4.0 Flash' : id };
+  return { id, name: readable && readable !== id ? readable : id === DEFAULT_VIDEO_MODEL ? DEFAULT_VIDEO_MODEL_NAME : id };
 }
 
 export function approvalCommand(episode, model, credits) {
-  const template = lessonCommand(4);
-  if (!template || !approvalFields.every(field => template.split(field).length === 2 && lessonDetail(4)?.includes(field))) {
-    throw new Error('수업 4단계 승인 문장 양식을 확인하세요.');
+  const template = lessonCommand(2);
+  if (!template || !approvalFields.every(field => template.split(field).length === 2 && lessonDetail(2)?.includes(field))) {
+    throw new Error('수업 2단계 승인 문장 양식을 확인하세요.');
   }
   if (!Number.isSafeInteger(episode) || episode < 1 || !model?.trim() || /[\r\n]/.test(model) ||
       typeof credits !== 'string' || !/^(?:0|[1-9]\d*)(?:\.\d{1,3})?$/.test(credits) ||
       !Number.isFinite(Number(credits))) throw new Error('회차, 영상 모델과 실제 견적 합계를 확인하세요.');
   return template.replace(/\[(회차|모델|금액)\]/g, (_, key) => ({ 회차: `${episode}화`, 모델: model, 금액: credits })[key]);
+}
+
+// 장면 목록 확인 때 한 번 보여 줄 전체 견적의 재료. 사진 장수와 예상 컷 수에 컷당 기본 길이를 곱해 견적한다.
+export function budgetPlan(project, { sessionImages = false } = {}) {
+  const read = file => existsSync(join(project, file)) ? readJson(join(project, file)) : {};
+  const cast = read('cast.json'), art = read('art.json'), reference = read('reference.json');
+  const images = sessionImages ? 0 : (cast.characters?.length ?? 0) + (art.scenes?.length ?? 0) + (art.props?.length ?? 0);
+  const summary = join(project, '작가실/확정대본/장면요약.md');
+  const estimate = existsSync(summary) && Number(readText(summary).match(/예상 컷 수\s*[:：]\s*(\d+)/)?.[1]);
+  const tidy = join(project, '작가실/확정대본/대본.md');
+  const source = existsSync(tidy) ? readText(tidy) : existsSync(join(project, 'source.txt')) ? readText(join(project, 'source.txt')) : '';
+  const cuts = Array.isArray(reference.cuts) ? reference.cuts.length : estimate || Math.max(1, sceneList(source).length * 2);
+  const request = existsSync(join(project, '제작요청.md')) ? readText(join(project, '제작요청.md')) : '';
+  const model = videoModel(request), resolution = videoResolution(request), cutSeconds = clipDuration(5);
+  return { images, cuts, cutSeconds, model, resolution,
+    next: `Higgsfield MCP의 balance로 잔액을 확인하고, ${images ? `estimate_image_cost로 기준 사진 1장 견적을 받아 ${images}장으로 곱하고, ` : ''}`
+      + `estimate_video_cost(model "${model}", ${resolution}, 9:16, duration ${cutSeconds})로 컷 1개 견적을 받아 예상 ${cuts}컷으로 곱한 뒤 재생성 여유 20%를 더해 `
+      + `사진·영상 전체 견적과 잔액을 한 번에 보여 주세요. 그다음 student.approvalTool에 회차·전체 견적을 넣어 나온 승인 문장을 text 코드 블록에 실으세요.` };
 }
 
 export function preparationSummary(project) {

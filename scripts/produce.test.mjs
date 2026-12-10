@@ -142,7 +142,7 @@ test('기존 회차의 교체 검토는 지정한 담당만 순서대로 호출�
   assert.equal(builder.dispatch, 'followup_task');
   assert.ok(builder.inputs.includes(directorReview));
   assert.ok(builder.inputs.some(file => file.endsWith('/클립표.md')));
-  assert.deepEqual(builder.optionalOutputs, ['배역음성.json']);
+  assert.equal(builder.optionalOutputs, undefined, '배역 음성 인계 파일을 요구하지 않는다');
   const [builderReview] = builder.outputs;
   write(builderReview, '판정: 확인\n4번 컷의 교체 데이터와 경계를 확인했습니다.');
   const resumed = advance();
@@ -208,7 +208,7 @@ test('대본 접수부터 요청 재개와 합본 전달까지', t => {
     const { crew } = advance();
     assert.equal(crew.task.role, role);
     assert.ok(crew.task.reviewChecklist.length > 0);
-    if (role === 'builder') assert.deepEqual(crew.task.optionalOutputs, ['배역음성.json']);
+    assert.equal(crew.task.optionalOutputs, undefined);
     for (const file of crew.task.outputs) {
       mkdirSync(dirname(path(file)), { recursive: true });
       writeFileSync(path(file), '나루터 두 자리');
@@ -232,12 +232,10 @@ test('대본 접수부터 요청 재개와 합본 전달까지', t => {
   copyFileSync(join(root, 'skills/novel-storyboard/references/test-fixtures/upstream/나루터-script.json'), path('script.json'));
   const afterScript = advance();
   assert.equal(afterScript.actor, 'agent');
-  assert.equal(afterScript.file, 'staging.json');
-  assert.equal(afterScript.announcement, '완료한 작업 · 대본 정리 / 다음 작업 · 장면별 인물 배치와 동선 정리');
+  assert.equal(afterScript.file, 'storyboard.json', '인물 배치 단계 없이 대본에서 바로 콘티로 간다');
   writeFileSync(path('제작요청.md'), '경로: Google Flow\n제작 범위: 대본만');
   assert.equal(advance().stage, '대본 완료');
   writeFileSync(path('제작요청.md'), '경로: 직접 생성(Seedance)\n장면 목록 확인: 완료');
-  copyFileSync(join(root, 'skills/novel-staging/examples/나루터-staging.json'), path('staging.json'));
   const boardStep = advance();
   assert.equal(boardStep.file, 'storyboard.json');
   assert.ok(boardStep.next.includes(promptFor('novel-storyboard')));
@@ -302,12 +300,12 @@ test('대본 접수부터 요청 재개와 합본 전달까지', t => {
   const savedBoard = readFileSync(path('storyboard.json'));
   rmSync(path('storyboard.json'));
   writeFileSync(path('제작요청.md'), '경로: Higgsfield');
-  assert.equal(advance().stage, '콘티 대조 준비', '외부 합본도 기존 제작 대본과 함께 받으면 콘티를 대조한다');
+  assert.equal(advance().stage, '완성', '이미 있는 합본은 검수 없이 그대로 전달한다');
   writeFileSync(path('storyboard.json'), savedBoard);
   for (const route of ['Google Flow', 'Higgsfield']) {
     rmSync(path('합본기록.json'), { force: true }); // 두 서비스에서 각각 처음 받은 회차를 대조한다.
     writeFileSync(path('제작요청.md'), '경로: ' + route);
-    assert.match(advance().next, /오디오 트랙이 없습니다/);
+    assert.equal(advance().stage, '완성');
   }
   rmSync(path('final.mp4'));
   writeFileSync(path('제작요청.md'), '경로: 직접 생성(Seedance)');
@@ -332,11 +330,8 @@ test('대본 접수부터 요청 재개와 합본 전달까지', t => {
   for (const scene of manifest.slice(1)) sampleClip(path(`clips/${scene.segment}.mp4`), scene.seconds);
   const review = advance();
   assert.equal(review.file, 'final.mp4');
-  assert.equal(review.stage, '검수 대기');
-  assert.ok(Math.abs(review.duration - total) < 1 / 24);
-  assert.deepEqual(review.pacingCues[0], { episode: 1, cut: 1, editCue: opening });
-  assert.match(review.checks.pacing, /pacingCues.*실제 시각/);
-  assert.match(review.checks.sound, /자막.*화면 중앙.*지정/);
+  assert.equal(review.stage, '완성', '받은 컷을 합치면 검수 없이 전달한다');
+  assert.ok(existsSync(path('final.mp4')));
 
   sampleClip(path('service-export.mp4'), total, 'yellow');
   rmSync(path('final.mp4'));
@@ -357,7 +352,7 @@ test('대본 접수부터 요청 재개와 합본 전달까지', t => {
   const delivery = advance();
   assert.equal(delivery.stage, '회차 대조');
   writeFileSync(path(delivery.file), JSON.stringify(delivery.confirmation));
-  assert.equal(advance().stage, '검수 대기');
+  assert.equal(advance().stage, '완성');
   rmSync(path(hf.file));
   rmSync(path(hf.job));
   const uploadPath = path('production/higgsfield/script.txt');

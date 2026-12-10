@@ -5,7 +5,6 @@ import { join, relative, resolve } from 'node:path';
 import { lessonModel, lessonRequest, nextLesson } from '../scripts/student-lesson.mjs';
 
 const footer = '**다음에 할 일** ·';
-const label = /다음에\s*할\s*일/g;
 // Claude Code는 CLAUDE_PLUGIN_ROOT만, Codex는 PLUGIN_ROOT를 훅 환경에 넣는다.
 export const claudeCode = Boolean(process.env.CLAUDE_PLUGIN_ROOT) && !process.env.PLUGIN_ROOT;
 const claudeCrew = '새 제작: 원문을 작품 폴더에 보존하고 scripts/produce.mjs를 실행하세요. crew.task가 나오면 작가 → 감독 → 구현 담당을 한 번씩 Agent 도구의 subagent_type ai-drama-kit:drama-writer·drama-director·drama-builder로 호출하고 crew.task JSON과 플러그인 폴더만 넘기세요. crew.warnings는 되돌리지 않습니다.';
@@ -36,21 +35,16 @@ function dispatchedInTranscript(path, role) {
   } catch { return false; }
 }
 const resumeWork = '기존 작품의 제작요청.md, progress.json과 접수 기록부터 읽고 남은 작업을 이어가세요.';
-const lessonWork = '수업 상태는 작품의 수업메모.md에 다음 수업 단계: N으로 기록하세요. 1단계 작업은 2, 사진 요청은 3, 견적은 4, 한도 승인과 수신은 5로 기록한 뒤 제작 명령을 실행하세요. 5단계 합본 요청이 오면 6으로 업데이트하세요. 응답에서 따옴표나 괄호로 시작하거나 끝나는 어절은 굵게 표시하지 마세요.';
+const lessonWork = '수업 상태는 작품의 수업메모.md에 다음 수업 단계: N으로 기록하세요. 1단계 작업은 2로, 2단계 한도 승인을 받으면 3으로 기록한 뒤 제작 명령을 실행하세요.';
 const lessonHeadings = ['개요', '배역', '장소', '소품', '기준 사진 프롬프트'];
 
 function lessonReply(state, reply) {
   const codeBlocks = [...reply.matchAll(/^`{3}text[ \t]*\r?\n([\s\S]*?)\r?\n^`{3}[ \t]*$/gm)].map(match => match[1].replace(/\r\n/g, '\n'));
-  if (state.lessonCommand && !codeBlocks.includes(state.lessonCommand)) return '제작 명령이 반환한 student.lessonCommand를 text 코드 블록에 원문 그대로 넣으세요.';
   if (state.approvalCommand && !codeBlocks.includes(state.approvalCommand)) return '승인 문장 도구의 출력 전문을 text 코드 블록에 원문 그대로 넣으세요.';
-  const prose = reply.replace(/^`{3}[^\n]*\n[\s\S]*?^`{3}[^\n]*$/gm, '').replace(/`[^`\n]+`/g, '');
   if (state.preparation && !lessonHeadings.every(heading => {
     const section = reply.split(new RegExp(`^### ${heading}[ \\t]*$`, 'm'))[1]?.split(/^### /m)[0];
     return section?.trim().length > 0;
   })) return 'student.preparation의 개요·배역·장소·소품·기준 사진 프롬프트를 채팅 본문에 표시하세요.';
-  if ([...prose.matchAll(/\*\*([^*\n]+)\*\*/g)].some(([, part]) => /^[“”"'‘’〈〉《》()[\]{}]|[“”"'‘’〈〉《》()[\]{}]$/u.test(part.trim()))) {
-    return '따옴표나 괄호로 시작하거나 끝나는 구간의 굵은 표시를 평문으로 고치세요.';
-  }
 }
 const resumeOrder = /^(?:AI\s*숏드라마\s*제작\s*키트로\s*)?(?:(?:같은|이)\s*(?:작품|회차)(?:을|를)?\s*)?(?:이어서\s*(?:만들어|해|진행해)|계속\s*(?:만들어|해|진행해)?|재개\s*(?:해)?|이어서|ㄱㄱ)[ \t]*(?:줘|주세요)?(?:[.!?。！？](?=\s|$)|\s*$|\r?\n|[ \t]+(?:output[\\/]|작품\s*폴더))/i;
 
@@ -156,10 +150,6 @@ function run(input) {
   }
 
   if (state.exempt || (state.turn && turn && state.turn !== turn)) return;
-  if (event === 'PreToolUse' && state.lesson && /^mcp__[^\s]*higgsfield[^\s]*__show_generations$/i.test(input.tool_name ?? '')) {
-    return { hookSpecificOutput: { hookEventName: event, permissionDecision: 'deny',
-      permissionDecisionReason: '계정 전체 위젯에는 다른 작품이 나타납니다. 이번 작품·회차 폴더로 제한한 list_project_assets 또는 확인된 작업 ID의 jobs_wait를 사용하세요.' } };
-  }
   if (event === 'PostToolUse' && agentTools.test(input.tool_name ?? '')) {
     // 역할 에이전트를 호출했으면 Stop 훅이 그 결과를 기다리는 응답을 막지 않는다.
     const type = tool?.subagent_type ?? tool?.agent_type;
@@ -184,16 +174,15 @@ function run(input) {
       ? `${roles[pendingRole]} crew.task: 기존 담당자를 ${claudeCode ? 'SendMessage' : 'followup_task'}로 이어서 호출하세요(없으면 같은 역할만 새로).`
       : `${roles[pendingRole]} crew.task: 이 턴에 ${claudeCode ? `Agent 도구로 ai-drama-kit:drama-${pendingRole}를` : 'spawn_agent로 해당 담당자를'} 호출하세요.`);
     const lessonContext = [
-      result?.student?.lessonCommand && 'student.lessonCommand를 text 코드 블록에 원문 그대로 실으세요.',
       result?.student?.preparation && 'student.preparation의 다섯 항목과 프롬프트 예시를 본문에 표시하세요.',
-      result?.student?.approvalTool && '컷별 견적 확인 뒤 student.approvalTool을 실행하고 출력 전문을 text 코드 블록에 넣으세요.',
+      result?.student?.approvalTool && '전체 견적을 확인한 뒤 student.approvalTool을 실행하고 출력 전문을 text 코드 블록에 넣으세요.',
     ];
     // 같은 결과로 제작 명령을 다시 실행해도 같은 안내를 또 주입하지 않는다.
     const context = [dispatch, ...lessonContext].filter(Boolean).join('\n') || (producing && result ? '' : guidance);
     const repeated = Boolean(context) && state.lastContext === context;
     save({ ...state, turn, active: true, hasProduction: true, needsFollowup: state.needsFollowup && !result?.crew?.followup,
       lesson: state.lesson || (typeof result?.project === 'string' && Boolean(nextLesson(result.project))),
-      lessonCommand: result?.student?.lessonCommand, preparation: Boolean(result?.student?.preparation),
+      preparation: Boolean(result?.student?.preparation),
       pendingRole: result?.stage ? pendingRole : state.pendingRole, dispatched: false, waitNotified: false, lastBlock: undefined,
       lastContext: context || state.lastContext });
     if (!context || repeated) return;
@@ -205,10 +194,7 @@ function run(input) {
   if (!reply) return;
   const issue = lessonReply(state, reply);
   if (issue) return { decision: 'block', reason: issue };
-  const last = reply.split(/\r?\n/).at(-1).trim();
-  const footerDone = last.startsWith(footer + ' ') && last.length > footer.length + 1 && reply.match(label)?.length === 1;
-  const footerReason = guidance + ' 마지막 줄만 보완하고 끝낸 작업은 재실행하지 마세요.';
-  // 같은 사유로는 연속해서 막지 않는다. 통과한 응답이 있으면 다시 안내할 수 있다.
+  // 마지막 줄(다음에 할 일)은 안내만 하고 막지 않는다. 같은 사유로는 연속해서 막지 않는다.
   const block = (reason, extra) => {
     if (state.lastBlock === reason) return;
     save({ ...state, ...extra, lastBlock: reason });
@@ -217,18 +203,12 @@ function run(input) {
   const pending = Object.hasOwn(roles, state.pendingRole);
   if (pending || state.needsFollowup) {
     // 하위 담당자를 이미 불렀거나 한 번 안내했으면 결과를 기다리는 응답을 반복해서 막지 않는다.
-    if (state.dispatched || state.waitNotified || dispatchedInTranscript(input.transcript_path, state.pendingRole)) {
-      return footerDone ? undefined : block(footerReason, { dispatched: true });
-    }
+    if (state.dispatched || state.waitNotified || dispatchedInTranscript(input.transcript_path, state.pendingRole)) return;
     return block(state.needsFollowup
       ? '수정 요청의 담당 재검토가 아직 없습니다. 역할과 범위를 기록하고 crew.task를 수행하세요.'
       : `${roles[state.pendingRole]} 작업이 남았습니다. 호출 전이면 crew.task를 수행하고, 이미 호출했으면 결과를 기다리세요.`, { waitNotified: true });
   }
-  if (footerDone) {
-    if (state.lastBlock) save({ ...state, lastBlock: undefined });
-    return;
-  }
-  return block(footerReason);
+  if (state.lastBlock) save({ ...state, lastBlock: undefined });
 }
 
 try {

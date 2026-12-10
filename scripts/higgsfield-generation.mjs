@@ -134,7 +134,7 @@ function creditUnits(value) {
   return Number.isSafeInteger(units) ? units : null;
 }
 
-export function higgsfieldGeneration(project, { receipt, cuts, resolution, creditLimit, confirmedCuts = [], localCuts = [] }) {
+export function higgsfieldGeneration(project, { receipt, cuts, resolution, creditLimit, spentCredits, confirmedCuts = [], localCuts = [] }) {
   const folder = historyFolder(project, receipt.unit, receipt.projectUrl);
   const rows = receiptCuts(receipt, cuts);
   const { revision, data } = observe(folder, receipt, rows, confirmedCuts);
@@ -164,7 +164,9 @@ export function higgsfieldGeneration(project, { receipt, cuts, resolution, credi
     }
   }
   const limit = creditUnits(creditLimit);
-  const reserved = data.reservedCreditUnits ?? 0;
+  // 사진에 쓴 크레딧과 선점한 컷 견적을 합쳐 승인한 전체 한도를 넘지 않게 한다.
+  const spent = creditUnits(spentCredits) ?? 0;
+  const reserved = (data.reservedCreditUnits ?? 0) + spent;
   const budget = creditLimit === undefined ? undefined : {
     limit: limit === null ? null : limit / 1000,
     reserved: reserved / 1000,
@@ -172,7 +174,7 @@ export function higgsfieldGeneration(project, { receipt, cuts, resolution, credi
   };
   const mode = eligibleCuts.length ? (budget?.limit === null ? 'budget' : 'remaining') : unknownCuts.length ? 'verify' : 'wait';
   const next = {
-    budget: '이번 회차에서 추가 생성에 쓸 크레딧 한도를 채팅에 알려 주세요.',
+    budget: '사진과 영상을 모두 만드는 데 쓸 전체 생성 한도를 채팅에 알려 주세요.',
     remaining: budget
       ? `미접수 ${eligibleCuts[0]}번 컷의 ${resolution} 설정과 표시 크레딧을 확인하세요. 남은 한도는 ${budget.remaining}크레딧입니다.`
       : `미접수로 확인한 ${eligibleCuts.join(', ')}번 컷을 콘티 번호순으로 한 컷씩 생성하세요. 각 컷의 화면 비율, ${resolution}, 크레딧을 확인하고 작업 ID를 기록하세요.`,
@@ -184,8 +186,12 @@ export function higgsfieldGeneration(project, { receipt, cuts, resolution, credi
 }
 
 // CLI는 제작 진입점에서 원문·콘티·프로젝트·판본·이미 수신한 파일을 다시 대조한 다음 선점한다.
+// "1,2,3"처럼 여러 컷을 한 번에 선점할 수 있다. 견적 합계가 남은 한도를 넘으면 한 컷도 선점하지 않는다.
 function claim(project, target, version, projectUrl, credits, video, seconds, mcp = false) {
-  if (!/^[1-9]\d*$/.test(target)) throw new Error('지금 제출할 미접수 컷 번호 하나를 지정하세요.');
+  if (!/^[1-9]\d*(?:,[1-9]\d*)*$/.test(target)) throw new Error('지금 제출할 미접수 컷 번호를 1,2,3처럼 지정하세요.');
+  const cuts = target.split(',').map(Number);
+  if (new Set(cuts).size !== cuts.length) throw new Error('같은 컷 번호를 두 번 지정했습니다.');
+  if (cuts.length > 1 && video !== undefined) throw new Error('앞 컷에 잇는 컷은 한 컷씩 선점하세요.');
   const producer = fileURLToPath(new URL('./produce.mjs', import.meta.url));
   const step = JSON.parse(execFileSync(process.execPath, [producer, project, mcp ? '--higgsfield-mcp' : '--browser-input'],
     { encoding: 'utf8', windowsHide: true, maxBuffer: 16 * 1024 * 1024 }));
@@ -198,32 +204,41 @@ function claim(project, target, version, projectUrl, credits, video, seconds, mc
       || generation.projectUrl !== higgsfieldProjectUrl(projectUrl)) {
     throw new Error('현재 회차의 판본과 미접수 컷을 다시 확인하세요.');
   }
-  const cut = Number(target);
-  if (!generation.eligibleCuts.includes(cut)) {
-    throw new Error('미접수로 확인된 컷 번호를 지정하세요.');
-  }
+  const missing = cuts.find(cut => !generation.eligibleCuts.includes(cut));
+  if (missing) throw new Error(`${missing}번 컷은 미접수로 확인된 컷이 아닙니다. 미접수 컷 번호를 지정하세요.`);
   const folder = historyFolder(project, unit, generation.projectUrl);
   const { revision, data } = readHistory(folder);
   if (revision !== generation.revision) throw new Error('다른 제출 기록이 추가되었습니다. 현재 컷 상태를 다시 확인하세요.');
-  const units = creditUnits(credits);
+  const quotes = credits === undefined ? [] : cuts.length > 1 ? credits.split(',') : [credits];
+  if (credits !== undefined && quotes.length !== cuts.length) throw new Error('컷 순서대로 견적 크레딧을 쉼표로 하나씩 지정하세요.');
+  const units = quotes.map(creditUnits);
   if (generation.budget) {
-    if (generation.budget.limit === null) throw new Error('이번 회차의 생성 크레딧 한도를 먼저 제작요청.md의 생성 한도에 기록하세요.');
-    if (units === null) throw new Error('제출 화면에 표시된 이 컷의 크레딧을 숫자로 지정하세요.');
-    if (units > Math.round(generation.budget.remaining * 1000)) {
-      throw new Error(`${target}번 컷의 ${credits}크레딧이 남은 한도 ${generation.budget.remaining}크레딧을 넘습니다.`
-        + (mcp ? ' 제출하지 말고 사용자에게 이 컷의 견적과 남은 한도를 알려 한도를 늘릴지 물으세요. 늘리면 제작요청.md의 생성 한도를 고친 뒤 다시 선점하세요.' : ''));
+    if (generation.budget.limit === null) throw new Error('승인받은 전체 생성 한도를 먼저 제작요청.md의 생성 한도에 기록하세요.');
+    if (!units.length || units.some(value => value === null)) throw new Error('컷마다 견적 크레딧을 숫자로 지정하세요.');
+    const total = units.reduce((sum, value) => sum + value, 0);
+    if (total > Math.round(generation.budget.remaining * 1000)) {
+      throw new Error(`${target}번 컷의 견적 합계 ${total / 1000}크레딧이 남은 한도 ${generation.budget.remaining}크레딧을 넘습니다.`
+        + (mcp ? ' 제출하지 말고 사용자에게 남은 컷의 견적과 남은 한도를 알려 한도를 늘릴지 물으세요. 늘리면 제작요청.md의 생성 한도를 고친 뒤 다시 선점하세요.' : ''));
     }
     // 접수 여부가 불확실한 시도도 합계에 남겨 재개 중 중복 차감을 방지한다.
-    data.reservedCreditUnits = (data.reservedCreditUnits ?? 0) + units;
+    data.reservedCreditUnits = (data.reservedCreditUnits ?? 0) + total;
   } else if (credits !== undefined) {
-    throw new Error(mcp ? '제작요청.md에 이번 회차의 생성 한도를 먼저 기록하세요.' : '크레딧 한도로 생성하려면 작품의 제작 모드를 자동으로 기록하세요.');
+    throw new Error(mcp ? '제작요청.md에 승인받은 생성 한도를 먼저 기록하세요.' : '크레딧 한도로 생성하려면 작품의 제작 모드를 자동으로 기록하세요.');
   }
-  const input = cutInput(project, Number(unit.slice(1)), cut, video, seconds);
-  const id = randomUUID();
-  data.claims[cut] = { id, version, ...(input.voices && { voices: input.voices }), ...(generation.budget && { credits: units / 1000 }) };
+  const claims = cuts.map((cut, i) => {
+    const input = cutInput(project, Number(unit.slice(1)), cut, video, seconds);
+    const id = randomUUID();
+    const credit = generation.budget ? { credits: units[i] / 1000 } : {};
+    data.claims[cut] = { id, version, ...credit };
+    return { cut, id, input, ...credit };
+  });
   if (!appendHistory(folder, revision, data)) throw new Error('다른 제출이 먼저 기록되었습니다. 기존 접수 상태를 확인하세요.');
-  return { id, unit, version, input, projectUrl: generation.projectUrl, resolution: generation.resolution, cuts: [cut],
-    ...(generation.budget && { credits: units / 1000 }) };
+  const common = { unit, version, projectUrl: generation.projectUrl, resolution: generation.resolution, cuts };
+  if (claims.length === 1) {
+    const [{ cut, ...only }] = claims;
+    return { ...only, ...common };
+  }
+  return { ...common, claims };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -236,7 +251,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     if (previous.length && previous.length !== 3) throw new Error('--previous 뒤에 앞 영상과 시각(초)을 지정하세요.');
     const [project, command, target, version, projectUrl, credits, ...extra] = args;
     if (!project || command !== 'claim' || !target || !version || !projectUrl || extra.length) {
-      throw new Error('사용법: node scripts/higgsfield-generation.mjs "<작품 폴더>" claim 컷번호 판본ID "<프로젝트 URL>" [표시 크레딧] [--mcp] [--previous 앞영상 시각]');
+      throw new Error('사용법: node scripts/higgsfield-generation.mjs "<작품 폴더>" claim 컷번호[,컷번호...] 판본ID "<프로젝트 URL>" [견적 크레딧[,견적...]] [--mcp] [--previous 앞영상 시각]');
     }
     console.log(JSON.stringify(claim(resolve(project), target, version, projectUrl, credits, previous[1], previous[2], mcpFlag !== -1)));
   } catch (error) {

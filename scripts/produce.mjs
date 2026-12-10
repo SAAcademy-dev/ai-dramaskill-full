@@ -3,14 +3,13 @@ import { closeSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, 
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { clipDialogueIssue, editRangeIssue, joinClips, probe } from './join-clips.mjs';
-import { reviewFinal } from './final-review.mjs';
-import { cutPlan, fileHash, flowReviewFiles, projectJson } from './review-inputs.mjs';
+import { editRangeIssue, joinClips, probe } from './join-clips.mjs';
+import { cutPlan, deliverFinal, fileHash, projectJson } from './review-inputs.mjs';
 import { advanceReference, compareToReference, findReferenceVideo } from './reference.mjs';
-import { advanceHiggsfield, announceHiggsfield, higgsfieldEpisode, higgsfieldFinalStep, higgsfieldHandoffState, higgsfieldInputOnly, higgsfieldReviewFiles, higgsfieldUsesMcp } from './higgsfield.mjs';
+import { advanceHiggsfield, announceHiggsfield, higgsfieldEpisode, higgsfieldFinalStep, higgsfieldHandoffState, higgsfieldInputOnly, higgsfieldUsesMcp } from './higgsfield.mjs';
 import { pendingImages, photoDestination, readRegistration, registerImages, registrationFile, registrationProject } from './image-step.mjs';
 import { prepareImages } from './generate-images.mjs';
-import { decodeText, isFileAccessDenied, readJson, readingFile, readText, requestField, DEFAULT_VIDEO_MODEL, videoResolution } from './project-files.mjs';
+import { clipDuration, decodeText, isFileAccessDenied, readJson, readingFile, readText, requestField, DEFAULT_VIDEO_MODEL, videoResolution } from './project-files.mjs';
 import { receiveSource } from './source-input.mjs';
 import { checkSource } from './source-check.mjs';
 import { loadConfig } from '../skills/character-refs/scripts/models.mjs';
@@ -18,11 +17,11 @@ import { slug } from '../skills/novel-art/scripts/novel-art.mjs';
 import { renderMarkdown, validateScript } from '../skills/novel-script/scripts/novel-script.mjs';
 import { writersRoom, writerStages } from './writers-room.mjs';
 import { confirmedCrew, confirmedScript, crewDisabled, lightFolder, productionFollowup, sourceCrew } from './writers-crew.mjs';
-import { lessonModel, nextLesson, preparationSummary } from './student-lesson.mjs';
-import { studentSpeech } from './student-speech.mjs';
+import { budgetPlan, lessonModel, nextLesson, preparationSummary } from './student-lesson.mjs';
 
 import { flowEpisode, inspectFlowCards, compareFlowPlan } from './flow-production.mjs';
 import { inbox } from './higgsfield-media.mjs';
+import { cutInput } from './higgsfield-cut-input.mjs';
 import { HIGGSFIELD_VIDEO, higgsfieldVideoDestination } from '../skills/novel-storyboard/scripts/handoff.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -32,7 +31,6 @@ const stages = [
   ['cast.json', '인물 설정', '배역과 인물별 기준 이미지 프롬프트를 작성하세요.'],
   ['art.json', '장소와 소품 설정', '장소와 소품별 기준 이미지 프롬프트를 작성하세요.'],
   ['script.json', '대본 정리', { skill: 'novel-script' }],
-  ['staging.json', '장면별 인물 배치와 동선 정리', '장면마다 인물 위치와 동선을 정리하세요.'],
   ['storyboard.json', '컷별 콘티 작성', { skill: 'novel-storyboard' }],
 ];
 
@@ -45,7 +43,8 @@ function projectRoute(project, request) {
     return null;
   }
   // 예전 ZIP에서 시작한 작품은 저장한 경로와 접수 자료를 먼저 확인한다.
-  const saved = projectJson(project, '합본기록.json')?.inputs?.route ?? projectJson(project, 'progress.json')?.route;
+  const record = projectJson(project, '합본기록.json');
+  const saved = record?.route ?? record?.inputs?.route ?? projectJson(project, 'progress.json')?.route;
   if (['flow', 'higgsfield', 'other'].includes(saved)) return saved;
   if (existsSync(join(project, 'image-registration-flow.json')) || existsSync(join(project, 'clips/flow'))) return 'flow';
   if (existsSync(join(project, 'production/seedance-manifest.json'))) return 'other';
@@ -71,7 +70,6 @@ function briefStage(project, file, title) {
       const ctx = { outline: readJson(join(project, 'outline.json')), art: readJson(join(project, 'art.json')) };
       return readingFile(project, '촬영-대본', renderMarkdown(doc, ctx));
     }
-    case 'staging.json': rows = (doc.locations ?? []).map(l => l.name + ' · ' + (l.items ?? []).map(i => i.name).join(', ')); break;
     default: return;
   }
   return readingFile(project, title, ['# ' + (doc.source || '') + ' ' + title, '', ...rows.filter(Boolean)].join('\n\n') + '\n');
@@ -121,7 +119,6 @@ const isCreateVideo = step => step?.destination === higgsfieldVideoDestination |
 const mcpLocalStages = new Set(['대본 선택', '대본 대조', '콘티 대조 준비', '회차 대조', '클립 대조', '클립 편집', '수신 파일 선택',
   '기존 합본 보관', '수정 필요', '합본 판본 대조']);
 const historyLookup = 'Higgsfield MCP의 show_generations를 type "video", only_completed false로 호출하고 next_cursor가 null이 될 때까지 모든 페이지를 조회하세요';
-const lessonHistoryLookup = '계정 전체 show_generations 위젯을 열지 마세요. 이 작품·회차에 연결한 workspace_id, project_id, folder_id로 list_project_assets의 모든 페이지를 확인하고 get_project_asset_prompt로 원문을 읽으세요. 다른 경로의 기존 접수 가능성이 남거나 조회 범위를 확인할 수 없으면 해당 컷을 보류하세요';
 
 function setRequestLine(project, label, value) {
   const file = join(project, '제작요청.md');
@@ -154,67 +151,71 @@ function mcpLogin(step) {
     next: `Higgsfield에 로그인한 뒤(Codex는 터미널에서 codex mcp login higgsfield, Claude Code는 채팅에서 /mcp) 새 세션에서 “${mcpResume}”라고 보내 주세요.` };
 }
 
-function mcpGeneration(step, project, lesson) {
+function mcpGeneration(step, project) {
   const { mode, eligibleCuts, unknownCuts, failedCuts, resolution, budget, projectUrl } = step.generation;
   const job = step.job;
   const download = `Higgsfield MCP의 jobs_wait(작업마다 index와 job_id, timeout_seconds 15 이하, 한 번에 12개까지)로 접수한 컷의 상태를 확인하고, 완료된 결과 MP4를 ${inbox}/<두 자리 컷 번호>.mp4로 내려받아 ${job}의 해당 행 status를 "ready"로 바꾼 뒤 같은 제작 명령을 다시 실행하세요. failed·nsfw·ip_detected로 끝난 컷은 그 행의 status를 그 값으로 바꿔 기록하세요.`;
-  // 앞 컷 결과가 필요한 컷만 기다린다. 나머지 미접수 컷은 한 번에 견적·선점·제출하고 작업을 함께 기다린다.
+  // 콘티가 앞 컷 연결을 명시한 컷만 앞 결과를 기다린다. 나머지 미접수 컷은 한 번에 견적·선점·제출하고 함께 기다린다.
   const previousOf = cut => step.cutShots?.find(s => s.cut === cut)?.previousCut;
   const clipOf = cut => `${inbox}/${String(cut).padStart(2, '0')}.mp4`;
   const submittable = eligibleCuts.filter(cut => !previousOf(cut) || existsSync(join(project, clipOf(previousOf(cut)))));
   const blocked = eligibleCuts.filter(cut => !submittable.includes(cut));
   if (mode === 'remaining' && !submittable.length) {
     const cut = blocked[0], previous = previousOf(cut);
-    const next = `${cut}번 컷은 ${previous}번 컷의 실제 마지막 화면에서 이어집니다. ${previous}번 컷 결과를 먼저 받아 ${clipOf(previous)}로 저장한 뒤 같은 명령을 다시 실행하세요. ${download}`;
+    const next = `${cut}번 컷은 콘티에서 ${previous}번 컷의 마지막 화면에 잇도록 지정했습니다. ${previous}번 컷 결과를 먼저 받아 ${clipOf(previous)}로 저장한 뒤 같은 명령을 다시 실행하세요. ${download}`;
     return { next, generation: { ...step.generation, next } };
   }
   if (mode === 'remaining' && budget && !(budget.remaining > 0)) {
-    const agentNext = `Higgsfield MCP의 estimate_video_cost로 남은 ${eligibleCuts.join(', ')}번 컷의 ${resolution} 견적을 보여 주고, 사용자가 늘린 한도를 제작요청.md의 "생성 한도:"에 기록하세요.`;
-    return { actor: 'user', next: `이번 회차의 생성 한도 ${budget.limit}크레딧을 모두 썼습니다. 남은 ${eligibleCuts.length}개 컷을 만들려면 늘릴 한도를 채팅에 알려 주세요.`,
+    const agentNext = `Higgsfield MCP의 estimate_video_cost로 남은 ${eligibleCuts.join(', ')}번 컷의 ${resolution} 견적을 보여 주고, 사용자가 늘린 전체 한도를 제작요청.md의 "생성 한도:"에 기록하세요.`;
+    return { actor: 'user', next: `승인한 생성 한도 ${budget.limit}크레딧을 모두 썼습니다. 남은 ${eligibleCuts.length}개 컷을 만들려면 늘릴 한도를 채팅에 알려 주세요.`,
       generation: { ...step.generation, next: agentNext } };
   }
-  const claimOf = cut => `node "${join(root, 'scripts/higgsfield-generation.mjs')}" "${project}" claim ${cut} "${step.receiptExpected?.version}" "${projectUrl}" <견적 크레딧> --mcp`
-    + (previousOf(cut) ? ` --previous "${join(project, clipOf(previousOf(cut)))}" <앞 컷에서 이어 쓸 마지막 프레임 시각(초)>` : '');
+  const model = step.videoModel ?? DEFAULT_VIDEO_MODEL;
+  const claimScript = `node "${join(root, 'scripts/higgsfield-generation.mjs')}" "${project}" claim`;
+  const version = step.receiptExpected?.version;
+  // 컷마다 견적에 넣을 값을 모두 담는다. 프롬프트와 참조는 판본 해시로 묶여 있어 선점 뒤 다시 대조하지 않는다.
   const batch = mode === 'remaining' ? submittable.map(cut => {
     const seconds = step.cutShots?.find(s => s.cut === cut)?.seconds;
-    return { cut, ...(seconds && { duration: Math.ceil(seconds) }), ...(previousOf(cut) && { previousCut: previousOf(cut) }),
-      ...(failedCuts?.includes(cut) && { retry: true }), claim: claimOf(cut) };
+    const previous = previousOf(cut);
+    const input = previous ? null : cutInput(project, step.episode, cut);
+    return { cut, ...(seconds && { duration: clipDuration(seconds) }), ...(previous && { previousCut: previous }),
+      ...(failedCuts?.includes(cut) && { retry: true }),
+      ...(input && { prompt: input.prompt, references: input.references, ...(input.uploads && { uploads: input.uploads }) }),
+      ...(previous && { claim: `${claimScript} ${cut} "${version}" "${projectUrl}" <견적 크레딧> --mcp --previous "${join(project, clipOf(previous))}" <앞 컷에서 이어 쓸 마지막 프레임 시각(초)>` }) };
   }) : [];
-  const folder = lesson ? '견적은 회차 폴더를 params.folder_id로 지정하세요. ' : '';
-  const direction = lesson && batch.some(item => item.previousCut) ? '이어지는 컷은 감독이 앞 영상의 화면·화자·대사와 실제 연결 프레임을 확인한 뒤 진행하세요. ' : '';
+  const together = batch.filter(item => !item.previousCut);
+  const claim = together.length ? `${claimScript} ${together.map(item => item.cut).join(',')} "${version}" "${projectUrl}" <컷 순서대로 견적 크레딧을 쉼표로> --mcp` : undefined;
+  const params = `model "${model}"${model === DEFAULT_VIDEO_MODEL ? ', mode "omni_reference", 참조 사진 role "image_references", generate_audio true' : ''}, aspect_ratio "9:16", ${resolution}, prompt·duration은 generation.batch의 값`;
   const retry = batch.some(item => item.retry) ? `${batch.filter(item => item.retry).map(item => item.cut).join(', ')}번 컷은 이전 작업이 실패해 새 견적으로 다시 제출합니다. ` : '';
   const waiting = blocked.length ? `${blocked.join(', ')}번 컷은 앞 컷 결과 MP4를 받은 뒤 다음 실행에서 안내합니다. ` : '';
-  const one = batch.length === 1 ? batch[0] : null;
-  const model = step.videoModel ?? DEFAULT_VIDEO_MODEL;
   const agentNext = {
-    budget: `${folder}Higgsfield MCP의 estimate_video_cost(model "${step.videoModel ?? DEFAULT_VIDEO_MODEL}")로 미접수 ${eligibleCuts.join(', ')}번 컷의 ${resolution} 예상 크레딧과 합계를 보여 주고, 사용자가 정한 한도를 제작요청.md의 "생성 한도:"에 기록하세요.`,
-    remaining: `${one ? `${one.cut}번 컷을` : `제출할 수 있는 ${batch.map(item => item.cut).join(', ')}번 컷을 한 번에`} 진행하세요. ${waiting}${direction}${folder}${retry}`
-      + `컷마다 컷 입력(scripts/higgsfield-cut-input.mjs)의 input.references만 참조로 씁니다(여러 칸 시트는 대표 칸으로 잘려 있음). input.uploads에 mediaId가 있으면 재사용하고, 없는 사진만 media_upload → PUT → media_confirm(type "image")으로 올린 뒤 higgsfield-mcp-cache.mjs media로 ID를 저장하고, `
-      + `estimate_video_cost(model "${model}"${model === DEFAULT_VIDEO_MODEL ? ', mode "reference-to-video", 참조 사진 role "image_references"' : ''}, 9:16${one?.duration ? `, duration ${one.duration}` : ', duration은 generation.batch의 값'}, ${resolution})로 견적과 quote_ref를 받은 뒤 `
-      + `${one ? one.claim : 'generation.batch의 선점 명령(claim)'}을 실행하세요${one ? '' : '. 선점 명령은 한 번에 하나씩 차례로 실행하고, 거부된 컷은 제출하지 마세요'}. `
-      + `반환된 input.prompt가 견적의 params.prompt와 한 글자도 다르지 않은 컷만 ${one ? 'generate_video에 params {"ref": quote_ref}로' : 'generate_video_batch의 requests에 { "index": <컷번호>, "params": {"ref": quote_ref} }로 모아(한 번에 12개까지)'} 한 번만 제출하세요${budget ? `(남은 한도 ${budget.remaining}크레딧, 선점한 견적의 합계가 이를 넘으면 선점이 거부되니 제출하지 말고 사용자에게 한도를 물으세요)` : ''}. `
-      + `반환된 작업 ID를 ${job}의 cuts에 { "cut": <컷번호>, "status": "submitted", "provider": "mcp", "requestId": "<작업 ID>" }로 바로 기록하세요. `
-      + (one ? '' : '응답이 끊기거나 일부만 접수되면 받은 작업 ID만 기록하고 나머지는 접수 이력부터 확인하세요. 렌더링 완료를 기다리며 컷을 하나씩 제출하지 마세요. ')
-      + `${one ? '' : '모든 컷을 제출한 뒤 '}jobs_wait에 기록한 작업을 함께 넘겨 기다리고, 끝난 컷부터 MP4를 ${inbox}/<두 자리 컷 번호>.mp4로 받아 status를 "ready"로 바꾼 뒤(failed·nsfw·ip_detected는 그 값으로) 같은 명령을 다시 실행하세요.`,
-    verify: `${lesson ? lessonHistoryLookup : historyLookup}. ${unknownCuts.join(', ')}번 컷의 접수 여부를 실제 프롬프트가 확인표와 정확히 같은 생성으로 대조해 ${job}의 cuts에 기록하세요. 접수가 확인되지 않으면 다시 제출하지 말고 사용자에게 알리세요.`,
+    budget: `Higgsfield MCP의 balance로 잔액을, estimate_video_cost(model "${model}")로 미접수 ${eligibleCuts.join(', ')}번 컷의 ${resolution} 예상 크레딧을 확인해 합계를 한 번 보여 주고, 사용자가 승인한 전체 한도를 제작요청.md의 "생성 한도:"에 기록하세요.`,
+    remaining: `generation.batch의 ${batch.map(item => item.cut).join(', ')}번 컷을 한 번에 진행하세요. ${waiting}${retry}`
+      + `참조 사진은 batch의 references만 씁니다. uploads에 mediaId가 있으면 재사용하고, 없는 사진만 media_upload → PUT → media_confirm(type "image")으로 올린 뒤 higgsfield-mcp-cache.mjs media로 ID를 저장하세요. `
+      + `컷마다 estimate_video_cost(${params})로 견적과 quote_ref를 받고, `
+      + (claim ? `선점 명령 한 번(${claim})으로 모든 컷을 함께 선점하세요` : 'batch의 선점 명령(claim)을 실행하세요')
+      + `${budget ? `(남은 한도 ${budget.remaining}크레딧. 합계가 넘으면 선점이 거부되니 제출하지 말고 사용자에게 한도를 물으세요)` : ''}. `
+      + `선점한 컷을 generate_video_batch의 requests에 { "index": <컷번호>, "params": {"ref": quote_ref} }로 모아(한 번에 12개까지) 한 번만 제출하고, 사용자에게 컷마다 다시 묻지 않습니다. `
+      + `반환된 작업 ID를 바로 ${job}의 cuts에 { "cut": <컷번호>, "status": "submitted", "provider": "mcp", "requestId": "<작업 ID>" }로 기록하세요. `
+      + '응답이 끊기거나 일부만 접수되면 받은 작업 ID만 기록하고, 나머지 컷은 다시 제출하지 말고 같은 명령을 다시 실행하세요(이력 확인을 안내합니다). '
+      + `기록한 작업을 jobs_wait에 함께 넘겨 기다리고, 끝난 컷부터 MP4를 ${inbox}/<두 자리 컷 번호>.mp4로 받아 status를 "ready"로 바꾼 뒤(failed·nsfw·ip_detected는 그 값으로) 같은 명령을 다시 실행하세요.`,
+    verify: `${historyLookup}. 응답이 끊겨 작업 ID가 없는 ${unknownCuts.join(', ')}번 컷만 실제 프롬프트가 확인표와 같은 생성을 찾아 ${job}의 cuts에 기록하세요. 접수가 확인되지 않으면 다시 제출하지 말고 사용자에게 알리세요.`,
     wait: download,
   }[mode];
-  return { next: mode === 'budget' ? `이번 회차 영상 생성에 쓸 Higgsfield 크레딧 한도를 채팅에 알려 주세요. 남은 ${eligibleCuts.length}개 컷의 예상 크레딧은 바로 위에 안내합니다.` : agentNext,
-    ...(mode === 'budget' && { actor: 'user' }), generation: { ...step.generation, ...(batch.length && { batch }), next: agentNext } };
+  return { next: mode === 'budget' ? '사진과 영상에 쓸 전체 생성 한도를 채팅에 알려 주세요. 남은 컷의 예상 크레딧은 바로 위에 안내합니다.' : agentNext,
+    ...(mode === 'budget' && { actor: 'user' }), generation: { ...step.generation, ...(batch.length && { batch }), ...(claim && { claim }), next: agentNext } };
 }
 
 // MCP 작품은 어떤 단계에서도 브라우저 입력 skill을 쓰거나 수강생에게 Higgsfield 화면을 요구하지 않는다.
 function mcpStep(step, project, ready) {
-  const lesson = nextLesson(project);
-  const history = lesson ? lessonHistoryLookup : historyLookup;
+  const history = historyLookup;
   const local = mcpLocalStages.has(step.stage);
   if (local) return { ...step, skill: 'make-drama' };
   const createVideo = isCreateVideo(step) || step.stage === '준비 상태 확인' || step.stage === '수신 파일 확인';
-  const base = { ...step, skill: mcpSkill, destination: lesson
-    ? 'Higgsfield MCP 도구 (list_project_assets · estimate_video_cost · generate_video_batch · jobs_wait)' : mcpDestination };
+  const base = { ...step, skill: mcpSkill, destination: mcpDestination };
   if (step.stage === '참조 이미지' && step.destination?.includes('higgsfield.ai/ai-image')) {
     if (!ready) return mcpLogin(step);
-    return { ...base, actor: 'agent', next: 'Higgsfield MCP의 estimate_image_cost로 비용을 알린 뒤 generate_image로 빠진 PNG를 만들어 images에 표시된 file에 저장하고, --session-images를 붙여 같은 명령을 다시 실행하세요.' };
+    return { ...base, actor: 'agent', next: '승인받은 생성 한도 안에서 Higgsfield MCP의 generate_image로 빠진 PNG를 만들어 images에 표시된 file에 저장하세요. 사진마다 다시 묻지 않습니다. 쓴 크레딧 합계를 제작요청.md의 "사진 사용 크레딧:"에 적고 --session-images를 붙여 같은 명령을 다시 실행하세요.' };
   }
   if (!createVideo) {
     // Short Drama(Studio) 프로젝트 화면이 필요한 단계다. 브라우저로 넘어가지 않고 사용자에게 경로를 묻는다.
@@ -239,7 +240,7 @@ function mcpStep(step, project, ready) {
   } else if (step.stage === '영상 수신') {
     changes = { actor: 'agent', next: `Higgsfield MCP의 jobs_wait로 접수한 컷의 상태를 확인하고, 완료된 결과 MP4를 ${step.supplementDir ?? inbox}/<두 자리 컷 번호>.mp4로 내려받은 뒤 같은 제작 명령을 다시 실행하세요.` };
   } else if (step.generation) {
-    changes = { actor: 'agent', ...mcpGeneration(step, project, lesson) };
+    changes = { actor: 'agent', ...mcpGeneration(step, project) };
   } else {
     changes = { actor: 'agent', next: `${history}. 같은 계정의 이번 회차 생성 이력을 ${job}의 컷 기록과 대조한 뒤 같은 명령을 다시 실행하세요.` };
   }
@@ -341,11 +342,9 @@ async function advanceSteps(project, done, options) {
   const finalEpisode = flow && finalBoard?.episodes?.length ? flowEpisode(finalBoard, field) : episode;
   const sourceIssue = scope !== '참조 이미지까지' && checkSource(project, request, scope, finalEpisode, route);
   if (sourceIssue) return { route, destination: destinationBeforeVideo, ...sourceIssue };
-  function finish(selected, freshlyJoined = false, cards) {
-    const reviewFiles = flow ? flowReviewFiles(project, selected, cards) : higgsfield ? higgsfieldReviewFiles(project, request) : undefined;
+  function finish(selected, freshlyJoined = false) {
     done.push('final.mp4');
-    const review = reviewFinal(project, request, route, { episode: selected, reviewFiles, freshlyJoined });
-    return freshlyJoined ? { ...review, announcement: '클립을 회차 영상으로 합쳤습니다.' } : review;
+    return deliverFinal(project, route, { episode: selected, freshlyJoined });
   }
   if (hasFinal) {
     const previous = projectJson(project, '합본기록.json');
@@ -355,7 +354,7 @@ async function advanceSteps(project, done, options) {
       const folder = path('이전합본');
       mkdirSync(folder, { recursive: true });
       const archive = mkdtempSync(join(folder, '편집-'));
-      for (const file of ['최종검수.json', '합본기록.json']) if (existsSync(path(file))) copyFileSync(path(file), join(archive, file));
+      if (existsSync(path('합본기록.json'))) copyFileSync(path('합본기록.json'), join(archive, '합본기록.json'));
       renameSync(final, join(archive, 'final.mp4'));
       hasFinal = false;
       if (externalEdit) return { route, actor: 'user', ...externalEdit };
@@ -398,7 +397,7 @@ async function advanceSteps(project, done, options) {
       !(unit.manualReturn && (hasFinal || existsSync(path(unit.clip)))));
     if (uncertain) return { route, stage: '기존 작업 확인', actor: 'user',
       next: `${uncertain.expected.unit}번에 해당하는 기존 작업의 접수 기록을 채팅에 첨부해 주세요.` };
-    if (hasFinal) return finish(finalEpisode, false, units);
+    if (hasFinal) return finish(finalEpisode);
     if (units.some(unit => !existsSync(path(unit.clip)))) return retiredFlow();
     return assembleLocal(units, finalBoard, finalEpisode);
   }
@@ -494,16 +493,25 @@ async function advanceSteps(project, done, options) {
     }
     const nextFile = neededStages[index + 1]?.[0];
     if (nextFile && !existsSync(path(nextFile))) resultFile = briefStage(project, file, label);
-    if (file === 'art.json' && options.lesson?.number === 2) {
-      return { stage: '자료 준비', actor: 'user', route, resultFile, announcement: '개요·배역·장소·소품과 기준 사진 프롬프트를 정리했습니다.' };
+    // 장면 목록·컷 수와 사진·영상 전체 견적을 한 번에 보여 주고 사용자 확인을 받는다. 자동 제작 모드는 끝까지 이어간다.
+    // 이 승인 뒤에는 사진과 모든 컷을 다시 묻지 않고 만든다.
+    const sceneStop = fullVideo && !hasBoard && !hasFinal && !castInput && field('제작 모드') !== '자동';
+    const needsBudget = mcp.mode && !field('생성 한도');
+    if (file === 'art.json' && sceneStop && (options.lesson ? options.lesson.number === 2 : field('장면 목록 확인') !== '완료')) {
+      const budget = needsBudget ? budgetPlan(project, { sessionImages: options.sessionImages }) : undefined;
+      return { stage: '장면 목록 확인', actor: 'user', route, resultFile, ...(budget && { budget }),
+        announcement: budget ? '개요·배역·장소·소품과 장면 목록, 전체 견적을 정리했습니다.' : '개요·배역·장소·소품과 장면 목록을 정리했습니다.',
+        confirm: (budget ? `${budget.next} ` : '')
+          + `사용자가 확인하면 제작요청.md에 \`장면 목록 확인: 완료\`${budget ? '와 승인한 금액 \`생성 한도: <금액>\`' : ''}을 적고 같은 제작 명령을 다시 실행하세요. 바꿀 곳을 말하면 해당 파일을 고친 뒤 다시 보여 주세요.`,
+        next: budget ? '장면 목록과 전체 견적을 확인하고, 바꿀 곳이 없으면 위 승인 문장을 그대로 보내 주세요. 금액은 바꿔도 됩니다.'
+          : '장면 목록과 컷 수를 확인하고, 바꿀 곳이 없으면 “장면 목록 확인, 이어서 만들어줘”라고 보내 주세요.' };
     }
-    // 일반 제작도 장면 목록과 컷 수를 보여 주고 사용자 확인을 받은 뒤 사진 준비로 넘어간다. 자동 제작 모드는 끝까지 이어간다.
-    if (file === 'art.json' && fullVideo && !options.lesson && !hasBoard && !hasFinal && !castInput
-      && field('장면 목록 확인') !== '완료' && field('제작 모드') !== '자동') {
-      return { stage: '장면 목록 확인', actor: 'user', route, resultFile,
-        announcement: '개요·배역·장소·소품과 장면 목록을 정리했습니다.',
-        confirm: '사용자가 확인하면 제작요청.md에 `장면 목록 확인: 완료`를 적고 같은 제작 명령을 다시 실행하세요. 바꿀 곳을 말하면 해당 파일을 고친 뒤 다시 보여 주세요.',
-        next: '장면 목록과 컷 수를 확인하고, 바꿀 곳이 없으면 “장면 목록 확인, 이어서 만들어줘”라고 보내 주세요.' };
+    if (file === 'art.json' && sceneStop && !options.lesson && needsBudget) {
+      const budget = budgetPlan(project, { sessionImages: options.sessionImages });
+      return { stage: '생성 한도 승인', actor: 'user', route, resultFile, budget,
+        announcement: '사진과 영상을 모두 만드는 데 쓸 전체 견적을 확인합니다.',
+        confirm: `${budget.next} 사용자가 승인한 금액을 제작요청.md에 \`생성 한도: <금액>\`으로 적고 같은 제작 명령을 다시 실행하세요.`,
+        next: '전체 견적을 확인하고 위 승인 문장을 그대로 보내 주세요. 금액은 바꿔도 됩니다.' };
     }
     const earlyImages = higgsfield && ((!hasBoard && fullVideo) || castInput);
     if (file === 'art.json' && (earlyImages || scope === '참조 이미지까지')) {
@@ -530,7 +538,7 @@ async function advanceSteps(project, done, options) {
   const storyboard = JSON.parse(read('storyboard.json'));
   const serviceArgs = higgsfield ? ['--protocol', 'higgsfield', '--episode', String(episode)] : [];
   run(board, ['validate', ...context, ...serviceArgs, '--no-log']);
-  if (fromReference) {
+  if (fromReference && !JSON.parse(read('reference.json')).adapted) {
     const referenceBoard = higgsfield ? { ...storyboard, episodes: storyboard.episodes.filter(ep => ep.ep === episode) } : storyboard;
     const missing = compareToReference(referenceBoard, JSON.parse(read('reference.json')));
     if (missing.length) throw new Error(`콘티가 레퍼런스 컷 순서를 따르지 않습니다. 콘티 컷의 referenceCut에 원본 컷 번호를 순서대로 지정하세요: ${missing.join(', ')}`);
@@ -583,8 +591,8 @@ async function advanceSteps(project, done, options) {
 
   if (higgsfield) {
     const step = advanceHiggsfield(project, request, browser, hf.plan, episode, inputOnly,
-      Boolean(serviceProject || studioProject), mcp.mode, options.lesson?.number);
-    if (step.stage === '영상 생성') {
+      Boolean(serviceProject || studioProject), mcp.mode);
+    if (step.stage === '영상 생성' || step.stage === '회차 준비' && ['budget', 'remaining'].includes(step.generation?.mode)) {
       // 기존 접수·수신이나 대본 선택이 우선이다. 새로운 작업의 사진만 이번 회차에 맞춰 준비한다.
       const files = new Set(hf.plan.images);
       const before = new Set([...files].filter(file => existsSync(path(file))));
@@ -659,9 +667,7 @@ async function advanceSteps(project, done, options) {
       if (!clipCuts.length || clipCuts.some(cut => !cut)) throw new Error(`${name}에 대응하는 회차와 콘티 컷을 확인하세요.`);
       const range = selections[name];
       const timing = editRangeIssue(info, range, scene.seconds);
-      const sound = (!timing || !info.audio) && clipDialogueIssue(info, range, clipCuts);
-      if (timing || sound) edits.push({ card: name, clip, plannedSeconds: scene.seconds, sourceSeconds: info.duration,
-        reason: [timing, sound].filter(Boolean).join(' '), ...(sound && { audioIssue: sound }) });
+      if (timing) edits.push({ card: name, clip, plannedSeconds: scene.seconds, sourceSeconds: info.duration, reason: timing });
       ranges.push(range);
       clips.push(path(clip));
       cutPlans.push(clipCuts);
@@ -670,7 +676,7 @@ async function advanceSteps(project, done, options) {
     if (edits.length) return { stage: '클립 편집', actor: 'agent', route, edits, file: rangesFile, resultFile: edits[0].clip,
       next: `${edits[0].card} · ${edits[0].audioIssue || edits[0].reason}` };
     joinClips(final, clips, ranges, cutPlans);
-    return finish(selectedEpisode, true, flow ? units : undefined);
+    return finish(selectedEpisode, true);
   }
 }
 
@@ -691,7 +697,7 @@ async function runProject(project, options) {
   const done = [];
   try { mkdirSync(project, { recursive: true }); }
   catch (error) { return reportStorageFailure(project, done, error, project); }
-  let result, lesson, clips;
+  let result, lesson;
   try {
     lesson = nextLesson(project);
     options = { ...options, lesson };
@@ -711,11 +717,7 @@ async function runProject(project, options) {
       result = await advance(project, done, options);
       if (crew) result.crew = { ...result.crew, followup: crew.followup };
     }
-    clips = lesson?.number === 5 && result.stage === '클립 대조' && result.confirmation?.kind === 'clips'
-      && result.confirmation.files.length > 0 && result.confirmation.files.length === result.shots?.length;
-    if (clips && lessonModel(project).id === DEFAULT_VIDEO_MODEL) result.speechAudit = studentSpeech(project, result);
   } catch (error) {
-    clips = false;
     if (isFileAccessDenied(error)) {
       return reportStorageFailure(project, done, error, project);
     }
@@ -753,7 +755,7 @@ async function runProject(project, options) {
   const needsRepair = result.stage === '수정 필요' && actor === 'agent';
   const selection = { '대본 변경 확인': '두 원문 중 이번 작품에 쓸 내용을 골라 주세요.', '대본 선택': '이번 제작에 쓸 대본을 골라 주세요.' };
   const next = result.stage === '완성' ? 'final.mp4를 열어 완성된 회차를 확인하세요.'
-    : ['수정 필요', '검수 대상 확인', '검수 대기', '클립 편집'].includes(result.stage) ? result.next
+    : ['수정 필요', '클립 편집'].includes(result.stage) ? result.next
     : actor === 'user' ? (selection[result.stage] || result.next)
     : (result.generation?.next || (result.skill === 'higgsfield-mcp' && result.next) || hfAction || parts[1] || agentActions[result.stage] || result.next);
   result.student = { announcement: needsRepair ? '제작 자료에서 보완할 부분을 찾았습니다.' : parts[0].replace(/^완료한 작업 · /, ''), file, actor,
@@ -762,24 +764,12 @@ async function runProject(project, options) {
     ...(result.analysis ? { analysis: result.analysis } : {}),
     ...(actor === 'user' && result.manual ? { promptFile: result.promptFile, ...result.manual } : {}),
     ...(result.destination ? { destination: result.destination } : {}) };
-  if (lesson?.number === 4 && result.generation?.mode === 'budget') {
+  // 전체 견적을 보여 주는 단계는 승인 문장 도구로 금액이 채워진 한 줄을 만든다.
+  if (result.budget) {
     result.student.approvalTool = join(root, 'scripts/student-lesson.mjs');
     result.student.approvalModel = lessonModel(project);
   }
-  const preparation = lesson?.number === 2 && ['자료 준비', '참조 이미지', '넘김 자료'].includes(result.stage)
-    && !result.crew?.task && ['outline.json', 'cast.json', 'art.json'].every(file => done.includes(file));
-  if (preparation || result.stage === '장면 목록 확인') result.student.preparation = preparationSummary(project);
-  const stop = preparation || lesson?.number === 3 && result.stage === '넘김 자료' && result.images?.every(image => image.ready)
-    || clips && (!result.speechAudit || result.speechAudit.complete)
-    || lesson?.number === 6 && result.stage === '검수 대기';
-  if (stop && lesson.command) {
-    result.student.lessonCommand = lesson.command;
-    if (lesson.number !== 6) result.student.next = `위 ${lesson.number}단계 문장을 그대로 보내 주세요.`;
-    result.actor = result.student.actor = 'user';
-  } else if (result.speechAudit?.next) {
-    result.next = result.student.next = result.speechAudit.next;
-    result.actor = result.student.actor = result.speechAudit.actor;
-  }
+  if (result.stage === '장면 목록 확인') result.student.preparation = preparationSummary(project);
   const status = JSON.stringify({ project, done, actor: result.stage === '완성' ? 'user' : 'agent', ...result }, null, 2);
   const temporary = join(project, `.progress-${process.pid}.tmp`);
   let fd;

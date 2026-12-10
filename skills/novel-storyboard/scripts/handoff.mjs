@@ -479,8 +479,10 @@ export function higgsfieldHandoff(board, script, { names, ctx = {}, sheetExists 
       !promptV2 && (clean(c.cut.editCue) || prev && clean(prev.cut.editCue)) && '편집 메모는 동작과 소리의 연결 기준이다. 다음 컷의 대사나 화면, 후반 전환 효과를 이 원본에 미리 생성하지 않는다.',
       ...(lines.length ? ['대화 중에는 지정한 거리와 시선축을 유지한다. 앞에 어깨만 보이도록 지정한 인물의 얼굴은 화면 밖에 둔다.', dialogueDirection(script?.params?.charsPerSecond), ...lines] : ['대사 없음.'])]
       .filter(Boolean).join('\n').trim();
-    inputs.push({ references, referenceRoles, ...(viewChanged && { previousFrameUse: '연결 대조 전용' }),
-      promptSha256: createHash('sha256').update(prompt).digest('hex'), previousCut: prev?.number ?? null });
+    // 앞 컷 결과를 기다리는 연결은 콘티가 continuesFromPrevious: true로 명시한 컷에만 둔다. 나머지 컷은 기준 사진만으로 함께 생성한다.
+    const waitFor = c.cut.continuesFromPrevious === true && cuts[i - 1]?.ep === c.ep ? cuts[i - 1] : null;
+    inputs.push({ references, referenceRoles, ...(waitFor && locationOf(waitFor) !== view && { previousFrameUse: '연결 대조 전용' }),
+      promptSha256: createHash('sha256').update(prompt).digest('hex'), previousCut: waitFor?.number ?? null });
     ck.push('', '  ```text', ...prompt.split('\n').map(s => '  ' + s), '  ```', '');
     const next = cuts[i + 1];
     if (next?.ep === c.ep) ck.push(`  - [ ] ${pad2(c.number)}→${pad2(next.number)} 전환 — ${clean(c.cut.editCue) || '콘티에 전환 신호·효과와 길이·앞뒤 화면·소리 연결을 먼저 지정하세요.'} 앞 컷 끝 화면과 다음 컷 첫 화면을 나란히 보고, 연속 대화라면 거리·시선축·화자의 얼굴 가림을 대조하세요. 그림자로 등장을 예고했다면 그림자가 움직인 방향과 다음 컷의 등장 위치를 광원 기준으로 대조하세요. 컷을 이어 재생해 대사 말끝과 화면·소리 연결을 확인하고 합본 편집에서 전환을 적용하세요.`);

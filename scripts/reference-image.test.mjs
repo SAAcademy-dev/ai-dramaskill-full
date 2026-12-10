@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -7,7 +6,7 @@ import test from 'node:test';
 import { pngInfo, solidPng } from '../skills/character-refs/scripts/png.mjs';
 import { promptIssues, promptWarnings } from './higgsfield-cut-input.mjs';
 import { readCache, recordMedia, recordModel, uploadPlan } from './higgsfield-mcp-cache.mjs';
-import { clipTile, mainPanel, previewImage, readPixels, videoReference } from './reference-image.mjs';
+import { mainPanel, previewImage, readPixels, videoReference } from './reference-image.mjs';
 
 function folder(t) {
   const dir = mkdtempSync(join(tmpdir(), 'ref-image-'));
@@ -64,17 +63,6 @@ test('확인용 사본과 모음은 긴 변 768px 이하로 만든다', t => {
   assert.ok(Math.max(info.width, info.height) <= 768);
 });
 
-test('컷 검수는 클립 프레임을 타일 한 장으로 묶는다', t => {
-  const dir = folder(t);
-  mkdirSync(join(dir, 'clips'));
-  execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc=size=1080x1920:rate=24:duration=2', '-pix_fmt', 'yuv420p', join(dir, 'clips/01.mp4')]);
-  const tile = clipTile(dir, 'clips/01.mp4', 6);
-  const size = execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', join(dir, tile.file)], { encoding: 'utf8' })
-    .trim().split(',').map(Number);
-  assert.ok(Math.max(...size) <= 768, size.join('x'));
-  assert.equal(tile.frames, 6);
-});
-
 test('업로드한 media id와 모델 정보를 작품 폴더에 저장해 다시 쓴다', t => {
   const dir = folder(t);
   writeFileSync(join(dir, 'images/a.png'), solidPng(4, 4));
@@ -83,8 +71,8 @@ test('업로드한 media id와 모델 정보를 작품 폴더에 저장해 다�
   assert.equal(uploadPlan(dir, ['images/a.png'])[0].mediaId, 'media-123');
   writeFileSync(join(dir, 'images/a.png'), solidPng(4, 4, [0, 0, 0]));
   assert.equal(uploadPlan(dir, ['images/a.png'])[0].mediaId, null);
-  recordModel(dir, 'kling_4_0_flash', { role: 'image_references', resolution: 'resolution' });
-  assert.equal(readCache(dir).models.kling_4_0_flash.role, 'image_references');
+  recordModel(dir, 'seedance_2_5_flash', { role: 'image_references', resolution: 'resolution' });
+  assert.equal(readCache(dir).models.seedance_2_5_flash.role, 'image_references');
 });
 
 test('긴 컷 프롬프트는 경고하고 외형 특징을 글로 과장한 문장은 막는다', () => {

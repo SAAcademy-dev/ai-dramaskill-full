@@ -122,7 +122,6 @@ export function crewTask(role, inputs, outputs, questions = {}, light = false) {
     role, fork_turns: 'none', model: 'gpt-6.2-sol', reasoning_effort: 'low', claudeAgent: `ai-drama-kit:drama-${role}`,
     instructions, reviewChecklist, ...(light && { mode: '확정 대본' }),
     inputs, outputs, questions,
-    ...(role === 'builder' && { optionalOutputs: ['배역음성.json'] }),
   };
 }
 
@@ -222,7 +221,7 @@ export function productionFollowup(project, request, approvedFiles) {
     const approved = approvedFiles() ?? {};
     const material = ['제작요청.md', 'source.txt', 'script.json', '촬영대본.md', approved.story];
     if (role !== 'writer') {
-      material.push('staging.json', 'storyboard.json', '촬영콘티.md', approved.design, 'final.mp4', '배역음성.json');
+      material.push('storyboard.json', '촬영콘티.md', approved.design, 'final.mp4');
     }
     if (role === 'builder') {
       material.push(approved.upload, approved.clips, 'production/higgsfield/handoff.json');
